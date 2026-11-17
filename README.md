@@ -64,6 +64,21 @@ law in plain words, the formula, and what the child saw that shows it (Galileo,
 Newton, Huygens, Amontons, Euclid, Ibn Sahl and Snell, Kepler; `app/laws.js`), and its
 start card names them. Naming the scientists helps kids remember the ideas.
 
+**For engineers: the Drop & Impact Workbench (`app/industry.html`).** A numbers-first
+page for packaging and product drop testing. Enter the product (mass, footprint), the
+drop (height, or the ISTA 1A height for its weight; standard or local g; optional air
+drag), the cushion (stiffness, damping, thickness; presets are starting points) and the
+product's fragility in G. It simulates the fall and the shock on a spring-damper
+cushion that can't pull and stiffens when it bottoms out (core/impact.js), and reports
+pass/fail, peak G, pulse length, Δv, restitution, impact speed and energy, crush and
+rebound, with the shock-pulse chart. **Load a CSV** accelerometer recording (time,
+acceleration) and it fits the cushion's stiffness, damping and impact speed (R² shown),
+overlays measured on simulated, and can use the fitted values. **What if…** sweeps
+drop height, mass, stiffness, damping or thickness, charts peak G against the
+fragility line and gives the highest safe drop. Results export as CSV. It names the
+physics used (Newton, Hooke, restitution, Rayleigh's drag). The older
+`workbench.html` (fall with drag only) is still there.
+
 Every experiment can run on Earth (the real g where you are), the Moon, Mars, Jupiter
 or a mystery planet whose g the child measures, and in slow motion. Dropped and thrown balls
 bounce by their real bounciness (coefficient of restitution: tennis 0.75, so each
@@ -98,6 +113,7 @@ app/                the app (PWA): open app/
   light.js            Light (core optics.js): laser, mirror, refraction, total internal reflection
   orbit.js            Orbit (core orbit.js): flick a satellite; Kepler's three laws on screen
   laws.js             the scientists and laws behind each experiment
+  industry.html/.js/.css  Drop & Impact Workbench for engineers
   handinput.js        the hand: camera hand tracking or finger/mouse, for every screen
   worlds.js           Earth (local g) / Moon / Mars / Jupiter / mystery planet
   camera.js           the one shared camera
@@ -126,6 +142,7 @@ core/               AR engine (ES modules, no dependencies)
                         RampBall (Galileo's ramp)
   models.js           engineering models for the workbench: simulateFall (quadratic air drag)
   optics.js           refraction (Snell), Fresnel reflection, critical angle, LaserPointer
+  impact.js           drop tests: cushion shock model, CSV parsing, pulse fit, sweeps, safe height
   orbit.js            real planets, Newton's gravity (RK4), orbit elements, Satellite
   render.js           canvas drawing: realistic balls, overlays, result plots
 lab/                the experiment page
@@ -210,6 +227,11 @@ RK4-integrated nonlinear swing), tracker, both simulations, both triggers, repla
 mapping, frame buffer, calibration, and the test bench's scenes. The camera tests
 need a browser: with the local server running, open <http://localhost:8000/tests/>
 to run everything.
+
+**Workbench smoke test (browser).** `tests/industry-smoke.html` drives the Drop &
+Impact Workbench: the shown peak must match the core, the sample recording's fit must
+recover its known cushion (75 kN/m, ζ 0.22, 0.76 m), and the safe drop height must
+match an independent calculation.
 
 **App smoke tests (browser).** With the server running, open
 <http://localhost:8000/tests/app-smoke.html?exp=catch> (or `exp=throw`, `exp=swing`).

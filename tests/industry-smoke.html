@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Workbench smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:60%}#result.hide{display:none}</style></head>
+<body>
+<!-- Drives app/industry.html: simulate, load the sample recording (a known
+     cushion: 75 kN/m, ζ 0.22, 0.76 m drop), check the fit recovers it, use
+     it, and check the verdict, the sweep's safe height and a failing case.
+     ?w=…&h=… frame size; ?quiet hides this box. Title ends PASS or FAIL. -->
+<iframe id="app"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+import { dropTest, maxSafe } from "../core/impact.js";
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+f.style.width = (+q.get("w") || 1280) + "px"; f.style.height = (+q.get("h") || 1600) + "px";
+f.src = "../app/industry.html?t=" + Date.now();
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+f.onload = async function() {
+  var d = f.contentDocument, $ = function(id) { return d.getElementById(id); };
+  var set = function(id, v) { $(id).value = v; $(id).dispatchEvent(new f.contentWindow.Event("input", { bubbles: true })); };
+  try {
+    f.contentWindow.localStorage.removeItem("physapp_industry");
+    await wait(300);
+    set("w-m", 5); set("w-h", 0.76); set("w-k", 60); set("w-z", 0.15); set("w-t", 50); set("w-frag", 50);
+    await wait(300);
+    var p = { m: 5, h: 0.76, k: 60e3, zeta: 0.15, t: 0.05, fragilityG: 50 };
+    var truth = dropTest(p);
+    var shown = parseFloat(d.querySelector("#w-stats .wb-stat.key b").textContent);
+    log.push("simulate: " + $("w-verdict").textContent + " | peak shown " + shown + " vs " + truth.shock.peakG.toFixed(1));
+    if (Math.abs(shown - truth.shock.peakG) > 0.06) return done(false, "peak " + shown);
+    // The sample recording: fitted cushion should be ~75 kN/m, ζ ~0.22.
+    $("w-sample").click();
+    await wait(1500);
+    var fitted = Array.from(d.querySelectorAll("#w-fit .wb-stat b")).map(function(b) { return b.textContent; });
+    log.push("fit: " + fitted.join(" | "));
+    var k = parseFloat(fitted[0]), z = parseFloat(fitted[1]), v0 = parseFloat(fitted[2]);
+    if (Math.abs(k / 75 - 1) > 0.05 || Math.abs(z - 0.22) > 0.03 || Math.abs(v0 / Math.sqrt(2 * 9.80665 * 0.76) - 1) > 0.03) return done(false, "fit " + fitted.join(" "));
+    // Use it; then the safe height from the sweep.
+    d.querySelectorAll("#w-fit .wb-btn")[0].click();
+    await wait(600);
+    var safe = $("w-safe").textContent;
+    var hSafe = maxSafe({ m: 5, h: 0.76, k: k * 1000, zeta: z, t: 0.05, fragilityG: 50 }, "h", 0.1, 2, 50);
+    log.push("used the fit: " + $("w-verdict").textContent + " | " + safe + " (expected " + hSafe.toFixed(2) + ")");
+    if (safe.indexOf(hSafe.toFixed(2)) < 0) return done(false, "safe height " + safe);
+    // A fragile product fails.
+    set("w-frag", 20);
+    await wait(400);
+    log.push("fragility 20 G: " + $("w-verdict").textContent);
+    if (!/Fails/.test($("w-verdict").textContent)) return done(false, "should fail at 20 G");
+    if ($("w-sweep-rows").children.length !== 25) return done(false, "sweep table");
+    done(true, "workbench: peak matches the core, sample fit k " + k + " kN/m ζ " + z + ", safe drop " + hSafe.toFixed(2) + " m");
+  } catch (e) { done(false, String(e && e.message || e)); }
+};
+</script></body></html>

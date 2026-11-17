@@ -20,6 +20,9 @@ export { analyzeFall, cleanSamples, frameRate } from "./analysis.js";
 export { analyzeProjectile, projectilePath } from "./projectile.js";
 export { analyzePendulum, pendulumModel, periodFactor } from "./pendulum.js";
 export { simulateFall, AIR_DENSITY, DRAG_COEFFICIENTS } from "./models.js";
+export {
+  G0, CUSHIONS, istaDropHeight, simulateImpact, dropTest, sweep, maxSafe, parseShockCsv, extractPulse, fitImpact
+} from "./impact.js";
 export { MATERIALS, refract, criticalAngle, indexFrom, LaserPointer } from "./optics.js";
 export {
   PLANETS, circularSpeed, escapeSpeed, keplerPeriod, orbitElements, defaultWarp, Satellite

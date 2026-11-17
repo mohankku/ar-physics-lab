@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Drop &amp; Impact Workbench</title>
+  <meta name="description" content="Simulate package drop tests, fit your accelerometer data, and find the safe drop height.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="industry.css">
+</head>
+<body class="wb">
+  <header class="wb-head">
+    <a class="wb-back" href="index.html">← Physics Lab</a>
+    <div>
+      <h1>Drop &amp; Impact Workbench</h1>
+      <p>Simulate a package drop, fit your own shock data, and find the safe drop height.</p>
+    </div>
+  </header>
+
+  <main class="wb-grid">
+    <!-- ============ Inputs ============ -->
+    <section class="wb-inputs" aria-label="Inputs">
+      <div class="wb-card">
+        <h2>Product</h2>
+        <label class="wb-field"><span>Mass</span><input id="w-m" type="number" step="0.1" min="0.01" value="5"><em>kg</em></label>
+        <label class="wb-field"><span>Footprint (bottom face)</span>
+          <span class="wb-pair"><input id="w-w" type="number" step="1" min="1" value="30"><em>×</em><input id="w-d" type="number" step="1" min="1" value="30"></span><em>cm</em></label>
+        <label class="wb-check"><input id="w-drag" type="checkbox"> Include air drag (box falling flat, Cd 1.05)</label>
+      </div>
+
+      <div class="wb-card">
+        <h2>Drop</h2>
+        <label class="wb-field"><span>Drop height</span><input id="w-h" type="number" step="0.01" min="0.01" value="0.76"><em>m</em></label>
+        <button class="wb-link" id="w-ista" type="button">Use the ISTA 1A height for this mass</button>
+        <label class="wb-field"><span>Gravity</span>
+          <select id="w-g">
+            <option value="std">Standard, 9.80665 m/s²</option>
+            <option value="here">Where I am (set in the app)</option>
+          </select></label>
+      </div>
+
+      <div class="wb-card">
+        <h2>Cushion</h2>
+        <label class="wb-field"><span>Starting point</span><select id="w-preset"></select></label>
+        <label class="wb-field"><span>Stiffness k</span><input id="w-k" type="number" step="1" min="0.1" value="60"><em>kN/m</em></label>
+        <label class="wb-field"><span>Damping ratio ζ</span><input id="w-z" type="number" step="0.01" min="0" max="2" value="0.15"></label>
+        <label class="wb-field"><span>Thickness</span><input id="w-t" type="number" step="1" min="1" value="50"><em>mm</em></label>
+        <p class="wb-note">Presets are typical starting points for a ~5 kg product. For real numbers, fit your own drop data below.</p>
+      </div>
+
+      <div class="wb-card">
+        <h2>Requirement</h2>
+        <label class="wb-field"><span>Product fragility</span><input id="w-frag" type="number" step="1" min="1" value="50"><em>G</em></label>
+        <p class="wb-note">The peak deceleration the product survives (its critical acceleration).</p>
+      </div>
+    </section>
+
+    <!-- ============ Results ============ -->
+    <section class="wb-results" aria-label="Results">
+      <div class="wb-verdict" id="w-verdict" role="status">—</div>
+      <div class="wb-stats" id="w-stats"></div>
+
+      <div class="wb-card">
+        <div class="wb-card-head">
+          <h2>Shock pulse</h2>
+          <span class="wb-legend"><i class="sim"></i> simulated <i class="meas"></i> measured <i class="lim"></i> fragility</span>
+        </div>
+        <canvas class="wb-plot" id="w-pulse" aria-label="Deceleration against time during the impact"></canvas>
+      </div>
+
+      <div class="wb-card">
+        <h2>Your drop test data</h2>
+        <p class="wb-note">Load an accelerometer recording of a real drop: a CSV with two columns, time (s or ms) and acceleration (G, or m/s² if the header says so). The cushion model is fitted to it, for the mass and thickness above.</p>
+        <div class="wb-row">
+          <label class="wb-btn"><input id="w-file" type="file" accept=".csv,.txt,text/csv" hidden> Load CSV…</label>
+          <button class="wb-btn ghost" id="w-sample" type="button">Try a sample recording</button>
+          <button class="wb-btn ghost" id="w-sample-dl" type="button">Download the sample CSV</button>
+        </div>
+        <div id="w-fit" class="wb-fit" hidden></div>
+      </div>
+
+      <div class="wb-card">
+        <h2>What if…</h2>
+        <div class="wb-row">
+          <label class="wb-field inline"><span>Vary</span>
+            <select id="w-sweep-key">
+              <option value="h">drop height (m)</option>
+              <option value="m">mass (kg)</option>
+              <option value="k">stiffness (kN/m)</option>
+              <option value="zeta">damping ratio</option>
+              <option value="t">thickness (mm)</option>
+            </select></label>
+          <label class="wb-field inline"><span>from</span><input id="w-sweep-lo" type="number" step="any"></label>
+          <label class="wb-field inline"><span>to</span><input id="w-sweep-hi" type="number" step="any"></label>
+        </div>
+        <p class="wb-answer" id="w-safe"></p>
+        <canvas class="wb-plot" id="w-sweep" aria-label="Peak deceleration as the chosen input varies"></canvas>
+        <div class="wb-table-wrap">
+          <table class="wb-table" aria-label="Sweep">
+            <thead><tr><th id="w-sweep-col">value</th><th>peak (G)</th><th>Δv (m/s)</th><th>crush (mm)</th><th>pulse (ms)</th><th></th></tr></thead>
+            <tbody id="w-sweep-rows"></tbody>
+          </table>
+        </div>
+        <div class="wb-row">
+          <button class="wb-btn ghost" id="w-export" type="button">Download results (CSV)</button>
+        </div>
+      </div>
+
+      <div class="wb-card wb-physics">
+        <h2>📜 The physics used</h2>
+        <div class="law"><b>Newton's second law</b><small>Isaac Newton · England · 1687</small>
+          <p>The cushion's push slows the product: deceleration = force ÷ mass. The fall uses the same law with gravity and air drag.</p><code>F = m·a</code></div>
+        <div class="law"><b>Hooke's law</b><small>Robert Hooke · England · 1678</small>
+          <p>The cushion pushes back in proportion to how far it is squashed (until it bottoms out, when it gets much stiffer). Its damping takes energy out.</p><code>F = k·x + c·v</code></div>
+        <div class="law"><b>Newton's law of restitution</b><small>Isaac Newton · England · 1687</small>
+          <p>A bounce leaves with a fixed share e of the speed it arrived with; the velocity change Δv = v_in·(1 + e) is what packaging tests quote.</p><code>v_out = e·v_in</code></div>
+        <div class="law"><b>The drag equation</b><small>Lord Rayleigh · England · 1876</small>
+          <p>Air pushes back on a falling box with the square of its speed. For drops of a meter or two it changes the impact speed only slightly.</p><code>F = ½·ρ·Cd·A·v²</code></div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="wb-foot">
+    <p>Linear spring-damper cushion model, rigid product. Its damper pushes from the first instant of contact, so a simulated pulse starts with a small step where real foam rises from zero; fitting to your own data absorbs most of this. Use it to explore and compare, and confirm designs with physical drop tests to the standard you work to.</p>
+  </footer>
+
+  <script type="module" src="industry.js"></script>
+</body>
+</html>
