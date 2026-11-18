@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Crane smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Drives app/industry.html (Crane load sway): the anti-sway move must end
+     within tolerance and the fastest one not, both matching the core; a
+     hand run by pointer; the chat sets the crane's numbers and answers
+     with them; the runs export as CSV. ?headless under headless Chrome (a
+     timer stands in for animation frames); ?quiet hides this box. Title
+     ends PASS or FAIL. -->
+<iframe id="app" style="width:1180px;height:820px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+import { Crane, trapezoidMove, shapeMove, zvShaper, simulateMove, swayPeriod } from "../core/crane.js";
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 100) { if (fn()) return; await wait(100); } throw new Error("timed out: " + what); }
+var w, d, K;
+function txt(id) { return d.getElementById(id).textContent; }
+function row(i) { return Array.from(d.querySelectorAll("#k-rows tr")[i].children).map(function(td) { return td.textContent; }); }
+async function chat(text) {
+  var panel = d.querySelector("#screen-crane .panel.chat");
+  if (!panel.classList.contains("open")) d.querySelector("#screen-crane .chat-btn").click();
+  await wait(100);
+  var before = panel.querySelectorAll(".chat-msg.bot").length;
+  panel.querySelector(".chat-input").value = text;
+  panel.querySelector(".chat-form").requestSubmit();
+  await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a reply");
+  var bots = panel.querySelectorAll(".chat-msg.bot"), reply = bots[bots.length - 1].textContent;
+  log.push("chat › " + text + "\n    ⤷ " + reply.slice(0, 200));
+  return reply;
+}
+/* What the core says for these settings. */
+function expect(s, kind) {
+  var c = new Crane({ L: s.L, g: 9.80665, zeta: s.zeta, mass: s.mass, vmax: s.vmax, amax: s.amax, x: s.pick });
+  var m = trapezoidMove(s.drop - s.pick, s.vmax, s.amax);
+  return simulateMove(c, kind === "shaped" ? shapeMove(m, zvShaper(s.L, 9.80665, s.zeta)) : m, { swayTol: s.tol }).metrics;
+}
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    K = w.__crane;
+    if (!K) return done(false, "no test hook");
+    // Defaults: 16 m span, pick 2, drop 14, 6 m rope, 2 t, 0.6 m/s, 0.3 m/s², ζ 0.01, 5 cm.
+    d.querySelector('#k-speed [data-v="4"]').click();
+    var s = K.settings;
+    // Anti-sway: ends within tolerance.
+    d.getElementById("k-shaped").click();
+    await until(function() { return K.runs.length === 1; }, 20000, "the anti-sway move");
+    var r1 = row(0), e1 = expect(s, "shaped");
+    log.push("anti-sway: " + r1.join(" | ") + "  (core: move " + e1.moveTime.toFixed(1) + " s, sway " + (e1.residual * 100).toFixed(2) + " cm)");
+    if (r1[1] !== "Anti-sway" || parseFloat(r1[3]) > 1 || Math.abs(parseFloat(r1[2]) - e1.moveTime) > 0.06) return done(false, "anti-sway row " + r1.join(" | "));
+    if (Math.abs(K.crane.x - s.drop) > 0.01) return done(false, "the trolley didn't end at the drop: " + K.crane.x);
+    // Fastest: lots of sway, as the core says.
+    d.getElementById("k-fast").click();
+    await until(function() { return K.runs.length === 2; }, 20000, "the fastest move");
+    var r2 = row(0), e2 = expect(s, "fast");
+    log.push("fastest: " + r2.join(" | ") + "  (core: sway " + (e2.residual * 100).toFixed(1) + " cm, settled " + e2.settleTime.toFixed(0) + " s)");
+    if (r2[1] !== "Fastest" || Math.abs(parseFloat(r2[3]) - e2.residual * 100) > 0.6 || parseFloat(r2[3]) < 10) return done(false, "fastest row " + r2.join(" | "));
+    if (!d.querySelectorAll("#k-rows tr")[0].classList.contains("bad")) return done(false, "over tolerance isn't marked");
+    if (!/anti-sway move takes/.test(txt("k-summary"))) return done(false, "summary: " + txt("k-summary"));
+    // By hand: press over the drop point, the trolley drives there; let go.
+    d.getElementById("k-reset").click();
+    var cv = d.getElementById("k-canvas"), box = cv.getBoundingClientRect(), v = K.view;
+    var cx = box.left + (v.x0 + s.drop * v.s) / v.W * box.width, cy = box.top + box.height * 0.5;
+    var pe = function(type) { cv.dispatchEvent(new w.PointerEvent(type, { clientX: cx, clientY: cy, pointerId: 1, bubbles: true, pointerType: "mouse" })); };
+    pe("pointermove"); pe("pointerdown");
+    await until(function() { return K.run && Math.abs(K.crane.x - s.drop) < 0.005 && K.crane.v === 0; }, 20000, "the trolley to reach the drop");
+    pe("pointerup");
+    await until(function() { return K.runs.length === 3; }, 15000, "the hand run to finish");
+    var r3 = row(0);
+    log.push("by hand: " + r3.join(" | "));
+    if (r3[1] !== "By hand" || !(parseFloat(r3[2]) > 15)) return done(false, "hand row " + r3.join(" | "));
+    // The chat: set the crane up, and answer with its numbers.
+    var reply = await chat("Set the rope to 10 m and top speed 0.8 m/s");
+    if (d.getElementById("k-rope").value !== "10" || d.getElementById("k-vmax").value !== "0.8" || K.settings.L !== 10 || d.getElementById("k-rope2").value !== "10") return done(false, "chat settings: " + reply);
+    reply = await chat("load 5 t, damping 0.02");
+    if (K.settings.mass !== 5000 || K.settings.zeta !== 0.02) return done(false, "chat mass/damping: " + reply);
+    reply = await chat("What acceleration gives no sway?");
+    var a0 = (0.8 / swayPeriod(10, 9.80665)).toFixed(3);
+    if (reply.indexOf(a0) < 0) return done(false, "a0 " + a0 + ": " + reply);
+    reply = await chat("why doesn't the mass change the sway?");
+    if (!/cancels/.test(reply)) return done(false, "mass: " + reply);
+    reply = await chat("sway tolerance 500 cm");
+    if (!/1 to 100 cm/.test(reply)) return done(false, "range: " + reply);
+    reply = await chat("Run the anti-sway move");
+    if (!/anti-sway/i.test(reply) || !K.auto) return done(false, "chat action: " + reply);
+    await until(function() { return K.runs.length === 4; }, 20000, "the chat's anti-sway move");
+    var r4 = row(0);
+    log.push("anti-sway, 10 m rope: " + r4.join(" | "));
+    if (parseFloat(r4[3]) > 1) return done(false, "anti-sway on the new crane: " + r4.join(" | "));
+    // CSV.
+    var csv = K.csvRuns().trim().split("\n");
+    if (csv.length !== 5 || !/^run,how/.test(csv[0])) return done(false, "csv: " + csv[0] + " (" + csv.length + " lines)");
+    if (K.csvTrace().split("\n").length < 100) return done(false, "trace csv too short");
+    w.localStorage.removeItem("physapp_crane");
+    done(true, "crane: anti-sway " + r1[3] + " cm vs fastest " + r2[3] + " cm (core agrees), a hand run, the chat sets and explains the crane, CSV");
+  } catch (e) { done(false, String(e && e.message || e)); }
+};
+f.src = "../app/industry.html?test&t=" + Date.now();
+w = null;
+</script></body></html>

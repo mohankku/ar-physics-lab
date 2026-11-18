@@ -94,6 +94,23 @@ export var LAWS = {
         formula: "T² ∝ a³",
         seen: "Your orbits sit on a straight line on the T²-vs-a³ graph." }
     ]
+  },
+  crane: {
+    line: "Behind it: Huygens' pendulum (1673), Newton's second law (1687), and input shaping (Smith 1957; Singer & Seering 1990).",
+    laws: [
+      { name: "Huygens' pendulum law", who: "Christiaan Huygens", where: "Netherlands", year: "1673",
+        text: "A hanging load sways with a period set only by the rope length and g. The load's mass doesn't change it.",
+        formula: "T = 2π·√(L/g)",
+        seen: "Change the load mass: the period, the sway and the anti-sway delay stay the same; only the rope load changes." },
+      { name: "Newton's second law, on a moving support", who: "Isaac Newton", where: "England", year: "1687",
+        text: "When the trolley accelerates, the rope must pull the load along, so it leans back; when the acceleration stops, the load keeps swinging.",
+        formula: "L·θ'' = −g·sinθ − a·cosθ;  lean = atan(a/g)",
+        seen: "During the ramps the rope leans by atan(a/g); the rope load peaks above m·g (the DAF)." },
+      { name: "Input shaping (posicast, ZV shaper)", who: "Otto J. M. Smith; Neil Singer and Warren Seering", where: "USA", year: "1957; 1990",
+        text: "Send the move as two copies, the second delayed half a sway period. Each copy starts a sway; sized right, the two cancel exactly.",
+        formula: "A₁ = 1/(1+K), A₂ = K/(1+K) at T/2;  K = e^(−ζπ/√(1−ζ²))",
+        seen: "Auto: anti-sway ends with almost no sway, for a move only T/2 longer than the fastest one." }
+    ]
   }
 };
 

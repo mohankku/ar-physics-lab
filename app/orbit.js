@@ -197,6 +197,17 @@ export var Orbit = {
     }
   },
 
+  /* ---------- chat hooks ---------- */
+  /* A new satellite, launched sideways from the start at `speed` m/s. */
+  launchAt: function(speed) {
+    if (!this.live) this.startTouch();
+    this.satBack();
+    var p = this.params();
+    var v = speed * p.warp * p.slow / (p.H * p.aspect);      // frame fractions per wall second
+    var ev = this.sat.launch(performance.now(), p, { x: v, y: 0 });
+    this.onEvent(ev, p, performance.now());
+  },
+
   /* ---------- results ---------- */
   addRun: function(result, ev, p) {
     var L = this.launch;

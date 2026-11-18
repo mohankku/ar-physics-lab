@@ -1,0 +1,16 @@
+{
+  "name": "physics-lab-claude-proxy",
+  "private": true,
+  "type": "module",
+  "description": "Cloudflare Worker that lets the Physics Lab app's chat ask Claude, keeping the API key on the server.",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "latest"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

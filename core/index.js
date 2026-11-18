@@ -23,6 +23,7 @@ export { simulateFall, AIR_DENSITY, DRAG_COEFFICIENTS } from "./models.js";
 export {
   G0, CUSHIONS, istaDropHeight, simulateImpact, dropTest, sweep, maxSafe, parseShockCsv, extractPulse, fitImpact
 } from "./impact.js";
+export { STEP as CRANE_STEP, Crane, swayPeriod, zvShaper, trapezoidMove, shapeMove, simulateMove } from "./crane.js";
 export { MATERIALS, refract, criticalAngle, indexFrom, LaserPointer } from "./optics.js";
 export {
   PLANETS, circularSpeed, escapeSpeed, keplerPeriod, orbitElements, defaultWarp, Satellite

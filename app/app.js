@@ -8,6 +8,8 @@ import { Ramp } from "./ramp.js";
 import { Light } from "./light.js";
 import { Orbit } from "./orbit.js";
 import { renderLaws } from "./laws.js";
+import { attachChat } from "./chat.js";
+import { SPECS } from "./chatspecs.js";
 
 var SCREENS = {
   "": { el: "screen-home", title: "Physics Lab" },
@@ -63,6 +65,7 @@ Ramp.init();
 Light.init();
 Orbit.init();
 renderLaws();
+document.querySelectorAll("section.screen.exp").forEach(function(s) { attachChat(s, SPECS[s.id]); });
 initInstall();
 initOffline();
 window.addEventListener("hashchange", route);

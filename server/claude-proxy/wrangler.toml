@@ -1,0 +1,12 @@
+name = "physics-lab-chat"
+main = "src/index.js"
+compatibility_date = "2026-10-01"
+compatibility_flags = ["nodejs_compat"]
+
+[vars]
+# Sites allowed to use this server, comma-separated (exact origins).
+# The app on GitHub Pages, and a local copy for testing:
+ALLOWED_ORIGINS = "https://mohankku.github.io,http://localhost:8000"
+
+# The API key is a secret, never in this file:
+#   npx wrangler secret put ANTHROPIC_API_KEY

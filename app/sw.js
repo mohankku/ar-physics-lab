@@ -3,14 +3,14 @@
  * - Hand tracker (MediaPipe library + model, versioned URLs that never
  *   change): cache first, saved the first time the camera is used.
  * Bump VERSION when the PRECACHE list changes. */
-var VERSION = "v9";
+var VERSION = "v12";
 var APP_CACHE = "physlab-app-" + VERSION;
 var LIB_CACHE = "physlab-lib-v1";
 
-var CORE = ["index", "optics", "orbit", "impact", "physics", "analysis", "projectile", "pendulum", "models", "gesture", "calibration",
+var CORE = ["index", "optics", "orbit", "crane", "impact", "physics", "analysis", "projectile", "pendulum", "models", "gesture", "calibration",
   "vision", "camera", "sim", "trigger", "replay", "framebuffer", "render"];
 var PRECACHE = [
-  "./", "index.html", "app.css", "app.js", "catch.js", "throw.js", "swing.js", "ramp.js", "light.js", "orbit.js", "laws.js", "industry.html", "industry.js", "industry.css", "camera.js", "panels.js", "handinput.js", "worlds.js", "place.js", "util.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-180.png",
+  "./", "index.html", "app.css", "app.js", "catch.js", "throw.js", "swing.js", "ramp.js", "light.js", "orbit.js", "laws.js", "chat.js", "chatcore.js", "chatkit.js", "chatspecs.js", "industry.html", "industry.js", "crane.js", "cranechat.js", "camera.js", "panels.js", "handinput.js", "worlds.js", "place.js", "util.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-180.png",
   "../lab/handtrack.js", "../lab/sounds.js", "../lab/catchview.js"
 ].concat(CORE.map(function(m) { return "../core/" + m + ".js"; }));
 

@@ -44,7 +44,7 @@ are needed:
   can't grip, so it slides instead (faster); carpet holds it still on a gentle slope
   (core RampBall, rampAccel, SURFACES).
 
-- **Light**: hold a laser in your fist; it always aims at one point on the surface, so
+- **Light**: pinch a laser between thumb and finger (like a pen); it always aims at one point on the surface, so
   where you hold it sets the angle. A mirror bounces it at the same angle; water,
   glass and diamond bend it (Snell's law) and reflect a share that grows at grazing
   angles (Fresnel). From under the surface, past the critical angle, it's trapped:
@@ -64,19 +64,41 @@ law in plain words, the formula, and what the child saw that shows it (Galileo,
 Newton, Huygens, Amontons, Euclid, Ibn Sahl and Snell, Kepler; `app/laws.js`), and its
 start card names them. Naming the scientists helps kids remember the ideas.
 
-**For engineers: the Drop & Impact Workbench (`app/industry.html`).** A numbers-first
-page for packaging and product drop testing. Enter the product (mass, footprint), the
-drop (height, or the ISTA 1A height for its weight; standard or local g; optional air
-drag), the cushion (stiffness, damping, thickness; presets are starting points) and the
-product's fragility in G. It simulates the fall and the shock on a spring-damper
-cushion that can't pull and stiffens when it bottoms out (core/impact.js), and reports
-pass/fail, peak G, pulse length, Δv, restitution, impact speed and energy, crush and
-rebound, with the shock-pulse chart. **Load a CSV** accelerometer recording (time,
-acceleration) and it fits the cushion's stiffness, damping and impact speed (R² shown),
-overlays measured on simulated, and can use the fitted values. **What if…** sweeps
-drop height, mass, stiffness, damping or thickness, charts peak G against the
-fragility line and gives the highest safe drop. Results export as CSV. It names the
-physics used (Newton, Hooke, restitution, Rayleigh's drag). The older
+**Chat in every experiment (💬).** Ask questions and set the experiment up in plain
+words: "put it on the Moon and slow motion", "make the string 40 cm and turn the air
+off", "switch to ice, tilt it to 30 degrees and let it go", "aim at 60 degrees from under
+the water", "launch at 5 km/s", "explain my results", "who discovered this?". Commands
+and common questions are handled **on the device** (`app/chatcore.js` reads commands,
+`app/chatspecs.js` says what each experiment understands, with built-in answers and a
+summary of its state and results), so it works offline and sends nothing anywhere.
+A question only changes settings when it's a request ("can you put it on the Moon?").
+For anything else, the chat can ask **Claude** through a small server the school runs
+(`server/claude-proxy`, a Cloudflare Worker that keeps the API key off the device and
+lets Claude change only the experiment's declared settings); paste its address under
+**Set up** at the bottom of any chat. Without it, the chat says what it can do instead.
+
+**For engineers: Crane load sway (`app/industry.html`).** An AR experiment with the
+engineer's own crane: an overhead crane drawn over the live camera, a trolley on a rail
+with a load on a rope. Pinch anywhere to take the "pendant": the trolley drives toward
+your hand within the drive's top speed and acceleration, and brakes when you open your
+fingers (finger or mouse works too). Set the load down in the drop zone with the sway
+under tolerance. **Auto: fastest** runs the time-optimal trapezoid move at the limits;
+**Auto: anti-sway** runs the same move through a zero-vibration input shaper (two
+copies, the second half a damped sway period later), which ends with no sway. Each run
+records the move time, the sway amplitude at the stop, the time until the sway is under
+tolerance (waiting for damping if needed), the peak rope angle and the dynamic
+amplification factor (peak rope load ÷ m·g), with sway and speed graphs and CSV export
+(the runs, and the last run's time trace). Settings are the crane's numbers: span, pick
+and drop points, rope length, load mass, top speed, acceleration, sway damping ζ, sway
+and position tolerances, standard or local g, and 1×/2×/4× simulation speed. "Your
+crane's numbers" lists the sway period, the shaper delay, the rope lean at full
+acceleration, the static rope load, the acceleration that ramps in exactly one period
+(no sway), and the damping time. Model (core/crane.js): a point load on a fixed-length
+rope, L·θ'' = −g·sinθ − a·cosθ − 2ζω·L·θ', RK4 at 500 Hz; no hoisting, rope stretch,
+double pendulum or wind. Its chat answers at an engineer's level and Claude (when set
+up) gets an engineer system prompt. The laws behind it: Huygens (1673), Newton (1687),
+input shaping (Smith 1957; Singer & Seering 1990). The drop-test engine from the
+earlier workbench is still in `core/impact.js` (with its tests), and the older
 `workbench.html` (fall with drag only) is still there.
 
 Every experiment can run on Earth (the real g where you are), the Moon, Mars, Jupiter
@@ -113,7 +135,9 @@ app/                the app (PWA): open app/
   light.js            Light (core optics.js): laser, mirror, refraction, total internal reflection
   orbit.js            Orbit (core orbit.js): flick a satellite; Kepler's three laws on screen
   laws.js             the scientists and laws behind each experiment
-  industry.html/.js/.css  Drop & Impact Workbench for engineers
+  chat.js             the 💬 chat panel; chatcore.js (commands, answers), chatkit.js (shared
+                      setters, actions, answers), chatspecs.js (school experiments), cranechat.js
+  industry.html/.js   the engineers' page: Crane load sway (crane.js)
   handinput.js        the hand: camera hand tracking or finger/mouse, for every screen
   worlds.js           Earth (local g) / Moon / Mars / Jupiter / mystery planet
   camera.js           the one shared camera
@@ -143,6 +167,7 @@ core/               AR engine (ES modules, no dependencies)
   models.js           engineering models for the workbench: simulateFall (quadratic air drag)
   optics.js           refraction (Snell), Fresnel reflection, critical angle, LaserPointer
   impact.js           drop tests: cushion shock model, CSV parsing, pulse fit, sweeps, safe height
+  crane.js            overhead crane load sway: pendulum on a moving trolley, drive limits, ZV shaper
   orbit.js            real planets, Newton's gravity (RK4), orbit elements, Satellite
   render.js           canvas drawing: realistic balls, overlays, result plots
 lab/                the experiment page
@@ -159,6 +184,7 @@ lab/                the experiment page
                         modes: review.js (replay + frame slider), scale.js (calibration)
   assistant.js        local-LLM lab assistant (+ ollama.js, lablog.js)
 workbench.html      Physics Workbench page (+ workbench/workbench.js)
+server/claude-proxy Cloudflare Worker: the chat's route to Claude (see its README)
 styles/base.css     theme styles the standalone page needs
 tests/              unit tests for the core
 ```
@@ -228,10 +254,16 @@ mapping, frame buffer, calibration, and the test bench's scenes. The camera test
 need a browser: with the local server running, open <http://localhost:8000/tests/>
 to run everything.
 
-**Workbench smoke test (browser).** `tests/industry-smoke.html` drives the Drop &
-Impact Workbench: the shown peak must match the core, the sample recording's fit must
-recover its known cushion (75 kN/m, ζ 0.22, 0.76 m), and the safe drop height must
-match an independent calculation.
+**Chat smoke test (browser).** `tests/chat-smoke.html?headless` chats with all six
+experiments and checks they really changed (worlds, speeds, string, air, ramp surface,
+angle and release, laser aim, orbit launch), the built-in answers, and a Claude reply
+through a faked proxy (nothing is sent anywhere).
+
+**Crane smoke test (browser).** `tests/crane-smoke.html?headless` drives Crane load
+sway: the anti-sway move must end within tolerance and the fastest one leave the sway
+the core predicts (both rows checked against core/crane.js); a hand run by pointer; the
+chat sets the rope, top speed, mass and damping, answers with this crane's numbers,
+rejects an out-of-range tolerance and starts a move; the runs and trace export as CSV.
 
 **App smoke tests (browser).** With the server running, open
 <http://localhost:8000/tests/app-smoke.html?exp=catch> (or `exp=throw`, `exp=swing`).

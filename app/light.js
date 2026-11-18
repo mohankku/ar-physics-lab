@@ -1,4 +1,5 @@
-/* Experiment 5 in the app: light. A laser you hold in your fist always
+/* Experiment 5 in the app: light. A laser you pinch (thumb and index
+ * finger, like holding a pen) always
  * aims at one point on a surface; where you hold it sets the angle (from
  * the dashed normal). Over a mirror, it bounces at the same angle. Into
  * water, glass or diamond it bends toward the normal (Snell's law), and a
@@ -95,7 +96,7 @@ export var Light = {
     self.status("Starting the camera…", "");
     self.input.startCamera().then(function() {
       self.run();
-      self.status("Make a fist ✊ on the laser to pick it up, and move it to aim.", "ok");
+      self.status("Pinch 🤏 the laser with thumb and finger to pick it up, and move it to aim.", "ok");
     }, function(err) {
       if (err && err.aborted) return;
       self.status(err.message, "err");
@@ -171,6 +172,21 @@ export var Light = {
     else msg = "Out of the " + name + ", light bends away from the dashed line: " + a + "° becomes " + Math.round(o.outDeg) +
       "°. Tilt it more: past " + o.critical.toFixed(1) + "° it gets trapped!";
     if (msg !== this.lastMsg) { this.lastMsg = msg; this.status(msg, o.trapped ? "ok" : ""); }
+  },
+
+  /* ---------- chat hooks ---------- */
+  /* Put the laser down `deg` from the normal, above the surface or under it
+   * (not under a mirror), and save the reading. */
+  aimAt: function(deg, below) {
+    var p = this.params(), a = Math.max(0, Math.min(85, deg)) * Math.PI / 180, r = 0.3;
+    if (this.settings.material === "mirror") below = false;
+    this.laser.x = TARGET.x - r * Math.sin(a) / p.aspect;
+    this.laser.y = below ? Math.min(0.95, TARGET.y + r * Math.cos(a)) : TARGET.y - r * Math.cos(a);
+    this.laser.state = "placed";
+    var o = this.optics(p);
+    this.addReading(o);
+    if (!this.live) this.drawIdle();
+    return o;
   },
 
   /* ---------- results ---------- */
@@ -335,7 +351,7 @@ export var Light = {
     if (this.laser.state !== "held" && !this.hand) {
       ctx.strokeStyle = "rgba(245,165,36,0.9)"; ctx.lineWidth = 2 * d; ctx.setLineDash([5 * d, 4 * d]);
       ctx.beginPath(); ctx.arc(L.x, L.y, 30 * d, 0, 2 * Math.PI); ctx.stroke(); ctx.setLineDash([]);
-      label(ctx, d, "✊ grab the laser", L.x, L.y - 38 * d, "center", 13);
+      label(ctx, d, "🤏 pinch the laser", L.x, L.y - 38 * d, "center", 13);
     }
     // The hand.
     var hand = this.hand;
@@ -348,9 +364,17 @@ export var Light = {
           ctx.lineTo(hand.lm[bn[1]].x * W, hand.lm[bn[1]].y * H); ctx.stroke();
         });
       }
+      if (hand.lm) {
+        // Thumb tip to index tip, and the pinch point between them.
+        ctx.lineWidth = 3 * d;
+        ctx.beginPath(); ctx.moveTo(hand.lm[4].x * W, hand.lm[4].y * H); ctx.lineTo(hand.lm[8].x * W, hand.lm[8].y * H); ctx.stroke();
+        ctx.fillStyle = ctx.strokeStyle;
+        ctx.beginPath(); ctx.arc(hand.x * W, hand.y * H, (this.laser.gate.closed ? 7 : 5) * d, 0, 2 * Math.PI); ctx.fill();
+        ctx.lineWidth = 2 * d;
+      }
       ctx.beginPath(); ctx.arc(hand.x * W, hand.y * H, this.laser.catchR * H, 0, 2 * Math.PI);
       ctx.setLineDash([4 * d, 4 * d]); ctx.stroke(); ctx.setLineDash([]);
-      if (!hand.lm) label(ctx, d, this.laser.gate.closed ? "✊" : "✋", hand.x * W, hand.y * H + 5 * d, "center", 18);
+      if (!hand.lm) label(ctx, d, this.laser.gate.closed ? "🤏" : "✋", hand.x * W, hand.y * H + 5 * d, "center", 18);
     }
   },
   /* A glowing red beam; alpha: how much light it carries. */
@@ -379,7 +403,7 @@ export var Light = {
   },
   drawIdle: function() { this.draw(this.params()); },
   readouts: function(o) {
-    $("l-hand").textContent = !this.hand ? "—" : this.laser.gate.closed ? "✊" : "✋";
+    $("l-hand").textContent = !this.hand ? "—" : this.laser.gate.closed ? "🤏" : "✋";
     $("l-in").textContent = Math.round(o.inDeg) + "°";
     $("l-out").textContent = o.trapped ? "trapped" : Math.round(o.outDeg) + "°";
     $("l-bounce").textContent = Math.round((o.mirror ? 1 : o.R) * 100) + "%";
@@ -429,10 +453,11 @@ export var Light = {
     self.loadSettings();
     self.pickMystery();
     self.input = makeHandInput({ wrap: $("l-wrap"), video: $("l-video"), canvas: $("l-canvas") }, {
+      grip: "pinch",                      // hold the laser like a pen, between thumb and finger
       mirror: function() { return self.settings.mirror; },
       back: function() { return self.settings.back; },
       status: function(msg, cls) { self.status(msg, cls); },
-      handBack: function() { self.status("I see your hand ✋. Make a fist ✊ on the laser to pick it up.", "ok"); }
+      handBack: function() { self.status("I see your hand ✋. Pinch 🤏 thumb and finger together on the laser to pick it up.", "ok"); }
     });
     self.panels = makePanels($("screen-light"), "light", function() { self.renderResults(); });
     self.initSettings();

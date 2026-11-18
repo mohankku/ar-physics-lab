@@ -169,6 +169,22 @@ export var Ramp = {
     this.renderResults();
   },
 
+  /* ---------- chat hooks ---------- */
+  /* Tilt the ramp to `deg` (the ball goes back to the top). */
+  setAngle: function(deg) {
+    this.ramp.angleDeg = Math.max(1, Math.min(80, deg));
+    this.ramp.reset();
+    if (!this.live) this.drawIdle();
+  },
+  /* Let the ball go, as if a hand had opened on the ramp. */
+  releaseNow: function() {
+    if (!this.live) this.startTouch();
+    var p = this.params();
+    this.ramp.reset();
+    var ev = this.ramp._release(performance.now(), p);
+    this.onEvent(ev, p);
+  },
+
   /* ---------- results ---------- */
   renderResults: function() {
     var rows = $("r-rows");
