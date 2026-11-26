@@ -7,6 +7,14 @@ import { Swing } from "./swing.js";
 import { Ramp } from "./ramp.js";
 import { Light } from "./light.js";
 import { Orbit } from "./orbit.js";
+import { Induction } from "./induction.js";
+import { Maze } from "./maze.js";
+import { Lenses } from "./lens.js";
+import { Planets } from "./planets.js";
+import { Riemann } from "./zeta.js";
+import { Tess } from "./tesseract.js";
+import { Arch } from "./archimedes.js";
+import { Body } from "./body.js";
 import { renderLaws } from "./laws.js";
 import { attachChat } from "./chat.js";
 import { SPECS } from "./chatspecs.js";
@@ -18,7 +26,15 @@ var SCREENS = {
   "swing": { el: "screen-swing", title: "Swing · Physics Lab", exp: Swing },
   "ramp": { el: "screen-ramp", title: "Ramp · Physics Lab", exp: Ramp },
   "light": { el: "screen-light", title: "Light · Physics Lab", exp: Light },
-  "orbit": { el: "screen-orbit", title: "Orbit · Physics Lab", exp: Orbit }
+  "orbit": { el: "screen-orbit", title: "Orbit · Physics Lab", exp: Orbit },
+  "induct": { el: "screen-induct", title: "Magnet & coil · Physics Lab", exp: Induction },
+  "maze": { el: "screen-maze", title: "Laser maze · Physics Lab", exp: Maze },
+  "lens": { el: "screen-lens", title: "Lens bench · Physics Lab", exp: Lenses },
+  "planets": { el: "screen-planets", title: "Solar system walk · Physics Lab", exp: Planets },
+  "zeta": { el: "screen-zeta", title: "The music of the primes · Physics Lab", exp: Riemann },
+  "tesseract": { el: "screen-tess", title: "A shadow from the 4th dimension · Physics Lab", exp: Tess },
+  "archimedes": { el: "screen-arch", title: "Archimedes' tombstone · Physics Lab", exp: Arch },
+  "body": { el: "screen-body", title: "Inside your body · Physics Lab", exp: Body }
 };
 var current = null;
 
@@ -64,9 +80,18 @@ Swing.init();
 Ramp.init();
 Light.init();
 Orbit.init();
+Induction.init();
+Maze.init();
+Lenses.init();
+Planets.init();
+Riemann.init();
+Tess.init();
+Arch.init();
+Body.init();
 renderLaws();
 document.querySelectorAll("section.screen.exp").forEach(function(s) { attachChat(s, SPECS[s.id]); });
 initInstall();
 initOffline();
+if (/[?&]test\b/.test(location.search)) { window.__induct = Induction; window.__maze = Maze; window.__lens = Lenses; window.__planets = Planets; window.__zeta = Riemann; window.__tess = Tess; window.__arch = Arch; window.__body = Body; }   // for the smoke tests
 window.addEventListener("hashchange", route);
 route();

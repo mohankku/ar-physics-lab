@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Magnet & coil smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Drives the Magnet & coil lab (app/index.html#/induct) through all four
+     parts: steady passes and a pass by pointer, checked against the core
+     (area = −N·ΔΦ at any speed, peak ∝ speed, area ∝ turns, Lenz signs,
+     the mystery magnet within its uncertainty); the chat sets the lab up
+     and answers; the CSV and the lab report. ?headless under headless
+     Chrome; ?quiet hides this box. Title ends PASS or FAIL. -->
+<iframe id="app" style="width:1180px;height:820px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+import { fluxLinkage, momentFromArea } from "../core/induction.js";
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+var w, d, I;
+function txt(id) { return d.getElementById(id).textContent; }
+async function chat(text) {
+  var panel = d.querySelector("#screen-induct .panel.chat");
+  if (!panel.classList.contains("open")) d.querySelector("#screen-induct .chat-btn").click();
+  await wait(100);
+  var before = panel.querySelectorAll(".chat-msg.bot").length;
+  panel.querySelector(".chat-input").value = text;
+  panel.querySelector(".chat-form").requestSubmit();
+  await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a reply");
+  var bots = panel.querySelectorAll(".chat-msg.bot"), reply = bots[bots.length - 1].textContent;
+  log.push("chat › " + text + "\n    ⤷ " + reply.slice(0, 220));
+  return reply;
+}
+/* The ideal area of an in-pass with the rig as it is now. */
+function ideal() { var c = I.rig.coil(); return Math.abs(fluxLinkage(0, c) - fluxLinkage(I.rig.far, c)); }
+async function pass(speed) {
+  var n = I.passes.length;
+  d.getElementById("m-steady-speed").value = speed;
+  d.getElementById("m-steady-speed").dispatchEvent(new Event("change", { bubbles: true }));
+  d.getElementById("m-pass").click();
+  await until(function() { return I.passes.length >= n + 2 && !I.rig.auto; }, 20000, "a steady pass at " + speed);
+  return I.passes.slice(n);
+}
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    I = w.__induct;
+    if (!I) return done(false, "no test hook");
+    if (d.getElementById("screen-induct").hidden) return done(false, "the screen isn't showing");
+    // ---- Part A: three speeds. ----
+    d.querySelector('#m-part [data-v="A"]').click();
+    if (I.rig.N !== 400 || I.settings.magnet !== "neodymium") return done(false, "part A setup");
+    d.getElementById("m-touch").click();
+    var A = [];
+    for (var v of [0.2, 0.4, 0.6]) A.push((await pass(v))[0]);
+    var ar = ideal();
+    log.push("Part A in-passes: " + A.map(function(p) { return "v " + p.vPeak.toFixed(2) + " peak " + (p.peak * 1000).toFixed(0) + " mV area " + (p.area * 1000).toFixed(3) + " mV·s"; }).join("; ") + " (ideal area " + (ar * 1000).toFixed(3) + ")");
+    for (var p of A) if (p.dir !== "in" || Math.abs(Math.abs(p.area) / ar - 1) > 0.03) return done(false, "area off: " + p.area);
+    // The second pass goes right to left: in from the right with the S end facing.
+    if (A[1].side !== 1 || A[1].facing !== "S") return done(false, "second pass side/facing " + A[1].side + A[1].facing);
+    var r1 = Math.abs(A[1].peak / A[0].peak), r2 = Math.abs(A[2].peak / A[0].peak);
+    if (Math.abs(r1 - 2) > 0.15 || Math.abs(r2 - 3) > 0.2) return done(false, "peak ratios " + r1.toFixed(2) + ", " + r2.toFixed(2));
+    if (!/V per m\/s/.test(txt("m-head")) || !/same at every speed/.test(txt("m-summary"))) return done(false, "part A headline: " + txt("m-head") + " / " + txt("m-summary"));
+    // A pass by pointer: grab, drag to the center, let go.
+    d.getElementById("m-reset").click();
+    var cv = d.getElementById("m-canvas"), box = cv.getBoundingClientRect(), vw = I.view();
+    var X = function(z) { return box.left + (vw.cx + z * vw.ppm) / vw.W * box.width; }, cy = box.top + box.height * 0.6;
+    var pe = function(type, x) { cv.dispatchEvent(new w.PointerEvent(type, { clientX: x, clientY: cy, pointerId: 1, bubbles: true, pointerType: "mouse" })); };
+    var n0 = I.passes.length;
+    pe("pointermove", X(-0.17)); pe("pointerdown", X(-0.17));
+    await wait(200);
+    for (var i = 1; i <= 25; i++) { pe("pointermove", X(-0.17 + 0.17 * i / 25)); await wait(40); }
+    await until(function() { return I.passes.length > n0; }, 5000, "the hand pass");
+    pe("pointerup", X(0));
+    var hp = I.passes[n0];
+    log.push("by pointer: " + hp.dir + " peak " + (hp.peak * 1000).toFixed(0) + " mV at " + hp.vPeak.toFixed(2) + " m/s, area " + (hp.area * 1000).toFixed(3) + " mV·s");
+    // By hand the magnet wobbles off the axis and the sensor drifts: a few percent, like a real pass.
+    if (hp.dir !== "in" || Math.abs(Math.abs(hp.area) / ar - 1) > 0.06) return done(false, "hand pass area " + hp.area + " vs " + ar);
+    // ---- Part B, through the chat. ----
+    var reply = await chat("go to part b");
+    if (I.settings.part !== "B") return done(false, "chat part: " + reply);
+    reply = await chat("use 800 turns");
+    if (I.rig.N !== 800) return done(false, "chat turns: " + reply);
+    d.getElementById("m-reset").click();
+    reply = await chat("steady pass at 0.4 m/s");
+    await until(function() { return I.passes.filter(function(p) { return p.part === "B"; }).length >= 2 && !I.rig.auto; }, 20000, "the chat's pass");
+    var B800 = I.passes.filter(function(p) { return p.part === "B" && p.dir === "in"; })[0];
+    if (Math.abs(Math.abs(B800.area) / (2 * ar) - 1) > 0.03) return done(false, "800 turns: area " + B800.area + " vs 2×" + ar);
+    d.querySelector('#m-turns [data-v="100"]').click();
+    await pass(0.4);
+    var fitB = I.analysis("B").fit;
+    log.push("Part B: area per turn " + (fitB.k * 1e6).toFixed(3) + " ± " + (fitB.se * 1e6).toFixed(3) + " µWb, r² " + fitB.r2.toFixed(5));
+    if (!(fitB.r2 > 0.999) || Math.abs(fitB.k / (ar / 400) - 1) > 0.03) return done(false, "part B fit");
+    // ---- Part C: N and S, in and out. ----
+    d.querySelector('#m-part [data-v="C"]').click();
+    d.getElementById("m-reset").click();
+    if (I.rig.pole < 0) d.getElementById("m-flip").click();
+    var c1 = await pass(0.3);               // N in from the left, then S out to the right
+    d.getElementById("m-reset").click();
+    d.getElementById("m-flip").click();
+    var c2 = await pass(0.3);               // S in, N out
+    var kinds = I.analysis("C").kinds;
+    log.push("Part C: " + Object.keys(kinds).map(function(k) { return k + " " + (kinds[k].peak > 0 ? "+" : "−") + " coil " + kinds[k].nearPole + (kinds[k].opposes ? " ✓" : " ✗"); }).join(", "));
+    if (Object.keys(kinds).length !== 4) return done(false, "part C kinds " + Object.keys(kinds).join(","));
+    if (!Object.keys(kinds).every(function(k) { return kinds[k].opposes; })) return done(false, "Lenz not obeyed");
+    if (!(kinds["N in"].peak < 0 && kinds["S in"].peak > 0)) return done(false, "signs");
+    if (d.querySelectorAll("#m-lenz .lenz-cell.found").length !== 4) return done(false, "Lenz grid");
+    reply = await chat("why does the sign flip?");
+    if (!/Lenz/.test(reply)) return done(false, "Lenz answer: " + reply);
+    // ---- Part D: the mystery magnet. ----
+    d.querySelector('#m-part [data-v="D"]').click();
+    if (I.settings.magnet !== "mystery" || Math.abs(I.rig.m - I.mystery) > 1e-12) return done(false, "part D setup");
+    for (var k = 0; k < 4; k++) await pass(0.2 + 0.1 * k);
+    var D = I.analysis("D");
+    log.push("Part D: m = " + D.m.mean.toFixed(3) + " ± " + D.m.se.toFixed(3) + " A·m² from " + D.m.n + " passes (true " + I.mystery + ")");
+    if (D.m.n !== 4 || Math.abs(D.m.mean / I.mystery - 1) > 0.04 || !(D.m.se > 0)) return done(false, "part D estimate");
+    var hp2 = D.ins[0];
+    if (Math.abs(momentFromArea(hp2.area, hp2.N, I.rig, I.rig.far) - hp2.mEst) > 1e-12) return done(false, "mEst");
+    d.getElementById("m-reveal").click();
+    if (!/true value is/.test(txt("m-summary"))) return done(false, "reveal: " + txt("m-summary"));
+    reply = await chat("why is the area always the same?");
+    if (!/N·ΔΦ/.test(reply)) return done(false, "area answer: " + reply);
+    reply = await chat("Explain my results");
+    if (!/Part D/.test(reply) && !/m = /.test(reply)) return done(false, "explain: " + reply);
+    // ---- Exports. ----
+    var csv = I.csv().trim().split("\n");
+    if (csv.length !== I.passes.length + 1 || !/^pass,part,direction/.test(csv[0])) return done(false, "csv " + csv.length);
+    d.getElementById("m-name").value = "Test Student";
+    d.getElementById("m-note").value = "Peak grows with speed.";
+    d.getElementById("m-note").dispatchEvent(new Event("input", { bubbles: true }));
+    var rep = I.report();
+    if ((rep.match(/<img /g) || []).length !== 4 || !/Part D: How strong/.test(rep) || !/m = \d/.test(rep)) return done(false, "report");
+    ["physapp_induct", "physapp_induct-notes", "physapp_induct-mystery"].forEach(function(k) { w.localStorage.removeItem(k); });
+    done(true, "magnet & coil: Part A area " + (A[0].area * 1000).toFixed(2) + " mV·s at every speed (ideal " + (ar * 1000).toFixed(2) + "), peak ×" + r1.toFixed(2) + "/×" + r2.toFixed(2) +
+      "; B r² " + fitB.r2.toFixed(4) + "; C Lenz 4/4; D m " + D.m.mean.toFixed(2) + "±" + D.m.se.toFixed(2) + " (true " + I.mystery + "); chat, CSV, report");
+  } catch (e) { done(false, String(e && e.message || e)); }
+};
+f.src = "../app/index.html?test&t=" + Date.now() + "#/induct";
+</script></body></html>

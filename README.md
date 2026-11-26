@@ -58,10 +58,112 @@ are needed:
   orbits. The dashed ellipse has the planet at a focus (Kepler 1), equal-time slices
   have equal areas (Kepler 2), and each orbit's time lands on a T²-vs-a³ line
   (Kepler 3). Speeds are real: 7.9 km/s to orbit Earth low, 11.2 km/s to escape.
+- **Magnet & coil** (grades 10–12, a guided lab): pinch anywhere and move sideways to
+  slide a bar magnet through a coil (core/induction.js: a dipole on the axis of a
+  finite coil, flux in closed form). A 1 kHz data logger draws the EMF live, with
+  realistic noise and offset drift; a center-zero meter swings and the coil shows its
+  induced poles and current. Every pass (from the dashed line to the center, or back
+  out) is measured: peak EMF, speed at the peak, and the area under the pulse (−N·ΔΦ).
+  Four parts, each with a question, steps, a graph with a fit, and a conclusion box:
+  A peak ∝ speed while the area stays the same; B area ∝ turns (100–800); C Lenz's
+  law (sign of the pulse, the coil's pole, N/S in/out); D a mystery magnet's moment
+  from the areas, mean ± standard error, then Reveal. **Lab report** saves a printable
+  page with the tables, graphs, fits and answers; CSV saves every pass. ▶ Steady pass
+  (Space) pushes the magnet at a set speed, like a guide rail.
+- **Laser maze** (AR is the point: the room is the puzzle), Part 1, steering light.
+  Stick a laser on a real wall, put the detector where it can't see it (it only sees
+  light within 20° of straight on), and route the beam in four stages: **1 Mirror**
+  (angle in = angle out); **2 Periscope**, two 45° mirrors lift the beam over real
+  furniture; **3 Water**, hit a coin at the bottom of a tank on a real table: aiming
+  straight at it misses, the light must go in at a slant (≥ 20°) and the angles give
+  water's n; **4 Fiber**, no mirrors: a 3 cm plastic optical fiber (core 1.49,
+  cladding 1.40) carries the light round a corner by total internal reflection, but
+  leaks if it goes in more than 30.7° off its axis or a bend is tighter than about
+  23 cm. Two ways to play, same stages and physics (core/maze.js, a 3D ray tracer):
+  **in my room**, WebXR on Android Chrome (ARCore): walls and tables come from hit
+  tests in real metres, the beam stops on real surfaces the phone has found (a hit
+  test along each leg), three.js draws it (loaded from the CDN the first time); and
+  the **side view** for iPad, iPhone and laptops: the camera looks at the room from
+  the side (about 2 m tall), the child boxes real furniture on the picture, taps on
+  the beam to put mirrors and turns them by their handle, and draws the fiber with a
+  finger. Parts 2 and 3 (focusing light, then building telescopes) come next.
+- **Lens bench** (lenses and magnification). Box something in the camera picture: that's
+  the object, 30 cm, 60 cm, 1 m or 5 m from your eye. Put up to four thin lenses between
+  them (convex +5, +10, +25, +50 cm; concave −10, −25 cm) and drag them along the bench.
+  A round view on the picture shows the object as your eye would see it: the live picture
+  zoomed by the magnification, turned over when the image is upside down, and blurred when
+  your eye couldn't focus (it focuses from 25 cm to far away, 4 mm pupil). The bench strip
+  shows the rays from the object's tip to the eye, the focal points and each image (real
+  solid, virtual dashed). Physics (core/lens.js): ray matrices; "looks ×" compares with the
+  same object without lenses, M = L ÷ B, and the light reaches the eye with vergence −D/B.
+  Five challenges (bigger with one lens, upside down, smaller, bigger and upright with two
+  lenses, 10× or more; each must be sharp), and presets that don't count: magnifying glass,
+  microscope (30×), Kepler's telescope (about −11×), Galileo's (about 5.5×).
+- **Solar system walk** (AR: you walk the distances). Put the Sun on a real table and walk
+  out to the planets at their true distances: Room scale (Earth 50 cm from the Sun,
+  Neptune 15 m), Garden (2 m, 60 m) or Park (10 m, 300 m). In a line like a planet walk,
+  or where they really are today (circular orbits from their J2000 longitudes); time can
+  run at 1 year per minute, 10 s or 1 s. To scale the Sun is a grape and Earth a speck of
+  dust, so "Bigger" draws the planets larger and says by how much. At each planet a card
+  gives its real distance, how long sunlight takes, its year and speed, and its size to
+  scale; Results list the visits with T² ÷ a³ = 1 (Kepler's third law). AR: WebXR on
+  Android Chrome (app/planetsxr.js: the phone's position is "you"; planets lit by the
+  Sun, with tall beacons and labels to find them across a garden). Without AR: a map from
+  above, drag (or arrow keys) to walk. Physics: core/solar.js.
+- **The music of the primes** (the Riemann hypothesis; maths, for older students; AR on
+  a table). ① Zeros: the ζ landscape over s = σ + it (σ −1…2, t 0…50), domain-coloured
+  (hue = angle, black = 0). Drag the probe, or in AR point the phone at a 3D terrain on a
+  real table (1 m) or floor (3 m), height ln(1 + |ζ|); find all 10 zeros up to height 50,
+  each on the line Re(s) = ½; Hardy's Z(t) strip shows the crossings. ② Primes: Riemann's
+  explicit formula rebuilds Chebyshev's ψ(x) to 100 from 0–300 zeros. ③ What if: the
+  first zero moved to real part β (with its mirror 1 − β); the error (ψ(x) − x)/√x up to a
+  million leaves the band ±ln²x/8π that the hypothesis guarantees (Schoenfeld). ④ Atoms:
+  gaps between the first 340 zeros against the GUE curve of nuclear energy levels and
+  random (Poisson) gaps. Simple words by default, "∑ Maths" shows the formulas. The
+  hypothesis is unproved; the experiment shows the evidence and why it matters, not a
+  proof. Maths: core/zeta.js (ζ by Euler–Maclaurin; zeros match Odlyzko's to 1e-8);
+  AR: app/zetaxr.js.
+- **A shadow from the 4th dimension** (the tesseract; maths; AR on a table). ① Shadow: a
+  10 cm cube floats under a lamp and throws its shadow on the table; turn it (hold Turn,
+  Tilt, Roll, or swipe in AR) until the shadow is a square inside a square (face-on) or a
+  hexagon (corner-on): how a flat creature would see a cube. ② 4D cube: the tesseract's
+  shadow in our space, by perspective from a 4D lamp: a cube inside a cube. Hold XW, YW
+  or ZW to turn it through the 4th dimension (it turns inside out; every edge stays 2
+  long in 4D); colours show the 4th coordinate; Next cube lights its 8 cubes. ③ Unfold:
+  a cube opens into 6 squares on the table, the tesseract into Dalí's 3D cross of 8
+  cubes. Results: the n-cube table to 4D (16, 32, 24, 8). On the screen it's a 3D view
+  (drag to look round); in AR (WebXR, Android Chrome) it floats over a real table and you
+  walk round it. Maths: core/hyper.js (any dimension; the same unfolding code makes both
+  nets). Drawing: app/tess3d.js (three.js).
+- **Archimedes' tombstone** (volumes; maths; AR on a table). A glass cone, sphere and
+  cylinder, all radius r (4, 5 or 6 cm; cylinder and cone 2r tall): with r = 5 cm they
+  hold 262, 524 and 785 mL, 1 : 2 : 3. ① Cones: guess first, then fill the cone at its
+  tap and pour it into the cylinder until it's full: 3. ② Sphere: 1½, half the second
+  sphere left over. ③ Splash: fill the cylinder to the brim, lower a solid ball of the
+  same size (its own volume spills, the level stays at the brim), lift it out (a third
+  is left), pour that into the cone: exactly full. Cylinder = sphere + cone, and the
+  tombstone appears. Water levels are exact for each shape (core/archimedes.js); the
+  pour, splash and puddle are drawn with three.js (app/arch3d.js), on the screen or in AR.
+- **Inside your body** (biology; on the camera). Turn on the camera, choose a part of the
+  body (head, chest, belly, arm, hand or leg) and see its organs (for the limbs: muscles,
+  blood vessels and nerves; for the hand: tendons) or its skeleton, drawn on you and
+  moving with you. MediaPipe Pose (lab/posetrack.js; for the hand, MediaPipe Hands) finds
+  the joints on the device; core/anatomy.js places a typical adult's organs and bones in
+  frames that move and turn with the shoulders, hips, ears and joints, so the heart is
+  always on the person's own left, selfie or back camera. Each organ is drawn as its
+  parts: the brain as the cerebrum's lobes, corpus callosum, cerebellum, midbrain, pons,
+  medulla oblongata and pituitary; the heart as its four chambers and vessels; the lungs
+  as five lobes and the bronchi; the stomach, intestines, liver, pancreas and kidneys in
+  their sections; the limbs' muscles, arteries and nerves one by one. An organ shows one
+  name until tapped; then its parts are named, the rest dims, and the card lists the
+  parts to jump between. Tap anything for what it does and a fact. Challenges: find your heart, see brain then skull, guess then count the 27
+  bones of your hand, bend your arm and watch the biceps bulge (the elbow angle is
+  measured), find the femur, tap 10 things. With no tracker, an outline shows where to
+  stand. Positions are close, not exact.
 
 Each experiment's Results end with **the laws behind it**: who found them, when, the
 law in plain words, the formula, and what the child saw that shows it (Galileo,
-Newton, Huygens, Amontons, Euclid, Ibn Sahl and Snell, Kepler; `app/laws.js`), and its
+Newton, Huygens, Amontons, Euclid, Hero, Hevelius, Ibn Sahl and Snell, Kepler, Bacon, Halley, Copernicus, Cassini, Le Verrier, Faraday, Lenz, Euler, Riemann, Hardy, Montgomery and Dyson, Abbott, Hinton, Schläfli, Dalí, Democritus, Eudoxus, Archimedes, Cavalieri, Colladon, Kao, Vesalius, Harvey, Röntgen; `app/laws.js`), and its
 start card names them. Naming the scientists helps kids remember the ideas.
 
 **Chat in every experiment (💬).** Ask questions and set the experiment up in plain
@@ -134,6 +236,19 @@ app/                the app (PWA): open app/
   ramp.js             Ramp (core RampBall): tilt by hand, surfaces, d-vs-t² and a-vs-angle graphs
   light.js            Light (core optics.js): laser, mirror, refraction, total internal reflection
   orbit.js            Orbit (core orbit.js): flick a satellite; Kepler's three laws on screen
+  induction.js        Magnet & coil (core induction.js): the grades 10–12 guided lab, Parts A–D, lab report
+  maze.js             Laser maze (core maze.js): the four stages, results, and the side view
+  mazexr.js           Laser maze in the room: WebXR immersive-ar, hit tests, three.js scene
+  lens.js             Lens bench (core lens.js): box an object, lenses on a bench, the eye's view
+  planets.js          Solar system walk (core solar.js): scales, visits, the map from above
+  planetsxr.js        Solar system walk in AR: WebXR, the Sun on a real table, three.js planets
+  zeta.js             The music of the primes (core zeta.js): the zero hunt, primes, what if, atoms
+  zetaxr.js           its ζ landscape in AR: a three.js terrain on a real table, aim to probe
+  tesseract.js        A shadow from the 4th dimension (core hyper.js): shadow, 4D cube, unfold
+  tess3d.js           its 3D drawing (three.js), on the screen or in AR on a real table
+  archimedes.js       Archimedes' tombstone (core archimedes.js): guesses, pours, the splash
+  arch3d.js           its 3D drawing: glass, water levels, taps, stream, ball, puddle, tombstone
+  body.js             Inside your body (core anatomy.js): camera, body/hand tracker, organs or skeleton, taps
   laws.js             the scientists and laws behind each experiment
   chat.js             the 💬 chat panel; chatcore.js (commands, answers), chatkit.js (shared
                       setters, actions, answers), chatspecs.js (school experiments), cranechat.js
@@ -169,6 +284,17 @@ core/               AR engine (ES modules, no dependencies)
   impact.js           drop tests: cushion shock model, CSV parsing, pulse fit, sweeps, safe height
   crane.js            overhead crane load sway: pendulum on a moving trolley, drive limits, ZV shaper
   orbit.js            real planets, Newton's gravity (RK4), orbit elements, Satellite
+  induction.js        magnet through a coil: flux linkage, EMF, passes, fits (InductionRig)
+  maze.js             the laser maze: 3D ray tracing through mirrors, furniture, water and an
+                      optical fiber (acceptance angle, bend loss); the stages' checks
+  lens.js             thin lenses on a bench: ray matrices, magnification, focus, images,
+                      presets (magnifier, microscope, telescopes) and challenges
+  solar.js            the solar system to scale: planets, positions today, model sizes, light
+  zeta.js             Riemann's ζ, its zeros, ψ(x) and the explicit formula, zero spacings (GUE)
+  hyper.js            n-cubes: corners, edges, cells, 4D turns, shadows, nets (Dalí's cross)
+  archimedes.js       cone, sphere, cylinder: volumes, water level ↔ volume, pouring, displacement
+  anatomy.js          organs and bones placed from body/hand landmarks; tapping; the 27 hand bones
+                      times, Kepler's third law
   render.js           canvas drawing: realistic balls, overlays, result plots
 lab/                the experiment page
   lab.html            markup (an HTML fragment)
@@ -264,6 +390,64 @@ sway: the anti-sway move must end within tolerance and the fastest one leave the
 the core predicts (both rows checked against core/crane.js); a hand run by pointer; the
 chat sets the rope, top speed, mass and damping, answers with this crane's numbers,
 rejects an out-of-range tolerance and starts a move; the runs and trace export as CSV.
+
+**Magnet & coil smoke test (browser).** `tests/induction-smoke.html?headless` runs
+the whole lab: Part A's steady passes (the area matches −N·ΔΦ from the core at every
+speed, the peak grows with speed) and a pass dragged by pointer; Part B through the chat
+(800 turns doubles the area; area against turns is a line); Part C's four kinds of pass
+obey Lenz's law; Part D finds the mystery magnet within 4%; the chat's answers, the
+CSV and the lab report (four graphs).
+
+**Laser maze smoke test (browser).** `tests/maze-smoke.html?headless` plays all four
+stages in the side view with pointer taps and drags (no camera needed): the mirror turned
+by its handle to 45°/45°, the boxed furniture and a periscope, the coin found by turning
+the mirror (straight down is refused; the angles must give n = 1.33), the fiber drawn
+round a gentle bend (carries) and a sharp one (leaks); the chat, Results and the laws;
+then the room view's three.js scene is drawn once without AR. `?pause=1…4` stops after
+that stage to look at it. The room AR itself needs a real Android phone.
+
+**Lens bench smoke test (browser).** `tests/lens-smoke.html?headless` boxes a smiley on
+a drawn test picture (no camera needed), drags a +10 cm lens into a magnifying glass (the
+round view's pixels show the zoomed face), makes it blurry, upside down and smaller, then
+builds and focuses Galileo's and Kepler's telescopes by hand for all five challenges;
+presets don't count; Save, a tap to pick, the chat, Results and the laws. `?pause=1`
+stops at the magnifying glass, `?pause=2` at Kepler's telescope.
+
+**Solar system walk smoke test (browser).** `tests/planets-smoke.html?headless` drags
+"you" across the map to all eight planets in the Garden model (each visit's card: Earth
+150 million km, light 8 min; Neptune 4 h 10 min), checks T² ÷ a³ = 1.00 in Results, runs
+time at 1 year per second (Earth goes round, Neptune moves 2°), true sizes, the Room
+scale, the chat, and builds the AR scene once without AR. `?pause=1` stops at Earth,
+`?pause=2` with time running. AR itself needs a real Android phone.
+
+**Music of the primes smoke test (browser).** `tests/zeta-smoke.html?headless` drags the
+probe to points off the line (not zeros) and the pole, then to all ten zeros; rebuilds
+ψ(x) with 100 zeros (the curve lands on the staircase), moves the first zero to 0.9 (the
+error leaves the band, the real primes don't), compares the gaps with random numbers,
+uses the chat, and builds the AR terrain without AR, aiming at the 1st zero. `?pause=1`
+stops after 3 zeros, `2` at the primes, `3` at what if, `4` at atoms.
+
+**Tesseract smoke test (browser).** `tests/tess-smoke.html?headless` starts the 3D view
+(three.js from the CDN), turns the cube to a square-in-square and a hexagon shadow, holds
+XW until the tesseract has turned 90° through the 4th dimension (edges still 2 long in
+4D), lights all 8 cubes, unfolds the cube flat and the tesseract into Dalí's cross (30 cm
+tall), folds it back, checks Results and the chat. `?pause=1` square in a square, `2`
+the tesseract, `3` Dalí's cross, `4` the cube half unfolded.
+
+**Archimedes smoke test (browser).** `tests/arch-smoke.html?headless` guesses 2, fills
+and pours cones until the cylinder is full (exactly 3; the first fills a third), guesses
+1½ for the sphere (right; half the sphere left), then the splash: brim, the ball spills
+its own 524 mL, lifted out a third is left, it fills the cone exactly and the tombstone
+appears; Results, the Large size (1357 mL, still 3 cones) and the chat. `?pause=1`
+mid-pour, `2` after 3 cones, `3` mid-splash, `4` at the tombstone.
+
+**Inside your body smoke test (browser).** `tests/body-smoke.html?headless` paints a person
+and feeds fixed landmarks in place of the camera and tracker: every part in both views,
+the heart on the left and the liver on the right, tapping (the info card), the arm bent
+to 50° (the biceps challenge), the hand-bone guess and count to 27, the femur, the
+outline when nothing is tracked, Results and the chat. `?show=chest-organs` (any
+part-view) stops there for a screenshot; `&zoom=2&zy=0.3` frames closer, `&tap=heart`
+taps something, `&count=1` counts the hand bones.
 
 **App smoke tests (browser).** With the server running, open
 <http://localhost:8000/tests/app-smoke.html?exp=catch> (or `exp=throw`, `exp=swing`).

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Archimedes smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays Archimedes' tombstone (app/index.html#/archimedes) on the screen
+     (three.js from the CDN): guesses, fills the cone and pours until the
+     cylinder is full (3 cones), the same with the sphere (1½), then the
+     splash: fill to the brim, lower the ball (its own volume spills), lift
+     it out, pour what's left into the cone (exactly full, the tombstone).
+     ?headless swaps animation frames for a timer; ?quiet hides this box;
+     ?pause=1 mid-pour, 2 when 3 cones have filled it, 3 mid-splash, 4 at the
+     tombstone. Title ends PASS or FAIL. -->
+<iframe id="app" style="width:1180px;height:820px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); }
+var w, d, A, AR;
+var txt = function(id) { return d.getElementById(id).textContent; };
+var part = function(p) { d.querySelector('#a-part [data-v="' + p + '"]').click(); };
+var idle = function(what) { return until(function() { return !A.anim; }, 30000, what); };
+function guess(label) { var b = [].filter.call(d.querySelectorAll("#a-guess-opts button"), function(x) { return x.textContent === label; })[0]; b.click(); }
+var mL = function(v) { return v * 1e6; };
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    A = w.__arch; AR = await import("../core/index.js");
+    if (!A) return done(false, "no test hook");
+    check(!d.getElementById("screen-arch").hidden, "the Archimedes screen shows");
+    check(/Archimedes/.test(d.querySelector('[data-law-line="arch"]').textContent), "start card names Archimedes");
+    A.done = {}; A.tries = []; A.guess = {};
+    d.querySelector('#a-size [data-v="M"]').click();
+    part("cones");
+    A.speed = q.has("pause") ? 1 : 3;
+    d.getElementById("a-plan").click();
+    await until(function() { return A.view && A.mode === "plan"; }, 20000, "the 3D view");
+    await wait(300);
+    check(A.view.renderer.info.render.triangles > 2000, "the 3D view draws: " + A.view.renderer.info.render.triangles + " triangles");
+    check(!d.getElementById("a-guess").hidden && /cones/.test(txt("a-guess-q")), "it asks for a guess first");
+    guess("2");
+    check(A.guess.cones === 2 && d.getElementById("a-guess").hidden, "guessed 2 cones");
+
+    // ---- ① Cones. ----
+    var r = A.r(), c = A.V.cylinder;
+    check(Math.round(mL(A.V.cone.cap)) === 262 && Math.round(mL(c.cap)) === 785, "cone 262 mL, cylinder 785 mL");
+    check(A.scene().vessels.every(function(v) { return /r = 5 cm/.test(v.label) && !/mL/.test(v.label); }) && /h = 10 cm/.test(A.scene().vessels[2].label), "labels give r and h, not the volume");
+    check(!/mL/.test(txt("a-info")) && A.view.draw.parts.cylinder.userData.dims.visible, "no mL in the readout; measuring marks show");
+    d.getElementById("a-pour").click();
+    check(!A.anim && /empty/.test(txt("a-toast")), "can't pour an empty cone");
+    for (var i = 0; i < 4 && !A.done.cones; i++) {
+      d.getElementById("a-fill").click();
+      await idle("filling");
+      check(Math.abs(A.V.cone.vol - A.V.cone.cap) < 1e-12, "cone " + (i + 1) + " filled at the tap");
+      d.getElementById("a-pour").click();
+      if (i === 0) {
+        await until(function() { return A.anim && A.anim.phase === "pour" && A.stream; }, 10000, "pouring");
+        check(Math.abs(A.V.cone.tilt) > 100 && A.stream.a[1] > A.stream.b[1], "the cone tips over the cylinder and water streams down");
+        if (q.get("pause") === "1") { await wait(300); return done(true, "paused mid-pour"); }
+      }
+      await idle("pouring");
+      if (i === 0) check(Math.abs(A.level(c) - 2 * r / 3) < 1e-9, "one cone fills a third of the cylinder");
+    }
+    check(A.done.cones && Math.abs(A.poured.cones - 3) < 1e-6, "exactly 3 cones filled it");
+    check(/It took 3 cones/.test(txt("a-toast")) && /You guessed 2/.test(txt("a-toast")), "it says: 3 cones, you guessed 2");
+    await wait(80);
+    check(/Exactly 3 cones/.test(txt("a-status")), "the status says exactly 3");
+    if (q.get("pause") === "2") return done(true, "paused: 3 cones");
+
+    // ---- ② Sphere. ----
+    part("sphere");
+    check(!d.getElementById("a-guess").hidden && /spheres/.test(txt("a-guess-q")), "it asks how many spheres");
+    guess("1½");
+    for (var j = 0; j < 3 && !A.done.sphere; j++) {
+      d.getElementById("a-fill").click(); await idle("filling the sphere");
+      d.getElementById("a-pour").click(); await idle("pouring the sphere");
+    }
+    check(A.done.sphere && Math.abs(A.poured.sphere - 1.5) < 1e-6, "1½ spheres filled it");
+    check(Math.abs(A.V.sphere.vol - A.V.sphere.cap / 2) < 1e-12 && Math.abs(A.level(A.V.sphere) - r) < 1e-6, "half the sphere is left, up to its middle");
+    check(/right! 🎉/.test(txt("a-toast")), "the guess of 1½ was right");
+
+    // ---- ③ Splash. ----
+    part("splash");
+    check(d.getElementById("a-fill").hidden && !d.getElementById("a-step").hidden && /brim/.test(txt("a-step")), "one step button: fill to the brim");
+    d.getElementById("a-step").click(); await idle("filling the cylinder");
+    check(Math.abs(c.vol - c.cap) < 1e-12 && /Lower the ball/.test(txt("a-step")), "full to the brim; next: lower the ball");
+    d.getElementById("a-step").click();
+    if (q.get("pause") === "3") { await until(function() { return A.spill > c.cap * 0.25; }, 20000, "the splash"); return done(true, "paused mid-splash"); }
+    await idle("the ball going in");
+    var sphere = AR.solidVolume("sphere", r);
+    check(Math.abs(A.spill - sphere) < sphere * 1e-6, "the ball spilled its own volume: " + Math.round(mL(A.spill)) + " mL");
+    check(!/mL/.test(txt("a-toast")) && !/mL/.test(txt("a-info")), "no mL given away in the splash");
+    check(Math.abs(A.cylLevel().y - 2 * r) < 1e-9, "the water is still at the brim, round the ball");
+    d.getElementById("a-step").click(); await idle("lifting it out");
+    check(Math.abs(c.vol - AR.solidVolume("cone", r)) < 1e-12 && Math.abs(A.cylLevel().y - 2 * r / 3) < 1e-9, "lifted out: a third of the cylinder is left");
+    d.getElementById("a-step").click(); await idle("pouring into the cone");
+    check(A.done.oneCone && Math.abs(A.V.cone.vol - A.V.cone.cap) < 1e-12 && c.vol === 0, "it fills the cone exactly, with nothing left");
+    check(A.tomb && A.view.draw.parts.tomb.visible, "the tombstone appears");
+    if (q.get("pause") === "4") { await wait(300); return done(true, "paused at the tombstone"); }
+
+    // ---- Results, size. ----
+    d.querySelector("#screen-arch .open-results").click();
+    await wait(100);
+    check(txt("a-head") === "4 of 5", "four of five done");
+    var rows = d.querySelectorAll("#a-rows tr");
+    check(rows.length === 3 && !/mL ?$|262/.test(rows[0].textContent) && /h = 10 cm/.test(rows[0].textContent) && /1½/.test(rows[1].textContent), "the table gives sizes, not volumes");
+    var put = function(k, v) { var el = d.querySelector('.calc-in[data-k="' + k + '"]'); el.value = v; el.dispatchEvent(new w.Event("input")); };
+    put("cone", "262"); put("sphere", "52.4"); put("cylinder", "750");
+    d.getElementById("a-calc").click();
+    check(!A.done.calc && /sphere \(way off/.test(txt("a-calc-msg")) && /cone ✓|✓ 262 mL/.test(d.querySelectorAll("#a-rows tr")[0].textContent), "checks answers: cone right, sphere way off; 750 for the cylinder (π ≈ 3) is close enough");
+    put("sphere", "523.6");
+    d.getElementById("a-calc").click();
+    check(A.done.calc && txt("a-head") === "5 of 5" && /1 : 2 : 3/.test(txt("a-calc-msg")), "all three right: 5 of 5");
+    d.getElementById("a-hint-btn").click();
+    check(/π r² × h/.test(txt("a-hint")), "the hint gives the formulas");
+    check(/guessed 2, took 3/.test(txt("a-summary")), "the summary lists the tries");
+    check(d.querySelectorAll('[data-laws="arch"] .law').length === 4, "four law cards");
+    d.querySelector("#screen-arch .panel.results [data-close]").click();
+    d.querySelector('#a-size [data-v="L"]').click();
+    check(Math.round(mL(A.V.cylinder.cap)) === 1357 && Math.abs(A.V.cylinder.cap / A.V.cone.cap - 3) < 1e-12, "Large: 1357 mL, still 3 cones");
+    check(!A.calc.cone && d.querySelector('.calc-in[data-k="cone"]').value === "" && /r = 6 cm/.test(d.querySelectorAll("#a-rows tr")[0].textContent), "a new size clears the sums");
+    d.querySelector('#a-size [data-v="M"]').click();
+
+    // ---- Chat. ----
+    var panel = d.querySelector("#screen-arch .panel.chat");
+    d.querySelector("#screen-arch .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "go to the cones";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat reply");
+    check(A.settings.part === "cones", "the chat went to the cones");
+    before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "what did archimedes put on his grave?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/Cicero/.test(bots[bots.length - 1].textContent), "the chat tells the tombstone story");
+    panel.querySelector('[aria-label="Close chat"]') && panel.querySelector('[aria-label="Close chat"]').click();
+
+    w.location.hash = "#/";
+    await wait(200);
+    check(!A.view && !d.getElementById("a-start").hidden, "leaving stops the 3D view");
+    A.speed = 1;
+    done(true, log.length + " checks");
+  } catch (e) {
+    done(false, e.message);
+  }
+};
+f.src = "../app/index.html?test#/archimedes";
+</script>
+</body></html>

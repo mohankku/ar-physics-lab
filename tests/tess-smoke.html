@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Tesseract smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays "A shadow from the 4th dimension" (app/index.html#/tesseract) on
+     the screen (three.js from the CDN): turns the cube until its shadow is a
+     square in a square and a hexagon, holds XW to turn the tesseract inside
+     out, lights its 8 cubes, unfolds the cube and Dalí's cross, uses the chat.
+     ?headless swaps animation frames for a timer; ?quiet hides this box;
+     ?pause=1 stops at the square-in-square shadow, 2 at the tesseract, 3 at
+     Dalí's cross, 4 with the cube half unfolded. Title ends PASS or FAIL. -->
+<iframe id="app" style="width:1180px;height:820px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); }
+var w, d, T;
+var txt = function(id) { return d.getElementById(id).textContent; };
+var part = function(p) { d.querySelector('#x-part [data-v="' + p + '"]').click(); };
+function turnBtn(label) { return [].filter.call(d.querySelectorAll("#x-turns button"), function(b) { return b.textContent === label; })[0]; }
+async function holdBtn(b, ms) {
+  b.dispatchEvent(new w.PointerEvent("pointerdown", { pointerId: 3, bubbles: true }));
+  await wait(ms);
+  b.dispatchEvent(new w.PointerEvent("pointerup", { pointerId: 3, bubbles: true }));
+}
+function span(pts, k) { var v = pts.map(function(p) { return p[k]; }); return Math.max.apply(null, v) - Math.min.apply(null, v); }
+function ends(pic) { var a = []; pic.edges.forEach(function(e) { a.push(e.a, e.b); }); return a; }
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    T = w.__tess;
+    if (!T) return done(false, "no test hook");
+    check(!d.getElementById("screen-tess").hidden, "the 4th dimension screen shows");
+    check(/Flatland/.test(d.querySelector('[data-law-line="tess"]').textContent), "start card names Flatland");
+    T.done = {}; T.lit = {}; T.cell = -1; T.wTurn = 0; T.reset();
+    if (T.settings.spin) d.getElementById("x-spin").click();
+    part("shadow");
+    d.getElementById("x-plan").click();
+    await until(function() { return T.view && T.mode === "plan"; }, 20000, "the 3D view");
+    await wait(300);
+    check(T.view.renderer.info.render.triangles > 500, "the 3D view draws: " + T.view.renderer.info.render.triangles + " triangles");
+
+    // ---- ① The cube's shadow. ----
+    var pic = T.picture();
+    check(pic.edges.length === 12 && pic.dots.length === 8 && pic.quads.length === 6 && pic.shadow.edges.length === 12 && pic.lamp, "a cube: 12 edges, 8 corners, 6 faces, a shadow and a lamp");
+    check(!T.shadowShape().squareInSquare && /Turn the cube/.test(txt("x-status")), "it starts tilted: turn it");
+    var M0 = JSON.stringify(T.M3);
+    await holdBtn(turnBtn("↕ Tilt"), 400);
+    check(JSON.stringify(T.M3) !== M0 && T.turned, "holding Tilt turns it");
+    var AR = await import("../core/index.js");
+    T.M3 = AR.hyperIdentity(3); T.turn(0, 1, 0.01);
+    await wait(100);
+    check(T.done.square && /square inside a square/.test(txt("x-status")), "face-on: a square inside a square");
+    var sh = T.shadowShape(), big = Math.max.apply(null, sh.shadow.map(function(p) { return Math.abs(p[0]); })), outer = AR.hull(sh.shadow);
+    check(outer.length === 4 && big > 2 && big < 3, "the shadow's outer square is " + (2 * big * 5).toFixed(0) + " cm across (the cube is 10)");
+    if (q.get("pause") === "1") return done(true, "paused at the square in a square");
+    T.M3 = AR.hyperRotate(AR.hyperRotate(AR.hyperIdentity(3), 0, 1, -Math.PI / 4), 0, 2, Math.atan(Math.SQRT2)); T.turn(0, 1, 0.001);
+    await wait(100);
+    check(T.done.hexagon && /hexagon/.test(txt("x-status")) && /6 corners/.test(txt("x-info")), "corner-up: a hexagon");
+
+    // ---- ② The tesseract. ----
+    part("tess");
+    await wait(100);
+    check(turnBtn("XW") && turnBtn("YW") && turnBtn("ZW") && !d.getElementById("x-cell").hidden, "the 4D turn buttons and Next cube show");
+    pic = T.picture();
+    check(pic.edges.length === 32 && pic.dots.length === 16, "a tesseract: 32 edges, 16 corners");
+    var D0 = T.picture().dots.map(function(x) { return x.p; });
+    await holdBtn(turnBtn("XW"), 2300);
+    check(T.done.inside && T.wTurn >= Math.PI / 2, "held XW: turned " + Math.round(T.wTurn * 180 / Math.PI) + "° through the 4th dimension");
+    var V = AR.hyperCubeVerts(4);
+    AR.hyperCubeEdges(4).forEach(function(e) { var a = AR.hyperApply(T.M4, V[e[0]]), b = AR.hyperApply(T.M4, V[e[1]]); if (Math.abs(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2], a[3] - b[3]) - 2) > 1e-6) throw new Error("an edge stretched"); });
+    log.push("ok  nothing bends: all 32 edges still 2 long in 4D");
+    var sizes = T.picture().edges.map(function(e) { return Math.hypot(e.a[0] - e.b[0], e.a[1] - e.b[1], e.a[2] - e.b[2]); });
+    check(Math.max.apply(null, sizes) / Math.min.apply(null, sizes) > 1.5, "but the shadow's edges differ: the near cube big, the far one small");
+    for (var i = 0; i < 8; i++) d.getElementById("x-cell").click();
+    check(T.done.cells && T.picture().quads.length === 6 && /all 8 seen/.test(txt("x-toast")), "lit all 8 cubes, one at a time");
+    await wait(80);
+    check(/8 of 8/.test(txt("x-info")), "the info counts 8 of 8");
+    if (q.get("pause") === "2") return done(true, "paused at the tesseract");
+
+    // ---- ③ Unfold. ----
+    part("unfold");
+    d.querySelector('#x-net [data-v="3"]').click();
+    var fold = d.getElementById("x-fold");
+    fold.value = "100"; fold.dispatchEvent(new w.Event("input", { bubbles: true }));
+    pic = T.picture();
+    check(pic.quads.length === 6 && pic.quads.every(function(q) { return q.pts.every(function(p) { return Math.abs(p[1] - 0.001) < 1e-9; }); }), "the cube lies flat on the table: 6 squares");
+    check(!T.done.dali, "the cube's net isn't Dalí's");
+    fold.value = "50"; fold.dispatchEvent(new w.Event("input", { bubbles: true }));
+    if (q.get("pause") === "4") return done(true, "paused with the cube half unfolded");
+    d.querySelector('#x-net [data-v="4"]').click();
+    fold.value = "100"; fold.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await wait(100);
+    pic = T.picture();
+    var P = ends(pic);
+    check(pic.edges.length === 96 && pic.quads.length === 48, "8 cubes: 96 edges, 48 faces");
+    check(Math.abs(span(P, 1) - 0.3) < 0.002 && Math.abs(span(P, 0) - 0.225) < 0.002 && Math.min.apply(null, P.map(function(p) { return p[1]; })) > 0, "Dalí's cross stands on the table: 30 cm tall, 3 cubes wide");
+    check(T.done.dali && /Dalí/.test(txt("x-status")), "unfolded into Dalí's cross");
+    if (q.get("pause") === "3") return done(true, "paused at Dalí's cross");
+    d.getElementById("x-play").click();
+    await wait(800);
+    check(T.fold < 0.9, "▶ Fold folds it back up: " + Math.round(T.fold * 100) + "%");
+
+    // ---- Results. ----
+    d.querySelector("#screen-tess .open-results").click();
+    await wait(100);
+    check(txt("x-head") === "5 of 5" && d.querySelectorAll("#x-checks li.done").length === 5, "all five done");
+    var last = d.querySelectorAll("#x-rows tr")[4];
+    check(d.querySelectorAll("#x-rows tr").length === 5 && last.textContent === "4Dtesseract1632248", "the table up to 4D: 16, 32, 24, 8");
+    check(d.querySelectorAll('[data-laws="tess"] .law').length === 4, "four law cards");
+    d.querySelector("#screen-tess .panel.results [data-close]").click();
+
+    // ---- Chat. ----
+    var panel = d.querySelector("#screen-tess .panel.chat");
+    d.querySelector("#screen-tess .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "go to the 4d cube";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat reply");
+    check(T.settings.part === "tess", "the chat went to the 4D cube");
+    before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "why is it a cube inside a cube?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/4D lamp/.test(bots[bots.length - 1].textContent), "the chat explains the cube inside a cube");
+    panel.querySelector('[aria-label="Close chat"]') && panel.querySelector('[aria-label="Close chat"]').click();
+
+    w.location.hash = "#/";
+    await wait(200);
+    check(!T.view && !d.getElementById("x-start").hidden, "leaving stops the 3D view");
+    done(true, log.length + " checks");
+  } catch (e) {
+    done(false, e.message);
+  }
+};
+f.src = "../app/index.html?test#/tesseract";
+</script>
+</body></html>

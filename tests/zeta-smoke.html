@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Music of the primes smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays the music of the primes (app/index.html#/zeta) on the screen:
+     drags the probe to all ten zeros (and checks off-line points aren't
+     zeros), rebuilds the primes with 100 zeros, moves the first zero off the
+     line, compares the gaps with random numbers, uses the chat, then builds
+     the AR landscape once without AR (three.js from the CDN).
+     ?headless swaps animation frames for a timer; ?quiet hides this box;
+     ?pause=1 stops after 3 zeros, 2 at the primes, 3 at "what if", 4 at atoms. Title ends PASS or FAIL. -->
+<iframe id="app" style="width:1180px;height:820px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); }
+var w, d, Z, cv;
+
+function ptr(type, p) { cv.dispatchEvent(new w.PointerEvent(type, { clientX: p.x, clientY: p.y, pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true })); }
+/* Drag the probe to s = σ + it on the map, like a finger. */
+async function probeTo(sig, t) {
+  var r = cv.getBoundingClientRect(), from = Z.map.to(Z.probe[0], Z.probe[1]), to = Z.map.to(sig, t), n = 8;
+  ptr("pointerdown", { x: r.left + from[0], y: r.top + from[1] });
+  for (var i = 1; i <= n; i++) { await wait(8); ptr("pointermove", { x: r.left + from[0] + (to[0] - from[0]) * i / n, y: r.top + from[1] + (to[1] - from[1]) * i / n }); }
+  ptr("pointerup", { x: r.left + to[0], y: r.top + to[1] });
+  await wait(60);
+}
+var txt = function(id) { return d.getElementById(id).textContent; };
+var part = function(p) { d.querySelector('#h-part [data-v="' + p + '"]').click(); };
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    Z = w.__zeta;
+    if (!Z) return done(false, "no test hook");
+    check(!d.getElementById("screen-zeta").hidden, "the music of the primes screen shows");
+    check(/Riemann/.test(d.querySelector('[data-law-line="zeta"]').textContent), "start card names Riemann");
+    Z.found = {}; Z.done = {};
+    if (Z.settings.maths) d.getElementById("h-maths").click();
+    part("hunt");
+    d.getElementById("h-plan").click();
+    cv = d.getElementById("h-canvas");
+    await wait(300);
+    check(Z.mode === "plan" && Z.map && Z.map.horiz, "on the screen, the map runs along the wide side");
+    check(/Find the zeros: 0 of 10/.test(txt("h-goal")), "the goal: find the zeros");
+
+    // ---- Off the line, there's nothing to find. ----
+    await probeTo(0.85, 14.13);
+    check(Object.keys(Z.found).length === 0 && Math.hypot(Z.probeZ[0], Z.probeZ[1]) > 0.1, "at 0.85 + 14.13i: not a zero (|ζ| = " + Math.hypot(Z.probeZ[0], Z.probeZ[1]).toFixed(2) + ")");
+    await probeTo(1.0, 0.3);
+    await wait(80);
+    check(/pole/.test(txt("h-status")), "near s = 1: the pole");
+
+    // ---- Hunt the zeros along the line. ----
+    var zs = w.__zeta.settings && [14.1347, 21.0220, 25.0109, 30.4249, 32.9351, 37.5862, 40.9187, 43.3271, 48.0052, 49.7738];
+    for (var i = 0; i < zs.length; i++) {
+      await probeTo(0.5 + (i % 2 ? 0.06 : -0.06), zs[i] + 0.2);
+      check(Z.found[i], "found the zero at ½ + " + zs[i].toFixed(2) + "i (|ζ| = " + Z.found[i].absZ.toFixed(3) + ")");
+      if (i === 0) { await wait(80); check(/1st zero/.test(txt("h-status")) && /1st zero/.test(txt("h-toast")), "it says: the 1st zero, on the line"); }
+      if (i === 2 && q.get("pause") === "1") return done(true, "paused after 3 zeros");
+    }
+    await wait(80);
+    check(/All 10 zeros found/.test(txt("h-goal")), "all 10 found");
+    check(d.querySelectorAll("#h-rows tr").length === 10, "ten rows in Results");
+    check(d.querySelectorAll("#h-checks li.done").length === 2, "checks ① done");
+    check(/10 trillion/.test(txt("h-summary")), "the summary: 10 trillion checked, unproved");
+    check(d.querySelectorAll('[data-laws="zeta"] .law').length === 4, "four law cards");
+    d.getElementById("h-hint").click();
+    check(/found all 10/.test(txt("h-toast")), "the hint knows you're done");
+
+    // ---- ② Rebuild the primes. ----
+    part("primes");
+    await wait(100);
+    check(!d.querySelector('.zeta-k').hidden && d.getElementById("h-hint").hidden, "the zeros buttons show, the hint hides");
+    while (Z.settings.k < 100) d.getElementById("h-kmore").click();
+    await wait(150);
+    check(Z.settings.k === 100 && txt("h-k") === "100 zeros" && Z.done.primes, "100 zeros: done");
+    var AR = await import("../core/index.js"), steps = AR.psiSteps(100), zs100 = AR.onLine(AR.zetaZeros(600).slice(0, 100));
+    var mids = []; for (var x = 5.5; x < 100; x += 1) mids.push(x);
+    var dev = function(zz) { return mids.reduce(function(a, x) { return a + Math.abs(AR.psiExplicit(x, zz) - AR.psiAt(steps, x)); }, 0) / mids.length; };
+    var d0 = dev([]), d100 = dev(zs100);
+    check(Z._pc.pts.length > 200 && d100 < 0.35 && d100 < d0 / 4, "100 zeros bring the curve onto the staircase: off by " + d0.toFixed(2) + " → " + d100.toFixed(2));
+    check(/pile up into the steps/.test(txt("h-status")), "it says the waves make the steps");
+    if (q.get("pause") === "2") return done(true, "paused at the primes");
+
+    // ---- ③ What if a zero were off the line? ----
+    part("break");
+    await wait(300);
+    var b = d.getElementById("h-beta");
+    b.value = "0.9"; b.dispatchEvent(new w.Event("input", { bubbles: true }));
+    await wait(100);
+    var curve = Z.breakCurve(), last = curve[curve.length - 1], band = Math.log(last[0]) * Math.log(last[0]) / (8 * Math.PI);
+    var real = Math.max.apply(null, Z.data.err.real.slice(100).map(Math.abs));
+    check(real < 3, "the real primes stay well inside the band (worst " + real.toFixed(2) + ")");
+    check(Math.max.apply(null, curve.slice(-50).map(function(p) { return Math.abs(p[1]); })) > band, "a zero at 0.9 breaks out of the band (" + band.toFixed(1) + ")");
+    check(Z.done.break && /false/.test(txt("h-status")), "it says the hypothesis would be false");
+    if (q.get("pause") === "3") return done(true, "paused at what if");
+
+    // ---- ④ Atoms. ----
+    part("atoms");
+    await wait(100);
+    d.getElementById("h-random").click();
+    await wait(100);
+    check(Z.done.atoms && /push each other apart/.test(txt("h-status")), "random numbers: the zeros repel");
+    var small = Z.data.spacings.filter(function(s) { return s < 0.3; }).length / Z.data.spacings.length, smallR = Z.data.randomGaps.filter(function(s) { return s < 0.3; }).length / Z.data.randomGaps.length;
+    check(small < 0.05 && smallR > 0.2, "tiny gaps: zeros " + (small * 100).toFixed(1) + "%, random " + (smallR * 100).toFixed(0) + "%");
+    check(d.querySelectorAll("#h-checks li.done").length === 5, "all five checks done");
+    d.getElementById("h-maths").click();
+    await wait(100);
+    check(/GUE/.test(txt("h-info")), "the maths: GUE");
+    if (q.get("pause") === "4") return done(true, "paused at atoms");
+    d.getElementById("h-maths").click();
+
+    // ---- Chat. ----
+    var panel = d.querySelector("#screen-zeta .panel.chat");
+    d.querySelector("#screen-zeta .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "move the first zero to 0.7";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat reply");
+    check(Math.abs(Z.settings.beta - 0.7) < 1e-9 && Z.settings.part === "break", "the chat moved the zero to 0.7");
+    before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "what is the riemann hypothesis?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/real part exactly ½/.test(bots[bots.length - 1].textContent), "the chat explains the hypothesis");
+    panel.querySelector('[aria-label="Close chat"]') && panel.querySelector('[aria-label="Close chat"]').click();
+
+    // ---- The AR landscape, built once without AR. ----
+    part("hunt");
+    var xr = await import("../app/zetaxr.js");
+    var c = d.createElement("canvas"); c.width = 320; c.height = 240;
+    var res = await xr.previewLand(Z, c);
+    check(res.meshes >= 14 && res.labels >= 19, "AR scene: " + res.meshes + " meshes, " + res.labels + " labels");
+    check(res.probe && Math.abs(res.probe[0] - 0.5) < 0.1 && Math.abs(res.probe[1] - 14.13) < 0.5, "aiming at the 1st zero puts the probe there: " + (res.probe ? res.probe.map(function(v) { return v.toFixed(2); }).join(", ") : "none"));
+    check(res.centre[3] > 0, "something is drawn in the middle of the view");
+    w.location.hash = "#/";
+    await wait(150);
+    check(!Z.live, "leaving stops the loop");
+    done(true, log.length + " checks");
+  } catch (e) {
+    done(false, e.message);
+  }
+};
+f.src = "../app/index.html?test#/zeta";
+</script>
+</body></html>

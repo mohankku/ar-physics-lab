@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Solar system walk smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays the solar system walk (app/index.html#/planets) on the map from
+     above: drags "you" out to all eight planets in the Garden model, checks
+     each visit's card and Kepler's third law in Results, runs time fast in
+     Today, switches sizes and scales, uses the chat, then builds the AR
+     scene once without AR (three.js from the CDN).
+     ?headless swaps animation frames for a timer; ?quiet hides this box;
+     ?pause=1 stops at Earth, ?pause=2 with time running. Title ends PASS or FAIL. -->
+<iframe id="app" style="width:1180px;height:820px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); }
+var w, d, P, cv;
+
+function ptr(type, p) { cv.dispatchEvent(new w.PointerEvent(type, { clientX: p.x, clientY: p.y, pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true })); }
+/* Drag "you" to a point of the map (metres from the Sun), in a few moves, like a finger. */
+async function walkTo(pos) {
+  var r = cv.getBoundingClientRect(), a = { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  for (var k = 0; k < 4; k++) {
+    var ppm = P.view.ppm, dx = (pos[0] - P.you[0]) * ppm, dy = (pos[1] - P.you[1]) * ppm, n = 10;
+    ptr("pointerdown", a);
+    for (var i = 1; i <= n; i++) { await wait(8); ptr("pointermove", { x: a.x + dx * i / n, y: a.y + dy * i / n }); }
+    ptr("pointerup", { x: a.x + dx, y: a.y + dy });
+    await wait(60);
+    if (Math.hypot(pos[0] - P.you[0], pos[1] - P.you[1]) < 0.02) break;
+  }
+}
+function planetAt(id) { return P.points.filter(function(x) { return x.id === id; })[0].pos; }
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    P = w.__planets;
+    if (!P) return done(false, "no test hook");
+    check(!d.getElementById("screen-planets").hidden, "the solar system screen shows");
+    check(/Kepler/.test(d.querySelector('[data-law-line="planets"]').textContent), "start card names the laws");
+    P.visited = {}; P.records = []; P.walked = 0;
+    d.querySelector('#w-scale [data-v="garden"]').click();
+    d.querySelector('#w-layout [data-v="line"]').click();
+    if (!P.settings.big) d.getElementById("w-big").click();
+    d.getElementById("w-plan").click();
+    cv = d.getElementById("w-canvas");
+    await wait(200);
+    check(P.mode === "plan" && /Walk to ☿ Mercury/.test(d.getElementById("w-status").textContent), "asks to walk to Mercury");
+    check(/Visit all 8 planets: 0 done/.test(d.getElementById("w-goal").textContent), "the goal: all 8");
+
+    // ---- Walk out along the line, planet by planet. ----
+    var ids = ["mercury", "venus", "earth", "mars", "jupiter", "saturn", "uranus", "neptune"];
+    for (var i = 0; i < ids.length; i++) {
+      await walkTo(planetAt(ids[i]));
+      await wait(150);
+      check(P.visited[ids[i]], "visited " + ids[i] + " (" + Math.hypot(P.you[0], P.you[1]).toFixed(2) + " m from the Sun)");
+      if (ids[i] === "earth") {
+        var card = d.getElementById("w-fact");
+        check(!card.hidden && /Earth/.test(card.textContent) && /150 million km/.test(card.textContent) && /8 min/.test(card.textContent), "Earth's card: 150 million km, light 8 min");
+        check(/speck of dust/.test(card.textContent), "Earth to scale: a speck of dust");
+        if (q.get("pause") === "1") return done(true, "paused at Earth");
+      }
+      if (ids[i] === "neptune") check(/4 h 10 min/.test(d.getElementById("w-fact").textContent), "light takes 4 h 10 min to Neptune");
+    }
+    check(/All 8 planets visited/.test(d.getElementById("w-goal").textContent), "all 8 visited");
+    check(P.walked > 59 && P.walked < 75, "walked about 60 m: " + P.walked.toFixed(1));
+    d.querySelector("#screen-planets .open-results").click();
+    await wait(150);
+    var rows = d.querySelectorAll("#w-rows tr");
+    check(rows.length === 8, "eight rows in Results");
+    check([].every.call(rows, function(r) { var v = Number(r.lastChild.textContent); return Math.abs(v - 1) < 0.011; }), "T² ÷ a³ = 1.00 for every planet");
+    check(/Kepler's third law/.test(d.getElementById("w-summary").textContent) && /grape/.test(d.getElementById("w-summary").textContent), "the summary: Kepler, and the Sun like a grape");
+    check(d.querySelectorAll('[data-laws="planets"] .law').length === 4, "four law cards");
+
+    // ---- Time: switching it on goes to Today; the inner planets race. ----
+    var tb = d.getElementById("w-time");
+    tb.click(); tb.click(); tb.click();
+    check(P.settings.layout === "today" && /1 year\/s/.test(tb.textContent), "1 year per second, in Today");
+    await wait(120);   // a frame in the new layout
+    var e0 = AR_angle("earth"), n0 = AR_angle("neptune"), s0 = P.simMs;
+    await wait(1000);
+    var yrs = (P.simMs - s0) / (365.25 * 86400000);
+    var de = (AR_angle("earth") - e0 + 360) % 360, dn = (AR_angle("neptune") - n0 + 360) % 360;
+    var turn = function(a, b) { var x = Math.abs(a - b) % 360; return Math.min(x, 360 - x); };
+    check(yrs > 0.3, yrs.toFixed(2) + " years went by");
+    check(turn(de, yrs * 360) < 1 && turn(dn, yrs * 360 / 164.79) < 0.1, "Earth went round " + (yrs * 360).toFixed(0) + "°, Neptune only " + dn.toFixed(2) + "°");
+    if (q.get("pause") === "2") return done(true, "paused with time running");
+    tb.click();
+    check(/Still/.test(tb.textContent), "time stops again");
+
+    // ---- Sizes and scales. ----
+    var big = P.drawR("earth");
+    d.getElementById("w-big").click();
+    check(P.drawR("earth") < big / 50 && Math.abs(P.drawR("earth") * 2 - 0.00017) < 0.00001, "true size: Earth 0.17 mm");
+    d.getElementById("w-big").click();
+    var r0 = Math.hypot(P.you[0], P.you[1]);
+    d.querySelector('#w-scale [data-v="room"]').click();
+    check(Math.abs(Math.hypot(P.you[0], P.you[1]) - r0 / 4) < 0.01, "Room scale: you shrink with the model");
+
+    // ---- Chat. ----
+    d.querySelector("#screen-planets .panel.results [data-close]").click();
+    var panel = d.querySelector("#screen-planets .panel.chat");
+    d.querySelector("#screen-planets .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "use the park scale";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat reply");
+    check(P.settings.scale === "park", "the chat set the Park scale");
+    before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "how long does sunlight take to reach neptune?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/4 hours/.test(bots[bots.length - 1].textContent), "the chat: 4 hours to Neptune");
+    panel.querySelector('[aria-label="Close chat"]') && panel.querySelector('[aria-label="Close chat"]').click();
+
+    // ---- The AR scene, built once without AR. ----
+    var xr = await import("../app/planetsxr.js");
+    var c = d.createElement("canvas"); c.width = 320; c.height = 240;
+    var res = await xr.previewWalk(P, c);
+    check(res.meshes >= 18 && res.labels === 8, "AR scene: " + res.meshes + " meshes, " + res.labels + " labels");
+    w.location.hash = "#/";
+    await wait(150);
+    check(!P.live, "leaving stops the loop");
+    done(true, log.length + " checks");
+  } catch (e) {
+    done(false, e.message);
+  }
+};
+function AR_angle(id) { var p = P.points.filter(function(x) { return x.id === id; })[0]; return p.angle; }
+f.src = "../app/index.html?test#/planets";
+</script>
+</body></html>

@@ -228,13 +228,15 @@ a { color: var(--accent); }
   background: var(--surface-2); text-align: right;
 }
 .dock-seg { justify-content: center; }
-.dock-seg button { min-height: 40px; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); color: #fff; }
-.dock-seg button[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 35%, transparent); }
+.dock .dock-seg button { min-height: 40px; background: rgba(255, 255, 255, 0.08); border-color: rgba(255, 255, 255, 0.16); color: #fff; }
+.dock .dock-seg button[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 35%, transparent); }
 .art-ramp { background: linear-gradient(160deg, #7c3aed, #0ea5e9); }
 .art-light { background: linear-gradient(160deg, #0f172a, #1e3a8a); }
 .art-light svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .art-orbit { background: radial-gradient(ellipse at 40% 50%, #1e293b, #020617); }
 .art-orbit svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.art-induct { background: radial-gradient(ellipse at 50% 70%, #1f2a1f, #05110a); }
+.art-induct svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .laws { display: grid; gap: 10px; margin-top: 6px; }
 .laws h3 { margin: 4px 0 0; font-size: 17px; }
 .law { background: var(--surface-2); border-radius: 14px; padding: 12px 14px; display: grid; gap: 4px; }
@@ -371,3 +373,140 @@ a { color: var(--accent); }
   background: var(--surface-2); color: inherit; font: inherit;
 }
 @media (max-width: 420px) { .dock-btns.wrap .pill-btn { min-height: 42px; padding: 0 11px; font-size: 14px; } }
+
+/* Magnet & coil: the guided lab */
+.lab-part { background: var(--surface-2); border-radius: 14px; padding: 12px 14px; display: grid; gap: 6px; }
+.lab-part h3 { margin: 0; font-size: 17px; }
+.lab-q { margin: 0; font-weight: 600; }
+.lab-steps { margin: 0; padding-left: 20px; display: grid; gap: 2px; color: var(--muted); font-size: 14px; }
+.lab-ready { margin: 0; color: #16a34a; font-weight: 600; font-size: 14px; }
+.lab-note { display: grid; gap: 6px; font-weight: 600; font-size: 14px; }
+.lab-note textarea { font: inherit; font-weight: 400; width: 100%; border-radius: 10px; border: 1px solid var(--line, rgba(127,127,127,0.35)); background: var(--surface-2); color: inherit; padding: 8px 10px; resize: vertical; }
+.lenz-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.lenz-cell { border: 1px dashed rgba(127,127,127,0.45); border-radius: 12px; padding: 8px 10px; display: grid; gap: 2px; font-size: 13px; color: var(--muted); }
+.lenz-cell b { color: var(--text); font-size: 15px; }
+.lenz-cell.found { border-style: solid; border-color: #16a34a; }
+.drops tr.dim td { opacity: 0.5; }
+
+/* Laser maze */
+.art-maze { background: linear-gradient(160deg, #111827, #312e81); }
+.art-maze svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.goal { margin: 0; text-align: center; font-size: 14px; color: rgba(255, 255, 255, 0.75); }
+.dock-seg button.solved::after { content: " ✓"; color: #6fe3a5; font-weight: 800; }
+.pill-btn.tool { min-width: 54px; padding: 0 12px; font-size: 20px; touch-action: none; user-select: none; -webkit-user-select: none; }
+#z-tools:empty { display: none; }
+.xr-overlay {
+  position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; justify-content: space-between;
+  color: #fff; font-family: system-ui, sans-serif;
+}
+.xr-overlay[hidden] { display: none; }
+.xr-top { display: flex; align-items: center; gap: 12px; padding: calc(12px + var(--safe-t, 0px)) 14px 8px; }
+.xr-top .topbar-title small { display: block; }
+.xr-slot .dock { background: rgba(14, 22, 38, 0.74); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 18px 18px 0 0; border-top: 0; }
+.xr-slot .side-only, .xr-slot .open-results { display: none; }
+.xr-overlay .toast { position: fixed; }
+
+/* Lens bench */
+.art-lens { background: linear-gradient(160deg, #0c1a2e, #0e7490); }
+.art-lens svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pill-btn.lens-add { gap: 6px; }
+.lens-ic { width: 12px; height: 20px; flex: none; fill: rgba(125, 211, 252, 0.45); stroke: #bae6fd; stroke-width: 1.2; }
+.row-label { align-self: center; font-size: 13px; color: rgba(255, 255, 255, 0.75); }
+.challenges { list-style: none; margin: 0 0 12px; padding: 0; display: grid; gap: 6px; }
+.challenges li { padding: 8px 10px; border-radius: 10px; background: rgba(127, 127, 127, 0.1); font-size: 14px; }
+.challenges li.done { background: color-mix(in srgb, #22c55e 18%, transparent); font-weight: 600; }
+.lens-dock { gap: 8px; padding-top: 8px; }
+.lens-dock .status { font-size: 15px; }
+.lens-dock .dock-seg button { min-height: 40px; padding: 0 10px; }
+.lens-dock .pill-btn { min-height: 40px; }
+.lens-bar { align-items: center; }
+.pop {
+  position: absolute; z-index: 3; left: 50%; bottom: 10px; transform: translateX(-50%);
+  width: max-content; max-width: calc(100% - 20px);
+  display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; padding: 10px 12px; border-radius: 18px;
+  background: rgba(14, 22, 38, 0.92); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); color: #fff;
+}
+.pop[hidden] { display: none; }
+.pop-head { flex-basis: 100%; margin: 0 0 2px; text-align: center; font-size: 13px; color: rgba(255, 255, 255, 0.7); }
+.pop .pill-btn { min-height: 42px; }
+
+/* Solar system walk */
+.art-planets { background: radial-gradient(ellipse at 20% 60%, #1e1b4b, #020617); }
+.art-planets svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.pop.fact { top: calc(70px + var(--safe-t, 0px)); bottom: auto; width: min(420px, calc(100% - 24px)); display: block; text-align: left; }
+.pop.fact b { display: block; font-size: 20px; margin-bottom: 4px; }
+.pop.fact p { margin: 6px 0; font-size: 14px; line-height: 1.4; }
+.pop.fact .pill-btn { margin-top: 6px; }
+#w-canvas { touch-action: none; }
+
+/* The music of the primes (the Riemann hypothesis) */
+.art-zeta { background: radial-gradient(ellipse at 30% 30%, #3b0764, #0b1020); }
+.art-zeta svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#h-canvas { touch-action: none; }
+.zeta-k { display: inline-flex; align-items: center; gap: 6px; }
+.zeta-k[hidden], .zeta-beta[hidden] { display: none; }
+.zeta-k .pill-btn { min-width: 44px; justify-content: center; font-size: 20px; }
+.zeta-beta { display: inline-flex; align-items: center; gap: 8px; }
+.zeta-beta input { width: 150px; }
+.pop.chart { top: calc(70px + var(--safe-t, 0px)); bottom: auto; width: min(560px, calc(100% - 20px)); height: min(300px, 42vh); padding: 6px; display: block; }
+.pop.chart[hidden] { display: none; }
+.pop.chart canvas { width: 100%; height: 100%; display: block; }
+
+/* A shadow from the 4th dimension (the tesseract) */
+.art-tess { background: radial-gradient(ellipse at 50% 40%, #1e1b4b, #020617); }
+.art-tess svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#x-canvas { touch-action: none; }
+.turns { display: inline-flex; gap: 6px; flex-wrap: wrap; }
+.turns[hidden] { display: none; }
+.turn-btn { min-width: 52px; justify-content: center; touch-action: none; user-select: none; -webkit-user-select: none; }
+#x-fold { width: 160px; }
+.xr-pad { flex: 1; touch-action: none; }
+.drops tr.hl td { font-weight: 700; color: #f0abfc; }
+
+/* Archimedes' tombstone */
+.art-arch { background: linear-gradient(170deg, #0f172a, #1e3a5f); }
+.art-arch svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#a-canvas { touch-action: none; }
+.pop.guess { top: calc(70px + var(--safe-t, 0px)); bottom: auto; align-items: center; }
+.pop.guess .pop-head { font-size: 16px; color: #fff; font-weight: 600; }
+.guess-opts { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+.guess-opts .pill-btn { min-width: 56px; justify-content: center; font-size: 20px; font-weight: 700; }
+
+/* Archimedes: work out the volumes */
+.calc-head { margin: 18px 0 2px; font-size: 16px; }
+.drops.calc td { vertical-align: middle; }
+.drops.calc td:nth-child(2) { font-size: 13px; color: var(--muted); }
+.calc-in { width: 76px; padding: 5px 6px; font: inherit; text-align: right; border-radius: 8px; border: 1px solid var(--line); background: transparent; color: inherit; }
+.calc-mark { display: block; font-size: 12px; color: #30a46c; font-weight: 700; }
+.drops.calc tr.ok .calc-in { border-color: #30a46c; }
+.calc-bar { display: flex; gap: 8px; margin: 10px 0 4px; flex-wrap: wrap; }
+
+/* Inside your body */
+.art-body { background: radial-gradient(ellipse at 50% 60%, #172554, #020617); }
+.art-body svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#b-canvas { touch-action: none; }
+#b-parts .pill-btn[aria-current="true"] { background: #2563eb; color: #fff; }
+.pop.fact .kind { display: inline-block; margin: 0 0 4px; padding: 2px 9px; border-radius: 999px; font-size: 12px; font-weight: 700; background: #334155; }
+.pop.fact .kind-organ { background: #9f1239; }
+.pop.fact .kind-bone { background: #475569; }
+.pop.fact .kind-muscle { background: #b91c1c; }
+.pop.fact .kind-vessel { background: #1d4ed8; }
+.pop.fact .kind-nerve { background: #a16207; }
+.pop.fact .kind-tendon { background: #78716c; }
+.pop.fact .kind-gland { background: #7e22ce; }
+.pop.fact .parts { margin-top: 8px; display: flex; flex-wrap: nowrap; gap: 5px; align-items: center; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
+.pop.fact .parts small { flex: none; opacity: 0.75; font-size: 12px; }
+.pop.fact .parts .pill-btn { flex: none; margin: 0; padding: 3px 9px; font-size: 12px; min-height: 0; }
+#b-info { max-height: calc(100% - 150px); overflow-y: auto; }
+#b-info.low { top: auto; bottom: 10px; }
+#b-info b { font-size: 18px; }
+#b-info p { margin: 4px 0; font-size: 13.5px; }
+.drops.found td, .drops.found th { text-align: left; vertical-align: top; }
+.drops.found td:first-child { white-space: nowrap; }
+@media (max-width: 480px) {
+  #b-dock .lbl { display: none; }
+  #b-dock .dock-btns.wrap { gap: 5px; }
+  #b-dock .pill-btn, #b-dock .dock-seg button { padding-left: 9px; padding-right: 9px; }
+  #b-dock .open-results .count { margin-left: 2px; }
+}
