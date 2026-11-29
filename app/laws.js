@@ -267,6 +267,133 @@ export var LAWS = {
         formula: "bone stops X-rays more than flesh does",
         seen: "The skeleton view of your hand looks like Röntgen's first X-ray: count its 27 bones." }
     ]
+  },
+  air: {
+    line: "You'll meet Hooke's candle (1665), Gladstone and Dale's law of bending light (1863) and Toepler's schlieren (1864).",
+    laws: [
+      { name: "Seeing the air above a flame", who: "Robert Hooke", where: "London, England", year: "1665",
+        text: "In his book Micrographia, Hooke described how the air above a candle flame makes things behind it waver, and said it was because hot air bends light differently. Later he showed the Royal Society the hot air rising from a candle, made visible with lenses and light.",
+        formula: "hot air in front of a picture → the picture wobbles",
+        seen: "Hold something warm in front of the camera: the books behind it wobble, and the app paints the wobbling air." },
+      { name: "Thinner air bends light less", who: "John Gladstone and Thomas Dale", where: "London, England", year: "1863",
+        text: "Gladstone and Dale measured how much gases and liquids bend light, and found it goes with how dense they are: halve the density, halve the bending. Warm air is thinner (less dense) than cold air, so it bends light a little less.",
+        formula: "n − 1 = K × density; air at 20 °C: n = 1.00027, and 30 °C warmer bends about 10% less",
+        seen: "What's behind warm air seems to shift by a fraction of a pixel: the 'bent by' column in your results." },
+      { name: "Schlieren photography", who: "August Toepler", where: "Germany", year: "1864",
+        text: "Toepler found a way to photograph the invisible streaks in air (Schlieren, German for 'streaks'): a bright light, a lens, and a knife edge that blocks the bent rays. Today engineers use it, and the digital version you're using, to see shock waves round jets and air flowing out of engines.",
+        formula: "bent light → brighter or darker streaks",
+        seen: "Choose 🌫 Schlieren for the classic grey picture: rising warm air shows light and dark edges." }
+    ]
+  },
+  pulse: {
+    line: "You'll meet Santorio's pulse-meter (1602), Hertzman's light through the skin (1937) and the first camera pulse (2008).",
+    laws: [
+      { name: "Measuring the pulse", who: "Santorio Santorio", where: "Padua, Italy", year: "1602",
+        text: "Santorio, a friend of Galileo, timed patients' pulses with a pendulum on a string, the pulsilogium: he made the pendulum's swing match the beat, and its length gave the pulse rate. It was one of the first measurements in medicine.",
+        formula: "heart rate = beats ÷ time; 18 beats in 15 s → 18 × 4 = 72 a minute",
+        seen: "Feel your pulse and count it for 15 seconds, then compare with the camera." },
+      { name: "Light shows the blood", who: "Alrick Hertzman", where: "St Louis, USA", year: "1937",
+        text: "Hertzman shone light into a finger and measured what came back. At every heartbeat there was more blood in the skin, which soaked up more light. He called it photoplethysmography; the clip a nurse puts on your finger works this way.",
+        formula: "more blood → more light soaked up → the skin a tiny bit darker",
+        seen: "The green trace: your skin getting darker and lighter, about 1 part in 200, at every beat." },
+      { name: "A pulse from a camera", who: "Wim Verkruysse, Lars Svaasand and Stuart Nelson", where: "California, USA", year: "2008",
+        text: "They showed an ordinary camera, in ordinary daylight, can see the pulse in a face: strongest in the green, which blood soaks up most. In 2017 Wenjin Wang and colleagues found a way (POS) to cancel most of the light and movement changes. This app uses it.",
+        formula: "average skin colour → cancel light changes → the strongest rhythm = your heart rate",
+        seen: "Sit still in good light: your heart rate appears, and beats on your chest." }
+    ]
+  },
+  react: {
+    line: "You'll meet Galileo's falling bodies (1638), Helmholtz timing a nerve (1850) and Donders timing a choice (1868).",
+    laws: [
+      { name: "Falling things speed up steadily", who: "Galileo Galilei", where: "Leiden (published), Italy", year: "1638",
+        text: "Galileo showed that a falling object gains speed at a steady rate, so the distance it falls grows with the square of the time: twice as long, four times as far. That's why a ruler can be a stopwatch.",
+        formula: "distance = ½ × g × time², g = 9.81 m/s²; so time = √(2 × distance ÷ g)",
+        seen: "Where you catch the ruler gives your time: 5 cm → 0.10 s, 20 cm → 0.20 s, 45 cm → 0.30 s." },
+      { name: "The speed of a nerve signal", who: "Hermann von Helmholtz", where: "Königsberg, Prussia", year: "1850",
+        text: "People thought nerve signals were instant. Helmholtz stimulated a frog's nerve at two places and timed when the muscle twitched: the signal travelled at only about 27 m/s. In people, the fastest nerves carry signals at about 60 to 100 m/s.",
+        formula: "speed = distance ÷ time; 0.9 m of nerve at 60 m/s → 15 ms",
+        seen: "'Where the time went': the trip down your nerves is short; most of your reaction is your brain." },
+      { name: "Timing a decision", who: "Franciscus Donders", where: "Utrecht, Netherlands", year: "1868",
+        text: "Donders timed people reacting to a single signal, then to a choice between signals. The difference is the time the brain takes to choose: the first measurement of a thought.",
+        formula: "time to choose = choice reaction − simple reaction",
+        seen: "Compare 🚦 Green only with 👁 See it: the extra time is your brain choosing." }
+    ]
+  },
+  history: {
+    line: "You'll meet Agassiz's ice ages (1840), Wegener's drifting continents (1912) and Libby's radiocarbon clock (1949).",
+    laws: [
+      { name: "The Ice Ages", who: "Louis Agassiz", where: "Neuchâtel, Switzerland", year: "1840",
+        text: "Agassiz saw scratched rocks and huge boulders far from any mountain, and realised glaciers had once covered much of Europe and North America. People had thought a great flood moved the boulders.",
+        formula: "scratched bedrock + stray boulders + gravel hills → ice was here",
+        seen: "🧊 The Ice Age step: where the ice sheets reached, 20,000 years ago." },
+      { name: "The continents move", who: "Alfred Wegener", where: "Frankfurt, Germany", year: "1912",
+        text: "Wegener noticed the coasts of Africa and South America fit like a jigsaw, with the same fossils and rocks on both. He said the continents had once been joined (Pangaea) and drifted apart. Most scientists laughed; 50 years later, plate tectonics proved him right.",
+        formula: "plates move a few cm a year: × 250 million years = thousands of km",
+        seen: "🦕 Deep time: your place on the map of the continents 66 to 400 million years ago." },
+      { name: "A clock in every living thing", who: "Willard Libby", where: "Chicago, USA", year: "1949",
+        text: "Living things take in a little radioactive carbon-14; after they die it halves every 5,730 years. Measuring what's left in old wood, bone or charcoal tells its age. It won the Nobel Prize in 1960.",
+        formula: "carbon-14 left = ½^(age ÷ 5,730 years)",
+        seen: "How we know when the oldest places near you were built and used: dates from records, and from carbon-14 in what they left behind." }
+    ]
+  },
+  molecule: {
+    line: "You'll meet Kekulé's bonds (1858), van 't Hoff's tetrahedral carbon (1874), Lewis's shared electron pairs (1916) and Gillespie and Nyholm's shapes (1957).",
+    laws: [
+      { name: "Each atom makes a fixed number of bonds", who: "August Kekulé", where: "Heidelberg, Germany", year: "1858",
+        text: "Kekulé saw that carbon always joins to four other atoms, hydrogen to one, oxygen to two. With that rule chemists could draw molecules as atoms joined by lines, for the first time.",
+        formula: "H makes 1 bond, O 2, N 3, C 4, Cl 1",
+        seen: "The tray shows how many bonds each atom makes; a full atom refuses another." },
+      { name: "Carbon is a tetrahedron", who: "Jacobus van 't Hoff", where: "Utrecht, Netherlands", year: "1874",
+        text: "Aged 22, van 't Hoff said carbon's four bonds point to the corners of a tetrahedron, not flat on paper. It explained why some molecules come in mirror-image forms. He won the first Nobel Prize in Chemistry (1901).",
+        formula: "4 bonds → corners of a tetrahedron, 109.5° apart",
+        seen: "A lone carbon shows four dashed slots, pointing to a tetrahedron's corners; methane is a perfect one." },
+      { name: "A bond is a shared pair of electrons", who: "Gilbert N. Lewis", where: "Berkeley, USA", year: "1916",
+        text: "Lewis said two atoms bond by sharing a pair of electrons, and that atoms share until their outer shell holds 8 (hydrogen: 2). Pairs that aren't shared are lone pairs.",
+        formula: "bonds = 8 − outer electrons (C 4, N 3, O 2, Cl 1)",
+        seen: "The purple dots are lone pairs; the 'how many bonds' investigation finds Lewis's rule." },
+      { name: "Electron pairs push apart (VSEPR)", who: "Ronald Gillespie and Ronald Nyholm", where: "London, UK", year: "1957",
+        text: "Electron pairs around an atom repel, so they spread as far apart as they can; lone pairs push harder than bonds. From that one rule you can predict a molecule's shape.",
+        formula: "2 directions: 180° · 3: 120° · 4: 109.5° (107° with 1 lone pair, 104.5° with 2)",
+        seen: "Every finished molecule's shape and angle, and why water is bent." }
+    ]
+  },
+  sound: {
+    line: "You'll meet Mersenne's vibrations (1636), Newton and Laplace's speed of sound (1687, 1816) and Bernoulli's organ pipes (1762).",
+    laws: [
+      { name: "Pitch is vibrations a second", who: "Marin Mersenne", where: "Paris, France", year: "1636",
+        text: "Mersenne showed that a note's pitch is set by how many times a second the string vibrates: twice as many, an octave higher. He also timed echoes and found that high and low notes, loud and soft, all travel at the same speed.",
+        formula: "pitch = frequency (waves a second, hertz); an octave up = twice the frequency",
+        seen: "The number above your mouth: waves a second. 🔊 Tapped harder, the pitch stays put." },
+      { name: "The speed of sound", who: "Isaac Newton, then Pierre-Simon Laplace", where: "Cambridge, England; Paris, France", year: "1687, 1816",
+        text: "Newton worked out the speed of sound from how springy and how heavy air is, but got about 15% too little. Laplace found why: squeezed air warms up, which makes it springier. Every note travels at this one speed, so a higher note must have shorter waves.",
+        formula: "speed = frequency × wavelength; 343 m/s in air at 20 °C (331 + 0.6 × °C)",
+        seen: "The rings: one wavelength apart, life-size. 🎵 Higher notes, closer rings." },
+      { name: "The note of a pipe", who: "Daniel Bernoulli (and Lord Rayleigh)", where: "Basel, Switzerland (Rayleigh: Cambridge, England)", year: "1762 (1877)",
+        text: "Bernoulli worked out how air vibrates in organ pipes: a pipe closed at one end holds a quarter of a wave, so its note's wave is four times the pipe's length. Rayleigh found the air just outside the open end joins in too, adding about 0.6 times the pipe's radius.",
+        formula: "frequency = speed ÷ (4 × (length + 0.6 × radius))",
+        seen: "🥤 Straws: shorter, higher. From your straws, your own speed of sound." }
+    ]
+  },
+  logic: {
+    line: "You'll meet Boole's algebra of 1s and 0s (1854), Sheffer's one gate for everything (1913), Shannon's switching circuits (1937) and Stibitz's kitchen-table adder (1937).",
+    laws: [
+      { name: "Logic is algebra with 1 and 0", who: "George Boole", where: "Cork, Ireland", year: "1854",
+        text: "Boole, a self-taught schoolteacher's son, showed that true and false can be worked with like numbers, using AND, OR and NOT. Nobody had a use for it for 80 years.",
+        formula: "1 AND 1 = 1 · 1 OR 0 = 1 · NOT 1 = 0",
+        seen: "Every gate on the bench, and the formulas under each lamp." },
+      { name: "One gate can make all the others", who: "Henry Sheffer (and Charles Peirce, 1880)", where: "Harvard, USA", year: "1913",
+        text: "Sheffer proved that a single operation, NOT AND, is enough to build every other piece of logic. Peirce had found it 33 years earlier but never published it.",
+        formula: "NOT A = A NAND A · A OR B = (NOT A) NAND (NOT B)",
+        seen: "The NAND-only question: NOT, AND and OR from NAND gates." },
+      { name: "Switches can do Boole's algebra", who: "Claude Shannon", where: "MIT, USA", year: "1937",
+        text: "Aged 21, Shannon showed in his master's thesis that circuits of switches compute Boole's logic: switches in a row make AND, side by side make OR. It's been called the most important master's thesis ever written: it's how every computer is designed.",
+        formula: "switches in series = AND · in parallel = OR",
+        seen: "The switches and lamps: a circuit answering a logic question." },
+      { name: "A machine that adds in binary", who: "George Stibitz", where: "Bell Labs, New York, USA", year: "1937",
+        text: "Stibitz built a binary adder on his kitchen table from two telephone relays, two torch bulbs and strips cut from a tobacco tin. His wife called it the Model K, for kitchen. Machines like it led to the first computers.",
+        formula: "sum = A XOR B · carry = A AND B (1 + 1 = 10)",
+        seen: "Your half adder and full adder, and the carry rippling through a 4-bit adder." }
+    ]
   }
 };
 

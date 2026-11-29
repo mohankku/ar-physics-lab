@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Your heart and breath smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays Your heart and breath (app/index.html#/pulse) with a painted person
+     instead of the camera and fixed landmarks instead of the tracker. The
+     face's colour pulses (1.5%, mostly green) at a set heart rate, the shirt
+     rises and falls with breathing, and the room light wobbles a little:
+     resting heart and breathing rates, feeling the pulse, 20 star jumps, the
+     heart speeding up and slowing down, Results, the chat.
+     ?headless swaps animation frames for a timer; ?quiet hides this box;
+     ?show=1 stops once the heart rate shows, for a screenshot. Title ends PASS or FAIL. -->
+<iframe id="app"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+f.style.width = (q.get("w") || 1180) + "px"; f.style.height = (q.get("h") || 820) + "px";
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var w, d, P;
+var txt = function(id) { return d.getElementById(id).textContent; };
+
+/* The person. */
+var W = 640, H = 480, pic = document.createElement("canvas"), g = pic.getContext("2d");
+pic.width = W; pic.height = H;
+var shirt = document.createElement("canvas"); shirt.width = 360; shirt.height = 260;
+(function() { var s = shirt.getContext("2d"), r = 7; s.fillStyle = "#1e3a8a"; s.fillRect(0, 0, 360, 260);
+  for (var i = 0; i < 500; i++) { r = (r * 16807) % 2147483647; var x = r % 360; r = (r * 16807) % 2147483647; var y = r % 260; s.fillStyle = i % 2 ? "#93c5fd" : "#0f172a"; s.fillRect(x, y, 6, 6); } })();
+var scene = { bpm: 75, bpmTo: 75, breaths: 15, up: false, t: 0 };
+var pose = function() {
+  var L = {}, put = function(i, x, y, v) { L[i] = { x: x, y: y, visibility: v == null ? 0.99 : v }; };
+  put(0, 0.5, 0.30); put(1, 0.52, 0.26); put(2, 0.535, 0.26); put(3, 0.55, 0.26); put(4, 0.48, 0.26); put(5, 0.465, 0.26); put(6, 0.45, 0.26);
+  put(7, 0.58, 0.28); put(8, 0.42, 0.28); put(9, 0.52, 0.36); put(10, 0.48, 0.36);
+  put(11, 0.68, 0.55); put(12, 0.32, 0.55); put(13, 0.74, scene.up ? 0.4 : 0.78); put(14, 0.26, scene.up ? 0.4 : 0.78);
+  put(15, 0.75, scene.up ? 0.1 : 0.98); put(16, 0.25, scene.up ? 0.1 : 0.98);
+  for (var i = 17; i < 33; i++) put(i, i % 2 ? 0.6 : 0.4, 1.1, 0.05);
+  return Array.from({ length: 33 }, function(_, i) { return L[i]; });
+};
+function paint() {
+  var dt = 1 / 30;
+  scene.t += dt;
+  scene.bpm += (scene.bpmTo - scene.bpm) * 0.02;
+  scene.ph = (scene.ph || 0) + dt * scene.bpm / 60;
+  var t = scene.t, pulse = Math.sin(2 * Math.PI * scene.ph) + 0.35 * Math.sin(4 * Math.PI * scene.ph), a = 0.015, light = 1 + 0.01 * Math.sin(2 * Math.PI * 0.4 * t);
+  g.fillStyle = "#6b7280"; g.fillRect(0, 0, W, H);
+  // The shirt, rising and falling as they breathe.
+  var by = -1.6 * Math.sin(2 * Math.PI * scene.breaths / 60 * t);
+  g.drawImage(shirt, 140, 255 + by, 360, 260);
+  // The face: skin colour with the pulse in it.
+  var c = [205 * (1 - a * 0.3 * pulse) * light, 150 * (1 - a * pulse) * light, 125 * (1 - a * 0.5 * pulse) * light];
+  g.fillStyle = "rgb(" + c.map(Math.round).join(",") + ")";
+  g.beginPath(); g.ellipse(320, 140, 62, 88, 0, 0, Math.PI * 2); g.fill();
+  g.fillStyle = "#1f2937"; [0.535, 0.465].forEach(function(x) { g.beginPath(); g.arc(x * W, 0.26 * H, 6, 0, 7); g.fill(); });
+  // Arms.
+  var p = pose(); g.strokeStyle = "#1e3a8a"; g.lineWidth = 34; g.lineCap = "round";
+  [[11, 13, 15], [12, 14, 16]].forEach(function(ch) { g.beginPath(); ch.forEach(function(i, k) { var q = p[i]; if (k) g.lineTo(q.x * W, q.y * H); else g.moveTo(q.x * W, q.y * H); }); g.stroke(); });
+}
+paint();
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; paint(); P && (P.testPose = pose()); cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    P = w.__pulse;
+    if (!P) return done(false, "no test hook");
+    check(!d.getElementById("screen-pulse").hidden, "the pulse screen shows");
+    check(/Santorio/.test(d.querySelector('[data-law-line="pulse"]').textContent), "start card names Santorio");
+    P.done = {}; P.rows = []; P.settings.back = false; P.settings.organs = true;
+    P.useSource(pic); P.testPose = pose();
+    P.begin();
+    check(P.mode === "live" && d.getElementById("p-start").hidden && !d.getElementById("p-hud").hidden, "started: the readouts show");
+
+    // ---- At rest. ----
+    await until(function() { return P.hr && P.hr.ok; }, 15000, "a heart rate");
+    check(Math.abs(P.shownHr - 75) < 5, "heart rate " + Math.round(P.shownHr) + " (set to 75), quality " + P.hr.quality.toFixed(2));
+    check(/^\d+$/.test(txt("p-hr-n")) && /Your heart: \d+ a minute/.test(txt("p-status")), "shown: " + txt("p-hr-n") + " · " + txt("p-status"));
+    if (q.get("show")) { await until(function() { return P.br && P.br.ok; }, 20000, "breathing"); await wait(500); return done(true, "showing"); }
+    await until(function() { return P.done.rest; }, 8000, "the resting challenge");
+    check(Math.abs(P.restHr - 75) < 5, "resting heart rate recorded: " + P.restHr);
+
+    // ---- Feel your pulse (meanwhile, the breathing). ----
+    d.getElementById("p-finger-btn").click();
+    check(!d.getElementById("p-finger").hidden && /two fingers/.test(txt("p-finger-intro")), "how to feel your pulse");
+    d.getElementById("p-finger-go").click();
+    await until(function() { return !d.getElementById("p-finger-ask").hidden; }, 20000, "the 15 seconds");
+    d.getElementById("p-finger-n").value = "19";
+    d.getElementById("p-finger-ok").click();
+    check(P.done.finger && /19 beats in 15 s × 4 = 76/.test(txt("p-toast")) && /close/.test(txt("p-toast")), "finger: 76, close to the camera: " + txt("p-toast"));
+    await until(function() { return P.done.breath; }, 15000, "the breathing rate");
+    check(Math.abs(P.br.perMin - 15) < 2, "breathing " + P.br.perMin.toFixed(1) + " a minute (set to 15), quality " + P.br.quality.toFixed(2) + " (" + P.chestMode + ")");
+    var wv = P.br.wave; check(wv && wv.length > 100, "the breathing trace");
+
+    // ---- Star jumps, then the heart speeds up. ----
+    for (var i = 0; i < 20; i++) { scene.up = true; await wait(170); scene.up = false; await wait(170); }
+    check(P.jumps.count === 20 && P.done.jumps, "20 star jumps counted");
+    scene.bpm = scene.bpmTo = 110;
+    await until(function() { return P.done.up; }, 20000, "the heart speeding up");
+    check(P.peak >= 100, "after exercise: " + P.peak + " a minute");
+    scene.bpmTo = 82;
+    await until(function() { return P.done.recover; }, 30000, "slowing down");
+    check(true, "slowed down: " + Math.round(P.shownHr));
+
+    // ---- Results. ----
+    d.querySelector("#screen-pulse .open-results").click();
+    await wait(100);
+    check(txt("p-head") === "6 of 6", "all six challenges done");
+    check(d.querySelectorAll("#p-rows tr").length >= 5 && /Resting/.test(txt("p-rows")) && /star jumps/.test(txt("p-rows")), "the table: " + txt("p-rows").slice(0, 90));
+    check(d.querySelectorAll('[data-laws="pulse"] .law').length === 3, "three discovery cards");
+    d.querySelector("#screen-pulse .panel.results [data-close]").click();
+
+    // ---- Chat. ----
+    var panel = d.querySelector("#screen-pulse .panel.chat");
+    d.querySelector("#screen-pulse .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "what is a normal heart rate?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/60 to 100/.test(bots[bots.length - 1].textContent), "the chat knows normal heart rates");
+    panel.querySelector('[aria-label="Close chat"]') && panel.querySelector('[aria-label="Close chat"]').click();
+
+    w.location.hash = "#/";
+    await wait(200);
+    check(!P.live && !d.getElementById("p-start").hidden, "leaving stops it");
+    done(true, log.length + " checks");
+  } catch (e) {
+    done(false, e.message + " [hr " + (P && P.hr ? Math.round(P.hr.bpm) + " q" + P.hr.quality.toFixed(2) + " ok " + P.hr.ok : "-") + ", br " + (P && P.br ? P.br.perMin.toFixed(1) + " q" + P.br.quality.toFixed(2) : "-") + ", still " + (P && P.still) + ", status " + (d && txt("p-status")) + "]");
+  }
+};
+f.src = "../app/index.html?test#/pulse";
+</script>
+</body></html>

@@ -1,0 +1,161 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Reaction time investigation smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Runs the reaction-time investigation (app/index.html#/react) by tapping:
+     "Is hearing faster than seeing?" from prediction and method through
+     practice and 5 trials of each (A B B A), with a too-soon tap not
+     counted, to the graph, a clear difference, the conclusion and the lab
+     report; then "Does choosing slow you down?" with red drops let fall and
+     one caught by mistake; then a practice catch with a pinch from fixed hand
+     landmarks; Results and the chat. Random waits and colours are fixed.
+     ?headless swaps animation frames for a timer; ?quiet hides this box;
+     ?show=report stops at the first report, for a screenshot. Title ends PASS or FAIL. -->
+<iframe id="app"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+f.style.width = (q.get("w") || 1180) + "px"; f.style.height = (q.get("h") || 820) + "px";
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 20) { if (fn()) return; await wait(20); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var w, d, Q;
+var txt = function(id) { return d.getElementById(id).textContent; };
+var tap = function() { d.getElementById("q-canvas").dispatchEvent(new w.PointerEvent("pointerdown", { bubbles: true, clientX: 300, clientY: 300 })); };
+/* One drop: tap `ms` after it falls (null: don't). */
+async function drop(ms) {
+  await until(function() { return Q.phase === "fall"; }, 8000, "a drop");
+  if (ms != null) { await wait(ms); tap(); }
+  await until(function() { return Q.phase === "result"; }, 3000, "its result");
+  return Q.result;
+}
+function hand(shut) {
+  var L = []; for (var i = 0; i < 21; i++) L.push({ x: 0.5 + 0.01 * (i % 5), y: 0.6 - 0.01 * i });
+  L[0] = { x: 0.5, y: 0.8 }; L[5] = { x: 0.45, y: 0.6 }; L[6] = { x: 0.44, y: 0.5 }; L[7] = { x: 0.43, y: 0.45 }; L[8] = { x: 0.42, y: 0.4 };
+  L[4] = shut ? { x: 0.425, y: 0.405 } : { x: 0.6, y: 0.55 };
+  return L;
+}
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 16); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    Q = w.__react;
+    if (!Q) return done(false, "no test hook");
+    check(!d.getElementById("screen-react").hidden, "the reaction screen shows");
+    check(d.querySelectorAll("#q-questions .q-question").length === 4 && /Is hearing faster than seeing/.test(txt("q-questions")), "four questions to investigate");
+    check(/Galileo/.test(d.querySelector('[data-law-line="react"]').textContent), "start card names Galileo");
+    Q.reports = []; Q.settings.by = "tap"; Q.settings.trials = 5; d.getElementById("q-trials").value = "5"; Q.settings.height = 150;
+    Q.rnd = function() { return 0; };
+
+    // ---- 1. Is hearing faster than seeing? Predict. ----
+    d.querySelector('[data-inv="hearsee"]').click();
+    check(!d.getElementById("q-plan").hidden && !d.getElementById("q-predict").hidden && d.getElementById("q-predict-next").disabled, "the question asks for a prediction first");
+    var opts = d.querySelectorAll("#q-predict-opts button");
+    check(opts.length === 3 && /Hearing will be faster/.test(opts[1].textContent), "three predictions: " + [].map.call(opts, function(b) { return b.textContent; }).join(" / "));
+    d.getElementById("q-why-in").value = "ears are quick";
+    d.querySelector('#q-predict-opts [data-v="B"]').click();
+    d.getElementById("q-predict-next").click();
+    check(!d.getElementById("q-method").hidden && d.querySelectorAll("#q-method-list li").length === 4 && /What you keep the same/.test(txt("q-method-list")) && /A B B A/.test(txt("q-method-list")), "the method: change, measure, keep the same, trials");
+    d.getElementById("q-method-go").click();
+    check(Q.mode === "tap" && Q.inv.stage === "practice" && d.getElementById("q-plan").hidden, "practising");
+
+    // ---- Practice (not counted). ----
+    for (var p = 0; p < 3; p++) await drop(250);
+    check(Q.inv.stage === "measure" && Q.inv.trials.length === 0, "3 practice drops, none counted");
+
+    // ---- The trials, A B B A: seeing ~0.23 s, hearing ~0.17 s. ----
+    var order = [];
+    for (var i = 0; i < 10; i++) {
+      await until(function() { return Q.phase === "ready" || Q.phase === "wait"; }, 4000, "the next trial");
+      await wait(40);
+      var ci = Q.condIndex(); order.push(ci ? "B" : "A");
+      check(/Trial \d+ of 10/.test(txt("q-hud-n")), "hud: " + txt("q-hud-n") + " · " + txt("q-hud-how").slice(0, 30)) ;
+      if (i === 4) {   // a tap before the drop: not counted, done again
+        await until(function() { return Q.phase === "wait"; }, 4000, "waiting"); await wait(200); tap();
+        check(Q.result.kind === "early" && Q.inv.trials.length === 4 && /Not counted/.test(txt("q-toast")), "too soon: not counted");
+        await until(function() { return Q.phase === "ready" || Q.phase === "wait"; }, 4000, "again");
+      }
+      await drop((ci ? 150 : 210) + (i % 3) * 12);
+      log.pop(); 
+    }
+    check(order.join("") === "ABBAABBAAB", "conditions in turns: " + order.join(" "));
+    await until(function() { return Q.inv.stage === "done"; }, 3000, "the end");
+    var rep = Q.inv.report;
+    check(rep.cmp.A.n === 5 && rep.cmp.B.n === 5 && Q.inv.notCounted.early === 1, "5 of each counted, 1 too soon left out");
+    check(rep.cmp.diff < -0.03 && rep.cmp.clear, "hearing faster by " + Math.round(-rep.cmp.diff * 1000) + " ms: clear (" + (Math.abs(rep.cmp.diff) / rep.cmp.se).toFixed(1) + " standard errors)");
+    check(rep.supported && /support your prediction/.test(rep.conclusion), "conclusion: " + rep.conclusion);
+    await wait(200);
+    check(!d.getElementById("q-report").hidden && /Hearing was faster by \d+ ms: a clear difference/.test(txt("q-rep-result")), "the report: " + txt("q-rep-result").slice(-90));
+    check(!d.getElementById("q-graph-wrap").hidden && d.querySelectorAll("#q-rows tr").length === 10 && d.querySelectorAll("#q-rep-bars .why-row").length === 2, "graph, table of 10 trials, where the time went for each");
+    check(/ear/.test(txt("q-rep-sci")) && /Not counted and done again: 1 too soon/.test(txt("q-rep-fair")), "the science and the fair test");
+    check(/Question: Is hearing faster than seeing\?/.test(rep.text) && /Trials \(A = Seeing, B = Hearing\)/.test(rep.text), "a lab report to copy");
+    check(/Hearing faster/.test(txt("q-checks")) && txt("q-head") === "1 of 4", "1 of 4 investigations done");
+    if (q.get("show") === "report") { Q.stop(); return done(true, "showing"); }
+    d.querySelector("#screen-react .panel.results [data-close]") && d.querySelector("#screen-react .panel.results [data-close]").click();
+
+    // ---- 2. Does choosing slow you down? (too close to call: same speed) ----
+    d.getElementById("q-new").click();
+    check(!d.getElementById("q-start").hidden, "back to the questions");
+    d.querySelector('[data-inv="choice"]').click();
+    d.querySelector('#q-predict-opts [data-v="A"]').click(); d.getElementById("q-predict-next").click(); d.getElementById("q-method-go").click();
+    for (var pp = 0; pp < 3; pp++) { Q.rnd = function() { return 0.2; }; await drop(240); }
+    var reds = 0, wrong = false;
+    while (Q.inv.stage === "measure") {
+      var ci2 = Q.condIndex();
+      if (ci2 === 1 && reds < 2) { Q.rnd = function() { return 0.7; }; var r = await drop(null); check(r.kind === "red" && !r.caught, "red, let fall"); log.pop(); reds++; await until(function() { return Q.phase !== "result"; }, 3000, "next"); continue; }
+      if (ci2 === 1 && !wrong) { wrong = true; Q.rnd = function() { return 0.7; }; var r2 = await drop(200); check(r2.kind === "red" && r2.caught && /red/.test(txt("q-toast")), "a red one caught by mistake: noted, not timed"); await until(function() { return Q.phase !== "result"; }, 3000, "next"); continue; }
+      Q.rnd = function() { return 0.2; };
+      await drop(ci2 ? 330 : 230);
+      await until(function() { return Q.phase !== "result"; }, 3000, "next");
+    }
+    rep = Q.inv.report;
+    check(Q.inv.red.letFall === 2 && Q.inv.red.caught === 1 && rep.cmp.B.n === 5, "green only: 5 green timed, 2 red let fall, 1 red caught");
+    check(rep.cmp.diff > 0.08 && rep.cmp.clear && /Catch every drop was faster/.test(rep.result) && rep.supported, "choosing took " + Math.round(rep.cmp.diff * 1000) + " ms longer: clear");
+    check(/Red drops: 2 let fall correctly, 1 caught by mistake/.test(rep.fair.join(" ")), "the red drops in the fair-test note");
+
+    // ---- A catch with a pinch (camera). ----
+    var pic = d.createElement("canvas"); pic.width = 640; pic.height = 480; pic.getContext("2d").fillRect(0, 0, 640, 480);
+    d.getElementById("q-new").click();
+    Q.stop(); Q.useSource(pic); Q.testHand = hand(false); Q.settings.by = "pinch"; Q.mode = null; Q.rnd = function() { return 0; };
+    d.querySelector('[data-inv="hands"]').click();
+    d.querySelector('#q-predict-opts [data-v="same"]').click(); d.getElementById("q-predict-next").click();
+    Q.begin("camera"); d.getElementById("q-method-go").click();
+    await until(function() { return Q.phase === "fall"; }, 6000, "the drop (camera)");
+    await wait(250); Q.testHand = hand(true);
+    await until(function() { return Q.phase === "result"; }, 2000, "the pinch");
+    check(Q.result.kind === "caught" && Q.result.how === "pinch" && Math.abs(Q.result.t - 0.25) < 0.06, "a practice catch with a pinch: " + Q.result.t.toFixed(3) + " s");
+    Q.testHand = hand(false);
+
+    // ---- Results and chat. ----
+    check(txt("q-head") === "2 of 4" && d.querySelectorAll('[data-laws="react"] .law').length === 3, "2 of 4 investigations; three discovery cards");
+    var panel = d.querySelector("#screen-react .panel.chat");
+    d.querySelector("#screen-react .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "what does too close to call mean?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/standard error/.test(bots[bots.length - 1].textContent), "the chat explains uncertainty");
+    panel.querySelector('[aria-label="Close chat"]') && panel.querySelector('[aria-label="Close chat"]').click();
+
+    w.location.hash = "#/";
+    await wait(200);
+    check(!Q.live && !d.getElementById("q-start").hidden, "leaving stops it");
+    done(true, log.length + " checks");
+  } catch (e) {
+    done(false, e.message + " [phase " + (Q && Q.phase) + ", stage " + (Q && Q.inv && Q.inv.stage) + ", result " + JSON.stringify(Q && Q.result) + "]");
+  }
+};
+f.src = "../app/index.html?test#/react";
+</script>
+</body></html>

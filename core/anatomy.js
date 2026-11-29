@@ -540,7 +540,7 @@ function spine(f, y0, y1, n, w, u) {
   }
   return out;
 }
-function chestItems(view, lm, t) {
+function chestItems(view, lm, t, o) {
   var f = torsoFrame(lm);
   if (!f) return [];
   var u = len(f.ex), items = [];
@@ -558,10 +558,12 @@ function chestItems(view, lm, t) {
     items.push(item("sternum", "sternum", { polys: st.map(function(p) { return mapAll(f, p); }), alpha: 0.95, label: toScreen(f, [0, 0.2]) }));
     items.push(item("clavicle", "clavicle", { lines: [-1, 1].map(function(s) { return { pts: mapAll(f, smoothOpen([[s * 0.04, 0.0], [s * 0.18, 0.03], [s * 0.33, -0.02], [s * 0.46, -0.03]], 5)), w: 0.035 * u }; }), alpha: 0.95, label: toScreen(f, [-0.25, -0.03]) }));
   } else {
-    var beat = 1 + 0.035 * Math.max(0, Math.sin((t || 0) * 2 * Math.PI * 1.15));
+    // opts.beat (0–1, a real heartbeat) and opts.breath (−1 out … +1 in) drive the heart and lungs when given.
+    var beat = o && o.beat != null ? 1 + 0.06 * o.beat : 1 + 0.035 * Math.max(0, Math.sin((t || 0) * 2 * Math.PI * 1.15));
+    var br = o && o.breath != null ? o.breath : 0, lungAt = function(c) { return function(p) { return [c[0] + (p[0] - c[0]) * (1 + 0.05 * br), c[1] + (p[1] - c[1]) * (1 + 0.07 * br)]; }; };
     // Lungs, cut along their fissures: three lobes on the right, two on the left (room for the heart).
-    var LR = smoothClosed([[-0.13, -0.05], [-0.22, 0.0], [-0.32, 0.12], [-0.37, 0.3], [-0.38, 0.45], [-0.33, 0.52], [-0.2, 0.47], [-0.08, 0.44], [-0.05, 0.3], [-0.06, 0.12], [-0.08, 0.0]], 5);
-    var LL = smoothClosed([[0.13, -0.05], [0.22, 0.0], [0.32, 0.12], [0.37, 0.3], [0.38, 0.46], [0.33, 0.54], [0.22, 0.5], [0.15, 0.47], [0.18, 0.38], [0.12, 0.29], [0.07, 0.2], [0.06, 0.1], [0.08, 0.0]], 5);
+    var LR = smoothClosed([[-0.13, -0.05], [-0.22, 0.0], [-0.32, 0.12], [-0.37, 0.3], [-0.38, 0.45], [-0.33, 0.52], [-0.2, 0.47], [-0.08, 0.44], [-0.05, 0.3], [-0.06, 0.12], [-0.08, 0.0]].map(lungAt([-0.2, 0.1])), 5);
+    var LL = smoothClosed([[0.13, -0.05], [0.22, 0.0], [0.32, 0.12], [0.37, 0.3], [0.38, 0.46], [0.33, 0.54], [0.22, 0.5], [0.15, 0.47], [0.18, 0.38], [0.12, 0.29], [0.07, 0.2], [0.06, 0.1], [0.08, 0.0]].map(lungAt([0.2, 0.1])), 5);
     var hz = [[-0.6, 0.2], [0, 0.2]], obR = [[-0.39, 0.2], [-0.1, 0.47]], obL = [[0.39, 0.18], [0.12, 0.48]], rLow = keep(LR, hz[0], hz[1], [-0.2, 0.4]);
     [["lungUpperR", keep(LR, hz[0], hz[1], [-0.2, 0.0]), "#f9a8c4", [-0.25, 0.1]],
      ["lungMiddleR", keep(rLow, obR[0], obR[1], [-0.08, 0.3]), "#fbc4d8", [-0.14, 0.31]],
@@ -604,7 +606,7 @@ function chestItems(view, lm, t) {
     items.push(item("pulmonaryArtery", "pulmonaryArtery", { group: "heart", lines: [vessel([[0.06, 0.26], [0.07, 0.2], [0.08, 0.17]], 0.04), vessel([[0.08, 0.17], [0.13, 0.17], [0.18, 0.2]], 0.028), vessel([[0.08, 0.17], [0.0, 0.165], [-0.1, 0.19]], 0.028)], fill: "#3b82f6", alpha: 0.9, z: 1.5 }));
     items.push(item("venaCava", "venaCava", { group: "heart", lines: [vessel([[-0.045, 0.27], [-0.05, 0.15], [-0.05, 0.03]], 0.04), vessel([[-0.03, 0.42], [-0.03, 0.58]], 0.045)], fill: "#2563eb", alpha: 0.9, z: 1 }));
     items.push(item("pulmonaryVeins", "pulmonaryVeins", { group: "heart", lines: [[[0.13, 0.235], [0.21, 0.2]], [[0.14, 0.245], [0.22, 0.29]], [[0.0, 0.245], [-0.12, 0.22]], [[0.0, 0.25], [-0.12, 0.29]]].map(function(p) { return vessel(p, 0.016); }), fill: "#ef4444", alpha: 0.9, z: 1.5 }));
-    items.push(item("diaphragm", "diaphragm", { lines: [{ pts: mapAll(f, smoothOpen([[-0.38, 0.53], [-0.2, 0.47], [0, 0.5], [0.2, 0.49], [0.38, 0.55]], 5)), w: 0.02 * u }], fill: "#e879a0", alpha: 0.8 }));
+    items.push(item("diaphragm", "diaphragm", { lines: [{ pts: mapAll(f, smoothOpen([[-0.38, 0.53], [-0.2, 0.47], [0, 0.5], [0.2, 0.49], [0.38, 0.55]].map(function(p) { return [p[0], p[1] + 0.035 * br]; }), 5)), w: 0.02 * u }], fill: "#e879a0", alpha: 0.8 }));
     items.push(item("thyroid", "thyroid", { polys: [fEllipse(f, [-0.04, -0.08], 0.03, 0.05, 14), fEllipse(f, [0.04, -0.08], 0.03, 0.05, 14)], lines: [{ pts: mapAll(f, [[-0.03, -0.065], [0.03, -0.065]]), w: 0.016 * u }], fill: "#c084fc", alpha: 0.85, z: 1 }));
   }
   return items;
@@ -826,7 +828,7 @@ export function bodyShapes(part, view, lm, hand, opts) {
   opts = opts || {};
   var items = [];
   if (part === "head") items = headItems(view, lm);
-  else if (part === "chest") items = chestItems(view, lm, opts.t);
+  else if (part === "chest") items = chestItems(view, lm, opts.t, opts);
   else if (part === "belly") items = bellyItems(view, lm);
   else if (part === "arm") items = armItems(view, lm, 1).concat(armItems(view, lm, -1));
   else if (part === "leg") items = legItems(view, lm, 1).concat(legItems(view, lm, -1));

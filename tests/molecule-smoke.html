@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Build a molecule smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto;z-index:9}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays Build a molecule (app/index.html#/molecule) with a finger instead
+     of the camera: atoms pinched from the tray and joined, a full atom
+     refusing a bond, double bonds, pulling an atom off, turning, the bin,
+     names and shapes, the three investigations with their reports, the chat.
+     Grabs go through the same code a pinch does (grabAt / moveHand / release),
+     and once through the hand gate. ?headless swaps animation frames for a
+     timer; ?quiet hides this box; ?show=build|done|panel stops there for a
+     screenshot. Title ends PASS or FAIL. -->
+<iframe id="app"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+f.style.width = (q.get("w") || 1180) + "px"; f.style.height = (q.get("h") || 820) + "px";
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var w, d, Mo;
+var txt = function(id) { return d.getElementById(id).textContent; };
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    Mo = w.__mol;
+    if (!Mo) return done(false, "no test hook");
+    check(!d.getElementById("screen-molecule").hidden && !d.getElementById("mol-start").hidden && d.querySelectorAll("#mol-questions .q-question").length === 4, "the start: 3 questions and free building");
+    check(/Kekulé/.test(d.querySelector('[data-law-line="molecule"]').textContent) && /Gillespie/.test(d.querySelector('[data-laws="molecule"]').textContent), "the scientists: Kekulé to Gillespie and Nyholm");
+    d.querySelector('#mol-by [data-v="touch"]').click();
+
+    // Free building first.
+    d.querySelector('#mol-questions [data-inv="free"]').click();
+    await wait(150);
+    check(Mo.mode === "touch" && d.getElementById("mol-start").hidden && Mo.live, "free building, with a finger");
+    var tray = function(el) { return Mo.trayAt(["H", "C", "N", "O", "Cl"].indexOf(el)); };
+    var at = function(fr, i) { return Mo.atomAt(fr, i); };
+    var drag = function(from, to) { Mo.grabAt(from.x, from.y); Mo.moveHand((from.x + to.x) / 2, (from.y + to.y) / 2); Mo.moveHand(to.x, to.y); return Mo.release(); };
+    // An oxygen in the middle of the bench.
+    var W = Mo.dims().W, H = Mo.dims().H;
+    drag(tray("O"), { x: W * 0.5, y: H * 0.5 });
+    check(Mo.frags.length === 1 && Mo.frags[0].mol.atoms[0] === "O" && Mo.frags[0].L.slots[0].length === 2 && Mo.frags[0].L.lps[0].length === 2, "an oxygen: 2 empty slots, 2 lone pairs");
+    var O = Mo.frags[0];
+    drag(tray("H"), at(O, 0));
+    check(Mo.frags.length === 1 && O.mol.atoms.length === 2 && /HO so far: 1 empty slot/.test(txt("mol-status")), "a hydrogen bonds to it: " + txt("mol-status").slice(0, 40));
+    drag(tray("H"), at(O, 0));
+    check(O.done && O.done.e.name === "water" && Math.abs(O.done.a.model - 104.5) < 0.1 && /water: bent, H–O–H 104\.5°/.test(txt("mol-toast")), "water: bent, 104.5°: " + txt("mol-toast"));
+    var r = drag(tray("H"), at(O, 0));
+    check(r && r.full && Mo.frags.length === 2 && Math.hypot(at(Mo.frags[1], 0).x - at(O, 0).x, at(Mo.frags[1], 0).y - at(O, 0).y) > Mo.scale() * 1.25 && /oxygen is full: it makes only 2 bonds/.test(txt("mol-toast")), "a third hydrogen: oxygen is full, and it bounces off");
+    // Pull a hydrogen off the water.
+    var spare = Mo.frags[1]; drag(at(spare, 0), Mo.binAt());
+    check(Mo.frags.length === 1, "the spare hydrogen in the bin");
+    var hp = at(O, 1); Mo.grabAt(hp.x, hp.y); Mo.moveHand(hp.x + 40, hp.y); Mo.release();
+    check(O.mol.atoms.length === 3 && O.done, "a small tug: it springs back");
+    hp = at(O, 1); var g1 = Mo.grabAt(hp.x, hp.y), k1 = g1 && g1.kind; Mo.moveHand(W * 0.8, H * 0.2); Mo.release();
+    check(Mo.frags.length === 2 && O.mol.atoms.length === 2 && !O.done && /bond broke/.test(txt("mol-toast")), "pulled far: the bond breaks, OH is left [" + k1 + " " + Mo.frags.length + " " + O.mol.atoms.join("") + " " + !!O.done + " " + txt("mol-toast") + "]");
+    drag(at(Mo.frags[1], 0), at(O, 0));
+    check(Mo.frags.length === 1 && O.done && O.done.e.name === "water", "put back: water again");
+    d.getElementById("mol-undo").click();
+    check(Mo.frags.length === 2 && Mo.frags.some(function(x) { return x.mol.atoms.join("") === "OH"; }), "↶ undo: the hydrogen is off again");
+    d.getElementById("mol-undo").click();
+    check(Mo.frags.length === 1 && Mo.frags[0].done && Mo.frags[0].done.e.name === "water", "↶ undo again: whole water, still named");
+    O = Mo.frags[0];
+    // Turn it.
+    var r0 = JSON.stringify(O.rot), c0 = { x: O.x * W + Mo.scale() * 2.2, y: O.y * H };
+    Mo.grabAt(c0.x, c0.y); Mo.moveHand(c0.x + 60, c0.y + 30); Mo.release();
+    check(JSON.stringify(O.rot) !== r0 && O.mol.atoms.length === 3, "pinch beside it and move: it turns");
+    // O=O from two oxygens, pinching the bond.
+    drag(tray("O"), { x: W * 0.3, y: H * 0.3 });
+    var O2 = Mo.frags[Mo.frags.length - 1];
+    // Dropped on the end of an empty slot (not on the atom itself): it still bonds.
+    var sv = O2.L.slots[0][0], sq = Mo.proj(O2, [sv[0] * 1.1, sv[1] * 1.1, sv[2] * 1.1]);
+    Mo.grabAt(tray("O").x, tray("O").y); Mo.moveHand(sq.x, sq.y);
+    var tgt = Mo.target(Mo.held.f, 0);
+    check(tgt && tgt.f === O2 && tgt.slot, "holding an atom near a slot: it aims at the slot");
+    if (q.get("show") === "hold") { Mo.release(); Mo.settings.spin = false; var a2 = at(O2, 0), b2 = at(O2, 1); Mo.testHand = { x: (a2.x + b2.x) / 2 / W, y: (a2.y + b2.y) / 2 / H, open: 1 }; await wait(800); return done(true, "showing"); }
+    Mo.release();
+    check(O2.mol.bonds.length === 1 && !O2.done, "O–O: not finished");
+    var a = at(O2, 0), b = at(O2, 1);
+    Mo.grabAt((a.x + b.x) / 2, (a.y + b.y) / 2); Mo.release();
+    check(O2.mol.bonds[0].order === 2 && O2.done && O2.done.e.name === "oxygen", "pinch the bond: O=O, oxygen");
+    // Once through the hand gate, as the camera would: open, pinch, move, open.
+    Mo.testHand = { x: tray("C").x / W, y: tray("C").y / H, open: 1 }; await wait(150);
+    check(Mo.hover && Mo.hover.kind === "tray" && Mo.hover.el === "C", "an open hand over the tray: carbon is highlighted before the pinch");
+    Mo.testHand = { x: tray("C").x / W, y: tray("C").y / H, open: 0 }; await wait(150);
+    Mo.testHand = { x: 0.7, y: 0.3, open: 0 }; await wait(150);
+    Mo.testHand = { x: 0.7, y: 0.3, open: 1 }; await wait(150);
+    delete Mo.testHand;
+    var C = Mo.frags[Mo.frags.length - 1];
+    check(C.mol.atoms[0] === "C" && Math.abs(C.x - 0.7) < 0.01 && C.L.slots[0].length === 4, "with a pinching hand: a carbon carried to the bench, 4 tetrahedral slots");
+    if (q.get("show") === "build") { await wait(800); return done(true, "showing"); }
+    d.getElementById("mol-clear").click();
+    check(Mo.frags.length === 0 && Mo.built.length === 2 && !Mo.panels.resultsVisible(), "clear the bench (the results stay); Results starts closed");
+
+    // ---- Investigation 1: lone pairs. ----
+    d.getElementById("mol-new").click();
+    d.querySelector('#mol-questions [data-inv="lone"]').click();
+    check(!d.getElementById("mol-plan").hidden && d.getElementById("mol-start").hidden && /lone pairs/.test(txt("mol-plan-q")) && d.querySelectorAll("#mol-predict-opts button").length === 3 && d.getElementById("mol-predict-next").disabled, "question: predict first");
+    d.getElementById("mol-plan-x").click();
+    check(d.getElementById("mol-plan").hidden && !d.getElementById("mol-start").hidden && !Mo.inv, "closing the question: back to the list of questions");
+    d.querySelector('#mol-questions [data-inv="lone"]').click();
+    d.querySelector('#mol-predict-opts [data-v="smaller"]').click();
+    d.getElementById("mol-why-in").value = "lone pairs are bigger";
+    d.getElementById("mol-predict-next").click();
+    check(/What you change/.test(txt("mol-method-list")) && /4 electron pairs/.test(txt("mol-method-list")), "the method: what changes, what's measured, what's kept the same");
+    d.getElementById("mol-method-go").click();
+    check(!d.getElementById("mol-hud").hidden && /✓ H₂O water/.test(txt("mol-hud-needs")) && /○ CH₄/.test(txt("mol-hud-needs")), "water built earlier counts already: " + txt("mol-hud-needs"));
+    check(/Next: CH₄ methane: 1 C \+ 4 H/.test(txt("mol-hud-next")), "what to build next: " + txt("mol-hud-next"));
+    Mo.build("hydrogen chloride", 0.8, 0.3);
+    check(/isn't one this question needs/.test(txt("mol-status")), "a molecule the question doesn't need: said so");
+    // Ammonia by hand: N + 3 H.
+    drag(tray("N"), { x: W * 0.4, y: H * 0.45 });
+    var N = Mo.frags[Mo.frags.length - 1];
+    for (var k = 0; k < 3; k++) drag(tray("H"), at(N, 0));
+    check(N.done && N.done.e.name === "ammonia" && Math.abs(N.done.a.model - 107) < 0.1 && /✓ NH₃/.test(txt("mol-hud-needs")), "ammonia: a low pyramid, 107°");
+    Mo.build("methane", 0.65, 0.5);
+    await until(function() { return Mo.inv.stage === "done"; }, 2000, "the investigation done");
+    check(/Your results support your prediction/.test(txt("mol-rep-concl")) && /CH₄: 109\.5° on your model, 109\.5° measured/.test(txt("mol-rep-result")) && /104\.5°/.test(txt("mol-rep-result")), "results and conclusion: " + txt("mol-rep-result").slice(0, 70));
+    check(!d.getElementById("mol-graph-wrap").hidden && d.getElementById("mol-graph").width > 0 && /1 of 3/.test(txt("mol-head")) && /more lone pairs, smaller angle/.test(txt("mol-checks")), "a graph, 1 of 3 done");
+    check(d.querySelectorAll("#mol-rows tr").length === 5 && /trigonal pyramidal/.test(txt("mol-rows")), "the table of molecules built");
+    if (q.get("show") === "panel") { await wait(800); return done(true, "showing"); }
+    d.querySelector("#screen-molecule .panel.results [data-close]").click();
+
+    // ---- Investigation 2: double and triple bonds (a wrong prediction). ----
+    d.getElementById("mol-new").click();
+    d.querySelector('#mol-questions [data-inv="double"]').click();
+    d.querySelector('#mol-predict-opts [data-v="same"]').click();
+    d.getElementById("mol-predict-next").click(); d.getElementById("mol-method-go").click();
+    d.getElementById("mol-clear").click();
+    // Ethene by hand: C, C, double the bond, then 4 H.
+    drag(tray("C"), { x: W * 0.45, y: H * 0.5 });
+    var E = Mo.frags[0];
+    drag(tray("C"), at(E, 0));
+    a = at(E, 0); b = at(E, 1); Mo.grabAt((a.x + b.x) / 2, (a.y + b.y) / 2); Mo.release();
+    check(E.mol.bonds[0].order === 2 && E.L.slots[0].length === 2, "C=C: each carbon has 2 slots left");
+    check(/Next: C₂H₆ ethane/.test(txt("mol-hud-next")), "the hint: " + txt("mol-hud-next"));
+    for (k = 0; k < 4; k++) { var spot = E.mol.atoms.map(function(_, i) { return i; }).filter(function(i) { return E.mol.atoms[i] === "C" && Mo.freeOf(E.mol, i) > 0; })[0]; drag(tray("H"), at(E, spot)); }
+    check(E.done && E.done.e.name === "ethene (ethylene)" && Math.abs(E.done.a.model - 120) < 0.2, "ethene: flat, 120°");
+    if (q.get("show") === "done") { await wait(1500); return done(true, "showing start=" + d.getElementById("mol-start").hidden + " count=" + txt("mol-count") + " frags=" + Mo.frags.length + " live=" + Mo.live); }
+    Mo.build("ethane", 0.25, 0.5); Mo.build("ethyne", 0.75, 0.5);
+    await until(function() { return Mo.inv.stage === "done"; }, 2000, "investigation 2 done");
+    check(/don't support/.test(txt("mol-rep-concl")) && /wider angles/.test(txt("mol-rep-concl")), "a wrong prediction: the results don't support it");
+
+    // ---- Investigation 3: how many bonds. ----
+    d.getElementById("mol-new").click();
+    d.querySelector('#mol-questions [data-inv="valence"]').click();
+    d.querySelector('#mol-predict-opts [data-v="pattern"]').click();
+    d.getElementById("mol-predict-next").click(); d.getElementById("mol-method-go").click();
+    Mo.build("hydrogen chloride", 0.3, 0.3);
+    await until(function() { return Mo.inv.stage === "done"; }, 2000, "investigation 3 done");
+    check(/O \(6 outer electrons\): 2 bonds/.test(txt("mol-rep-result")) && /8 − outer electrons/.test(txt("mol-rep-result")) && /3 of 3/.test(txt("mol-head")), "bonds = 8 − outer electrons; all 3 done");
+
+    // ---- Chat. ----
+    var panel = d.querySelector("#screen-molecule .panel.chat");
+    d.querySelector("#screen-molecule .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "why is water bent?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/lone pairs/.test(bots[bots.length - 1].textContent), "the chat explains why water is bent");
+    var n0 = Mo.frags.length;
+    panel.querySelector(".chat-input").value = "show me urea";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return Mo.frags.length > n0; }, 2000, "the chat building");
+    check(Mo.frags[Mo.frags.length - 1].done.e.name === "urea", "the chat builds urea");
+
+    w.location.hash = "#/";
+    await wait(200);
+    check(!Mo.live && Mo.mode === null, "leaving stops it");
+    done(true, log.length + " checks");
+  } catch (e) { done(false, e.message); }
+};
+f.src = "../app/index.html?test#/molecule";
+</script>
+</body></html>

@@ -16,7 +16,7 @@
   <ul id="results"></ul>
   <script type="module">
     import { runAll } from "./harness.js";
-    const files = ["physics", "analysis", "projectile", "pendulum", "models", "impact", "gesture", "optics", "maze", "lens", "solar", "zeta", "hyper", "archimedes", "anatomy", "orbit", "crane", "induction", "chat", "catchview", "bench-scene", "vision", "camera", "sim", "trigger", "replay", "framebuffer", "calibration"];
+    const files = ["physics", "analysis", "projectile", "pendulum", "models", "impact", "gesture", "optics", "maze", "lens", "solar", "zeta", "hyper", "archimedes", "anatomy", "schlieren", "vitals", "reaction", "molecule", "logic", "sound", "history", "orbit", "crane", "induction", "chat", "catchview", "bench-scene", "vision", "camera", "sim", "trigger", "replay", "framebuffer", "calibration"];
     const summary = document.getElementById("summary");
     try {
       for (const f of files) await import(`./${f}.test.js`);

@@ -158,7 +158,7 @@ export function attachChat(screen, spec) {
       });
       cmd.actions.forEach(function(k) {
         var a = actions.filter(function(q) { return q.key === k; })[0];
-        try { a.run(); did.push(a.label); } catch (e) { did.push("couldn't do that (" + e.message + ")"); }
+        try { a.run(text); did.push(a.label); } catch (e) { did.push("couldn't do that (" + e.message + ")"); }
       });
     }
     var parts = [];

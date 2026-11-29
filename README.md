@@ -160,6 +160,96 @@ are needed:
   bones of your hand, bend your arm and watch the biceps bulge (the elbow angle is
   measured), find the femur, tap 10 things. With no tracker, an outline shows where to
   stand. Positions are close, not exact.
+- **Your place through time** (history and geography; a map, and the camera). A world map
+  (Leaflet and OpenStreetMap): 📍 goes to where you are; or search any place by name
+  (OpenStreetMap's Nominatim, on Enter only, as its rules ask) or a typed position; or a
+  famous place (Rome, Giza, Machu Picchu…); or tap anywhere. The place
+  (rounded to ~100 m before any look-up) is investigated by predicting, then checking the
+  evidence: the oldest things founded nearby (Wikidata, within 2/10/50 km) with a year
+  slider showing what stood here then, pinned on the map; old pictures (Wikimedia Commons,
+  dated before 1960); the last Ice Age (approximate ice-sheet outlines in core/history.js,
+  the sea 120 m lower); and deep time, where this land was 66–400 million years ago (the
+  GPlates service, Merdith et al. 2021) on a map of the continents then. And the evidence as
+  pictures and charts: the town's story (Wikipedia summaries and pictures), a timeline in
+  pictures coloured by era, population over time (Wikidata), two cross-sections of the land
+  (Open-Meteo heights) and the rock underneath on a bar of Earth's history (Macrostrat), the
+  climate in 1950 and last year (ERA5; predicted first), and a map of the Ice Age ice
+  sheets. The map switches between streets, hills and valleys, and satellite. It's played on the
+  map: a ⏳ time machine (slider and ▶ play) makes photo pins appear and vanish by year,
+  turns the map sepia, estimates the population, shows old photos where they were taken,
+  draws the Ice Age ice sheets, and turns into the continents of deep time; pins open
+  their story; tools slice the land (📏) and probe the rock (🪨); six map missions (find the
+  oldest place before the years are shown, go back until one place is left, slice, probe,
+  the Ice Age, the dinosaurs) lead the way in a card that shows each result, with the
+  control each mission needs glowing. Close pins spread out (big bunches become one numbered
+  pin that zooms in), the time bar has jump buttons (deep time, Ice Age, history, today), and
+  the reading panel starts closed so the map stays big. 📷 Look through
+  time: the camera with a time slider: what stood nearby in that year (labels in their
+  compass direction on phones), the Ice Age, deep time, an old picture faded over today.
+- **Build a molecule** (chemistry; hand tracking or a finger). Pinch atoms from a tray (H, C,
+  N, O, Cl) and bring them together to bond: each makes its own number of bonds, a full atom
+  refuses another, pinch a bond to make it double or triple, pull an end atom away to break
+  it off, pinch beside a molecule to turn it. Empty bond slots and lone pairs are drawn; a
+  finished molecule is named (about 30 known, isomers told apart) and takes its 3D shape from
+  electron pairs pushing apart (VSEPR: 109.5°, 107°, 104.5°, 120°, 180°), shown against the
+  angle measured in the real molecule (core/molecule.js). Three investigations, predict →
+  build → graph → conclusion → lab report: do lone pairs squeeze the bonds? do double and
+  triple bonds change the shape? how many bonds does each atom make (8 − outer electrons)?
+  A highlight shows what a pinch would grab first, held atoms snap to empty slots with a
+  bond preview, ↶ undo takes back mistakes, and the question box gives the next recipe.
+- **Build an adder** (computers; hand tracking or a finger). Pinch switches, lamps and logic
+  gates (NOT, AND, OR, XOR, NAND, a full-adder block) from a tray, pinch a pin and pull to
+  wire it, pinch a switch to flip it. Signals move one gate delay at a time, glowing along the
+  wires (slow motion in settings), and each lamp fills in its own truth table as you try the
+  switches, then names what it does (core/logic.js; loops are refused so every circuit
+  settles). 🔢 Try every row counts up to 3 switches through every row for you. In an adder
+  each sum lamp shows what it's worth (1, 2, 4, 8), and one more lamp on the newest bit's
+  carry out shows the answer's top digit. Three investigations: can switches and gates add? (a half adder, then a full
+  adder: 1 + 1 = 10 needs a carry); does adding longer numbers take longer? (drop 1 to 4 bits,
+  wire the carries, time the longest carry: 2 gate delays per bit); can one kind of gate do
+  the job of all the others? (NOT, AND and OR from NAND only: 1, 2, 3 NANDs).
+- **See your sound** (physics; microphone, and the camera to find your mouth). Sing, whistle
+  or tap a glass: the pitch (McLeod's method, core/sound.js) and your sound wave coming out of
+  your mouth as rings one wavelength apart, life-size (scaled from your head's width), with
+  the wave itself along the bottom (louder is taller, higher has more waves). A note held
+  steady is measured. Three investigations: does a louder sound change the pitch? (a glass
+  tapped soft, medium, hard: the same note); does a higher note make shorter waves? (5 notes,
+  wavelength = 343 m/s ÷ pitch); does a shorter tube make a higher note? (straws of 4 lengths:
+  the fit gives your own speed of sound and the end correction). No straws? 🧪 Simulated
+  straws: a pan pipe on the screen, cut by dragging and blown by tapping, with the quarter wave
+  drawn inside; the report says a simulation can't test the rule it's built on.
+- **Reaction time: an investigation** (biology; tap, or pinch on the camera). A virtual
+  metre ruler hangs with its 0 cm mark between your finger and thumb; after a random wait
+  it drops (d = ½gt²) and you catch it: where gives the reaction time (core/reaction.js).
+  Run as a fair test: choose a question (is hearing faster than seeing? does choosing slow
+  you down? is your usual hand faster? does counting backwards slow you down?), predict,
+  read the method (what changes, what's measured, what's kept the same), 3 practice drops,
+  then 5–15 trials of each condition in A B B A order (too soon or missed: done again).
+  Results: a dot graph with averages and spread, the difference and whether it's clear
+  (more than 2 standard errors), the conclusion against the prediction, where the time
+  went (eye or ear, nerves, brain, muscles), the science, a fair-test note, and a lab
+  report to copy.
+- **Your heart and breath** (biology; on the camera). The body tracker finds the face and
+  shoulders. Each heartbeat pushes blood into the skin, which soaks up green light, so the
+  face darkens by about 1 part in 200: core/vitals.js averages the forehead's and cheeks'
+  colour 30 times a second, cleans it with POS (Wang et al. 2017) and finds the strongest
+  rhythm over the last 10 s. Breathing comes from the chest moving up and down (or the
+  shoulders, on a plain shirt) over 30 s. The heart beats on your chest at your rate and
+  the lungs fill as you breathe, with a monitor trace. Challenges: resting heart and
+  breathing rates, feel your own pulse for 15 s and compare, 20 star jumps (counted),
+  the heart speeding up and slowing down again. Not a medical device.
+- **See the invisible air** (physics; on the camera). Background-oriented schlieren: one
+  camera looks at a still, detailed background (a bookshelf, a patterned rug, small print,
+  or a printed page of dots), and warm, cold or moving air in between bends the light a
+  tiny bit (warm air is thinner; Gladstone–
+  Dale: n − 1 = K·ρ). A checklist helps aim it (enough detail, sharp, still);
+  then core/schlieren.js learns the still picture and the camera's own
+  jitter, then measures how far each 12-pixel block of dots has shifted in every frame
+  (Lucas–Kanade, after taking away the shift the whole picture shares), and paints the
+  air: 🔥 Glow over the camera picture, or the classic grey 🌫 Schlieren picture. Choose
+  what's in front (hand, breath, hot drink, candle, something cold, hair dryer) and
+  Results compare how much of the view each moved and how far they bent the light.
+  The camera moving is noticed and the still picture learnt again.
 
 Each experiment's Results end with **the laws behind it**: who found them, when, the
 law in plain words, the formula, and what the child saw that shows it (Galileo,
@@ -249,6 +339,13 @@ app/                the app (PWA): open app/
   archimedes.js       Archimedes' tombstone (core archimedes.js): guesses, pours, the splash
   arch3d.js           its 3D drawing: glass, water levels, taps, stream, ball, puddle, tombstone
   body.js             Inside your body (core anatomy.js): camera, body/hand tracker, organs or skeleton, taps
+  history.js          Your place through time (core history.js): map, look-ups, predictions, camera time slider
+  molecule.js         Build a molecule (core molecule.js): the bench, pinching atoms, shapes, investigations
+  logic.js            Build an adder (core logic.js): the bench, pinching gates and wires, truth tables, investigations
+  sound.js            See your sound (core sound.js): microphone, mouth tracking, life-size rings, investigations
+  react.js            Reaction time investigation (core reaction.js): question, prediction, method, ABBA trials, report
+  pulse.js            Your heart and breath (core vitals.js): pulse from skin colour, breathing, star jumps
+  air.js              See the invisible air (core schlieren.js): aiming checklist, camera, glowing air, results
   laws.js             the scientists and laws behind each experiment
   chat.js             the 💬 chat panel; chatcore.js (commands, answers), chatkit.js (shared
                       setters, actions, answers), chatspecs.js (school experiments), cranechat.js
@@ -294,6 +391,13 @@ core/               AR engine (ES modules, no dependencies)
   hyper.js            n-cubes: corners, edges, cells, 4D turns, shadows, nets (Dalí's cross)
   archimedes.js       cone, sphere, cylinder: volumes, water level ↔ volume, pouring, displacement
   anatomy.js          organs and bones placed from body/hand landmarks; tapping; the 27 hand bones
+  history.js          distances and directions, founding dates, ice-sheet outlines, climate bands, reading the services
+  molecule.js         atoms and valence, joining and breaking bonds, formulas and names, VSEPR shapes, 3D layout
+  logic.js            gates, wires (no loops), one gate delay per tick, formulas, truth tables, ripple adders
+  sound.js            pitch (McLeod), loudness, held notes, wavelength, tubes → speed of sound
+  reaction.js         ruler-drop timing (½gt²), pinch timing, stats, fair comparison (2 SE), ABBA order, time breakdown
+  vitals.js           heart rate from skin colour (POS + spectrum), breathing from chest movement, star jumps
+  schlieren.js        background-oriented schlieren: dot patterns, block shifts, noise thresholds, air physics
                       times, Kepler's third law
   render.js           canvas drawing: realistic balls, overlays, result plots
 lab/                the experiment page
@@ -448,6 +552,59 @@ to 50° (the biceps challenge), the hand-bone guess and count to 27, the femur, 
 outline when nothing is tracked, Results and the chat. `?show=chest-organs` (any
 part-view) stops there for a screenshot; `&zoom=2&zy=0.3` frames closer, `&tap=heart`
 taps something, `&count=1` counts the hand bones.
+
+**Build a molecule smoke test (browser).** `tests/molecule-smoke.html?headless` builds with a
+finger (and once through the pinch gate, as the camera would): water atom by atom, a full
+oxygen refusing a third hydrogen, pulling an atom off and putting it back, turning, O=O by
+pinching the bond, the three investigations with their reports, and the chat building urea.
+`?show=build|done|panel` stops there for a screenshot.
+
+**See your sound smoke test (browser).** `tests/sound-smoke.html?headless` plays made-up
+notes instead of the microphone and a made-up face: just listening (a held 440 Hz note
+measured once, 78 cm waves, the life-size scale from the head), the three investigations
+with the notes that would spoil a fair test not counted (a different glass, a tap not louder,
+a repeated note), straws typed in giving 343 m/s, simulated straws (cut by dragging, blown by tapping, a
+repeated length not counted), the reports and the chat.
+`?show=listen|voice|loud|pitch|tube|sim|panel` stops there for a screenshot; `&w=390&h=760` for a
+phone.
+
+**Build an adder smoke test (browser).** `tests/logic-smoke.html?headless` builds with a finger
+(and once through the pinch gate): an AND wired and tried row by row until its truth table
+names it, a jittery real pinch flipping a switch, 🔢 Try every row, a loop refused, a wire pulled off and undone, the bin, a half and a full adder, a
+4-bit ripple adder timed at 2 gate delays per bit (1111 + 0001 lighting the carry lamp S4;
+an unwired carry not counted), NOT,
+AND and OR from NANDs, and the chat. `?show=wire|table|ripple|panel` stops there for a
+screenshot; `&w=390&h=760` tries a phone-sized screen.
+
+**Your place through time smoke test (browser).** `tests/history-smoke.html?headless`
+answers the services with canned data for a sample place in central London and fixes the
+position: the map (Leaflet, from the internet), 📍, rounding the location before it's sent,
+each prediction and its evidence, the year slider and map pins, old pictures, the Ice Age,
+deep time, the camera's time slider with an old picture, another place, the chat.
+`?live=1` uses the real services for the same sample place; `?show=panel|cam` for
+screenshots.
+
+**Reaction time smoke test (browser).** `tests/react-smoke.html?headless` runs "Is
+hearing faster than seeing?" by tapping, from prediction and method through practice and
+5 trials of each in A B B A order (a too-soon tap left out), to a clear difference, the
+conclusion, graph and lab report; then "Does choosing slow you down?" with red drops let
+fall and one caught by mistake; then a pinch catch from fixed hand landmarks; Results and
+the chat. `?show=report` stops at the first report, for a screenshot.
+
+**Your heart and breath smoke test (browser).** `tests/pulse-smoke.html?headless` paints
+a person whose face colour pulses at a set heart rate (1.5%, mostly green) and whose shirt
+rises and falls with breathing, under slightly wobbling light, with fixed landmarks for
+the tracker: the resting heart (75) and breathing (15) rates, feeling the pulse, 20 star
+jumps, the heart speeding up to 110 and slowing again, Results and the chat. `?show=1`
+stops once both rates show, for a screenshot.
+
+**See the invisible air smoke test (browser).** `tests/air-smoke.html?headless` paints a
+detailed background with camera noise in place of the camera, then a plume of "warm air"
+that shifts it by about half a pixel: the aiming checklist (a blank wall, a shaking
+camera, then all ticked), learning the still picture, no air when it's still, the plume
+found in the right place and size, every source and challenge, the camera moving
+(checked and learnt again), the views, Results and the chat.
+`?show=glow` (or `schlieren`, `camera`) stops with the plume showing, for a screenshot.
 
 **App smoke tests (browser).** With the server running, open
 <http://localhost:8000/tests/app-smoke.html?exp=catch> (or `exp=throw`, `exp=swing`).

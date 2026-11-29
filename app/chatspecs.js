@@ -18,6 +18,13 @@ import { Riemann, HUNT } from "./zeta.js";
 import { Tess } from "./tesseract.js";
 import { Arch } from "./archimedes.js";
 import { Body } from "./body.js";
+import { Mol } from "./molecule.js";
+import { Logic } from "./logic.js";
+import { Wave } from "./sound.js";
+import { Air } from "./air.js";
+import { Pulse } from "./pulse.js";
+import { Reflex } from "./react.js";
+import { Hist } from "./history.js";
 import { $, seg, input, check, click, f, worldParam, slowParam, ballParam, viewParam, toggleParam, SHARED_ACTIONS, sharedFaq } from "./chatkit.js";
 
 export var SPECS = {
@@ -469,6 +476,285 @@ export var SPECS = {
     state: function() {
       var B = Body, s = B.settings;
       return "Part " + s.part + ", view " + s.view + ", " + (B.mode ? (B.guided ? "no body tracked yet (showing the outline)" : "tracking") : "not started") + ". Tapped: " + Object.keys(B.tapped).join(", ") + ". Hand-bone guess: " + B.guess + ". Done: " + Object.keys(B.done).join(", ") + ".";
+    }
+  },
+
+  "screen-history": {
+    id: "history", title: "Your place through time",
+    about: "Your place through time (history and geography). A world map (OpenStreetMap). 📍 finds where you are (the browser asks); or search for any place by name (OpenStreetMap's search) or type a position like 48.86, 2.29; or tap a famous place (Rome, Giza, Machu Picchu, New York, Delhi, Kyoto, Edinburgh, Sydney); or tap anywhere to investigate that place. The location is rounded to about 100 m before being looked up. The panel investigates three questions, each by predicting first: (1) How old is the oldest building or place nearby? Evidence: Wikidata things with a founding date within 2 km (10 or 50 km if few), oldest first, with how far and which way; a year slider shows what was standing in any year, on the map. (2) Was this place under an ice sheet 20,000 years ago, in the last Ice Age? Evidence: approximate outlines of the big ice sheets (Laurentide and Cordilleran, Greenland, Scandinavian and British–Irish, Alpine, Patagonian, Antarctic); otherwise cold tundra and steppe with mammoths; the sea 120 m lower. (3) Where was this land 250 million years ago (Pangaea)? Evidence: the GPlates plate model (Merdith et al. 2021) at 66, 150, 250 and 400 million years ago, on a map of the continents then, with the latitude and climate band. Also, as pictures and charts: the story of the town (its Wikipedia summary and picture, and its 'History of …' article); a timeline in pictures of the places nearby, coloured by era (ancient, medieval, early modern, industrial and modern, recent), each opening its picture and story; how many people lived there (Wikidata census counts, a chart; a bigger area if the town has few); the land (two 20 km cross-sections of the hills and valleys from Open-Meteo heights, and the rock underneath from Macrostrat, with its age on a bar of Earth's history); the climate then and now (predict first: monthly temperature and rain for 1950 and last year, ERA5); a map of the Ice Age ice sheets; old pictures from Wikimedia Commons dated before 1960 (pictures of places ranked first); nearby Wikipedia articles. The map can show streets, hills and valleys (OpenTopoMap) or satellite (Esri). On the map itself: a ⏳ time machine (a slider at the bottom with ▶ play): photo pins appear in the year each place was built and vanish when it was destroyed, with a card for each change; the map turns sepia further back; an estimate of how many people lived here; old photos as 📷 markers where they were taken, near that year; at 20,000 years ago the ice sheets are drawn on the map; at 66–400 million years ago the map becomes the continents then, with the land marked. Places close together spread into a small ring with lines to where they are; a big bunch is one pin with a count (tap it to zoom in). Under the time bar: jump buttons (🦕 deep time, 🧊 Ice Age, 🏛 history = when the oldest place was standing, today); ← → keys step through time. Tapping a pin opens its picture, era and story. Tools (labelled buttons on the left): 📏 slice the land (tap two points: the height along the line), 🪨 rock probe (tap: the rock there and its age), ⛰ the map type. Six missions on the map, in a mission card (top right) with progress dots; the control each mission needs glows; when one is done the card shows the result and a Next mission button; a wrong guess shows a hint in the card. The side panel starts closed (it is for reading the whole story). Missions: tap the pin you think is oldest (years hidden until then); drag back until one place is left; slice the land; probe the rock; travel to the Ice Age; travel to 66 million years ago. 📷 Look through time: the camera with a time slider (today back through the centuries, then 20,000 years ago and 66 to 400 million years ago): what was standing nearby in that year (labels in their direction on phones with a compass, at the user's own location), the Ice Age (ice or tundra), deep time, and an old picture faded over the live view. Scientists: Agassiz (ice ages, 1840), Wegener (continental drift, 1912), Libby (radiocarbon dating, 1949).",
+    suggestions: ["Take me to where I am", "How do we know where the continents were?", "What was here in the Ice Age?", "How do we know how old things are?", "Look through time"],
+    params: [],
+    actions: function() {
+      return [
+        { key: "locate", label: "Finding where you are", phrases: ["where am i", "take me to where i am", "my location", "find me"], run: function() { Hist.locate(); } },
+        { key: "search", label: "Searching for the place", phrases: ["go to", "take me to", "search for", "fly to", "travel to"], run: function(text) {
+          // "take me to Rome": search for the words after it (not "take me to where I am").
+          var m = /(?:go to|take me to|search for|fly to|travel to)\s+(.+)$/i.exec(text || ""), q = m && m[1].replace(/[?.!]+$/, "").trim();
+          if (q && !/^(where i am|my location|me|here)$/i.test(q)) { document.getElementById("y-q").value = q; Hist.search(q); }
+        } },
+        { key: "camera", label: "Looking through time", phrases: ["look through time", "camera", "open the camera", "time travel"], run: function() { Hist.openCam(); } },
+        { key: "play", label: "Playing history on the map", phrases: ["play history", "play", "watch it grow", "show me history"], run: function() { Hist.play(); } },
+        { key: "iceage", label: "Travelling to the Ice Age", phrases: ["ice age", "20,000 years", "go to the ice age"], run: function() { Hist.setTime(Hist.stopsTM().findIndex(function(s) { return s.kind === "ice"; })); } },
+        { key: "dinos", label: "Travelling to the dinosaurs", phrases: ["dinosaurs", "66 million", "deep time"], run: function() { Hist.setTime(Hist.stopsTM().findIndex(function(s) { return s.ma === 66; })); } },
+        { key: "nextmission", label: "Next mission", phrases: ["next mission", "next", "skip mission"], run: function() { if (Hist._result) Hist.nextMission(); else Hist.skipMission(); } },
+        { key: "today", label: "Back to today", phrases: ["back to today", "today", "now"], run: function() { Hist.setTime(0); } },
+        { key: "slice", label: "Slicing the land: tap two points", phrases: ["slice", "cross-section", "cross section", "hills and valleys"], run: function() { Hist.setTool("slice"); } },
+        { key: "rockprobe", label: "Rock probe: tap the map", phrases: ["rock probe", "what rock", "rock is"], run: function() { Hist.setTool("rock"); } },
+        { key: "panel", label: "Opened the place", phrases: ["show the place", "results", "your place", "open the panel"], run: function() { click("#screen-history .open-results"); } }
+      ];
+    },
+    faq: [
+      { keys: ["continent|continents|pangaea|plates|deep time", "how|know|where"], a: "Some rocks contain tiny magnetic minerals that line up with the Earth's magnetic field as the rock forms, like frozen compasses. They show how far from the pole the rock was then. Put together with the ages of the sea floor and matching fossils on different continents, scientists can rewind the plates; the GPlates model does that, and the app asks it where your place was." },
+      { keys: ["ice age|ice|glacier|mammoth"], a: "About 20,000 years ago, ice sheets up to 3 km thick covered Canada, the northern USA, Scandinavia, most of Britain and Ireland, and the Alps. The sea was about 120 m lower, because so much water was frozen. South of the ice was cold grassland with mammoths, woolly rhinos and reindeer. The ice melted between about 19,000 and 10,000 years ago." },
+      { keys: ["how", "old|date|dating|know when"], a: "For buildings and towns: written records, and features like building styles. For older things: radiocarbon dating (Willard Libby, 1949): living things take in a little carbon-14, which halves every 5,730 years after they die, so what's left in old wood, bone or charcoal tells its age. For rocks, other radioactive clocks that last billions of years." },
+      { keys: ["wrong|missing|accurate|nothing|not there"], a: "The places come from Wikidata, which people edit: if something near you isn't there, or has no founding date, it won't show. The Ice Age outlines are approximate, and old pictures are sometimes placed only roughly. Check the evidence links." },
+      { keys: ["rock|rocks|geology|stone|ground"], a: "The rock under a place comes from geological maps (Macrostrat). Each layer has an age: the app shows it on a bar of Earth's history. Loose sand, clay and gravel on top are usually from the Ice Ages, the last 2.6 million years; solid rock below can be hundreds of millions of years old." },
+      { keys: ["climate|warmer|temperature|weather"], a: "The climate section compares a year in 1950 with last year, at this spot, from ERA5: weather records from stations, ships, balloons and satellites, rebuilt by computer for every place on Earth. One year can be unusual, but across the whole Earth it's about 1.3 °C warmer than in the 1800s." },
+      { keys: ["privacy|location|safe|track"], a: "📍 asks your browser where you are. The place is rounded to about 100 m and sent to Wikipedia, Wikidata, Wikimedia Commons, OpenStreetMap, Open-Meteo, Macrostrat and GPlates to look things up. This app doesn't save it." }
+    ].concat(sharedFaq("history", "Tap 📍 to go to where you are, or tap anywhere on the map. In the panel, predict each answer first, then look at the evidence: the oldest things nearby (with a year slider), the Ice Age, and deep time. 📷 Look through time opens the camera with a time slider.")),
+    state: function() {
+      var P = Hist.place, d = Hist.data;
+      return P ? "Place: " + (P.name || "") + " (" + P.qlat + ", " + P.qlon + ", " + (P.mine ? "the user's location" : "chosen on the map") + "). Things found: " + (d.items ? d.items.length + " within " + P.km + " km, oldest " + (d.items[0] ? d.items[0].name + " " + d.items[0].start : "none") : "loading") + ". Ice: " + (d.ice && d.ice.ice ? d.ice.ice.name : "no ice sheet") + ". Predictions: " + JSON.stringify(Hist.preds) + "." : "No place chosen yet.";
+    }
+  },
+
+  "screen-logic": {
+    id: "logic", title: "Build an adder",
+    about: "Build an adder (computers, logic gates, hand tracking). A tray of parts on the left: switch (1 or 0), lamp, NOT, AND, OR, XOR, NAND and a full-adder block. Pinch a part (thumb and finger on the camera, MediaPipe hand tracker; or press with a finger or the mouse) and drop it on the bench. Pinch an output pin (the right side of a switch or gate) and pull a wire to an input pin (left side of a gate, or a lamp); pinch a wired input to pull the wire off or move it. An output can feed many inputs; an input takes one wire. Loops are refused. Pinch a switch to flip it. Signals move one gate delay at a time (slow motion in settings), shown as light along the wires; each lamp fills in its own truth table as the switches are tried (🔢 Try every row flips up to 3 switches through every row for you, counting in binary), and once every row is tried it names the function (AND, OR, XOR, NAND, NOR, NOT, sum, carry). Before you pinch, whatever an open hand is over is highlighted with what a pinch would do. ↶ Undo (Ctrl+Z). Drop a part on the 🗑 to put it away. Gates: AND on only when both inputs are on; OR when either; XOR when exactly one; NOT the opposite; NAND off only when both are on. A full adder is 5 gates: sum = (A XOR B) XOR C, carry = (A AND B) OR ((A XOR B) AND C). Three investigations, each predict → method → build → graph → conclusion → lab report: (1) Can switches and gates add numbers? build a half adder (XOR sum, AND carry) and a full adder, try every row (answer: yes, but 1 + 1 = 10 needs a second lamp, a carry); (2) Does adding longer numbers take longer? drop 1 to 4 bits (each: switches A and B, a full adder, a sum lamp; one extra lamp on the newest bit's carry out shows the answer's top digit; under each sum lamp is what it's worth: 1, 2, 4, 8, 16), wire each carry out (left pin) to the next bit's carry in (right pin), and time the longest carry (every A on, B off, flip B0 on; or ⚡ Longest carry): 2 gate delays per bit (2, 4, 6, 8), which is why real chips use carry-lookahead; (3) Can one kind of gate do the job of all the others? only NAND: NOT from 1 NAND (both inputs joined), AND from 2, OR from 3 (De Morgan). Scientists: Boole (1854), Sheffer (1913, Peirce 1880), Shannon (1937), Stibitz (1937, the Model K kitchen adder).",
+    suggestions: ["What does XOR do?", "Show me a half adder", "Why is 1 + 1 = 10?", "What is a gate delay?", "How do I make a wire?"],
+    params: [
+      { key: "question", label: "Question", type: "choice", words: ["investigate", "question", "try", "do"], options: [
+        { value: "adder", label: "can switches and gates add numbers?", words: ["add numbers", "can gates add", "half adder question"] },
+        { value: "ripple", label: "does adding longer numbers take longer?", words: ["longer", "ripple", "carry take", "gate delay question"] },
+        { value: "nand", label: "can one kind of gate make all the others?", words: ["nand only", "one kind of gate", "universal"] }],
+        set: function(v) { Logic.choose(v); } },
+      toggleParam("slow", "Slow motion", ["slow motion", "slow", "slow down"], "lg-slow"),
+      toggleParam("tables", "Truth tables", ["truth tables", "tables"], "lg-tables"),
+      toggleParam("sound", "Sound", ["sound", "noise", "sounds"], "lg-sound")],
+    actions: function() {
+      return [
+        { key: "build", label: "Built it on the bench", phrases: ["show me", "build", "make"], run: function(text) {
+          var q = String(text || "").toLowerCase().replace(/.*\b(show me|build|make)\b( an?| the| some)?/, "").replace(/[?.!]/g, "").trim();
+          if (q && Logic.build(q)) return;
+          if (q) Logic.toast("I can build: an AND, OR, XOR, NOT or NAND gate, a half adder, a full adder, or a 1 to 4-bit adder", "warn");
+        } },
+        { key: "count", label: "Trying every row", phrases: ["try every row", "every row", "every combination", "all combinations", "count through"], run: function() { Logic.countAll(); } },
+        { key: "carry", label: "Started the longest carry", phrases: ["longest carry", "ripple the carry", "worst case"], run: function() { Logic.longestCarry(); } },
+        { key: "undo", label: "Undone", phrases: ["undo", "take it back", "go back one"], run: function() { click("#lg-undo"); } },
+        { key: "clearbench", label: "Cleared the bench", phrases: ["clear the bench", "clear bench", "tidy", "start over"], run: function() { click("#lg-clear"); } },
+        { key: "method", label: "Showed the method", phrases: ["show the method", "method", "the plan", "fair test"], run: function() { click("#lg-method-show"); } },
+        { key: "new", label: "New question", phrases: ["new question", "another question"], run: function() { click("#lg-new"); } },
+        { key: "copy", label: "Copied the report", phrases: ["copy the report", "lab report", "copy report"], run: function() { click("#lg-copy"); } },
+        { key: "results", label: "Opened Results", phrases: ["show results", "open results", "see results", "graph"], run: function() { click("#screen-logic .open-results"); } }
+      ];
+    },
+    faq: [
+      { keys: ["xor"], a: "XOR (exclusive or) is on when exactly one of its inputs is on, and off when both are the same. It's the ones digit when you add two bits: 0 + 1 = 1, but 1 + 1 = 10, whose ones digit is 0." },
+      { keys: ["1 + 1|1+1|10|binary|two"], a: "Binary has only the digits 0 and 1, so it counts 0, 1, 10, 11, 100… 10 in binary means one two and no ones: 2. So 1 + 1 = 10: write 0, carry 1, just like 9 + 1 = 10 in ordinary numbers. That carry needs its own lamp." },
+      { keys: ["gate delay|delay|slow|ripple"], a: "A gate takes a moment to answer when its inputs change: a gate delay (about 10 trillionths of a second in a real chip; a third of a second here in slow motion). In a chain of adders each carry waits for the one before it, so the longest carry takes 2 gate delays per bit." },
+      { keys: ["wire|connect|pin"], a: "Pinch the pin on the right of a switch or gate (its output) and pull: a wire follows your hand. Let go near an input pin (the left of a gate, or a lamp) and it connects; it turns green when it will. One output can feed many inputs. Pinch an input to pull its wire off." },
+      { keys: ["and|or|not", "gate|what|do"], a: "AND is on only when both inputs are on. OR is on when either (or both) is on. NOT is the opposite of its one input. NAND is NOT AND: off only when both are on. Each lamp's truth table shows what its circuit does." },
+      { keys: ["half adder|full adder|adder"], a: "A half adder adds two bits: XOR gives the sum, AND the carry. A full adder adds three (two bits and a carry coming in): sum = (A XOR B) XOR C, carry = (A AND B) OR ((A XOR B) AND C). Chain full adders, each carry out into the next carry in, and you can add numbers as long as you like." },
+      { keys: ["loop|memory|flip flop|clock"], a: "This bench refuses loops so that every circuit settles. A loop, a gate's output fed back into itself, can remember a bit: that's how memory (flip-flops) works, and it needs a clock to keep it in step. That's a different experiment." },
+      { keys: ["transistor|real|chip|computer"], a: "Real gates are made of transistors, switches with no moving parts: a phone's chip has billions. Two transistors make a NOT, four a NAND. Your full adder is about 28 transistors; a 64-bit adder in a real chip uses thousands, with carry-lookahead so it doesn't have to wait for the ripple." }
+    ].concat(sharedFaq("logic", "Choose a question on the start screen (or just build) and whether to use your hand on the camera or a finger. Predict, read the method, then pinch parts from the tray on the left, pull wires between pins, and flip the switches. Each lamp fills in its truth table; Results has the graph, conclusion and a lab report.")),
+    state: function() {
+      var inv = Logic.inv, c = Logic.c;
+      return "Building with " + (Logic.mode || Logic.settings.by) + ". On the bench: " + (c.parts.length ? c.parts.map(function(p) { return p.kind === "IN" ? "switch " + p.label + "=" + p.on : p.kind === "OUT" ? "lamp " + p.label : p.kind; }).join(", ") + "; " + c.wires.length + " wires" : "nothing") + ". Lamps: " + Logic.made.map(function(m) { return m.lamp + " = " + m.expr + " (" + (m.fn || "?") + ")"; }).join("; ") + ". Last settle: " + Logic.lastTicks + " gate delays. " + (inv ? "Investigating: " + inv.def.q + ", stage " + inv.stage + ", prediction " + inv.pred + (inv.report ? ". Result: " + inv.report.result : "") : "No question chosen") + ".";
+    }
+  },
+
+  "screen-molecule": {
+    id: "molecule", title: "Build a molecule",
+    about: "Build a molecule (chemistry, hand tracking). A tray of atoms on the left: H (makes 1 bond), C (4), N (3), O (2), Cl (1). Pinch an atom with thumb and finger on the camera (MediaPipe hand tracker), or press with a finger or the mouse, carry it to another atom and let go: if both have room they bond (single bond). Dashed stubs with green dots show an atom's empty bond slots; purple dot pairs are lone pairs (outer electrons not in a bond: N 1, O 2, Cl 3). Pinch a bond to cycle single → double → triple (if both atoms have room). Pull an end atom far away to break its bond. Pinch empty space near a molecule and move to turn it. Before you pinch, whatever an open hand (or the mouse) is over is highlighted with what a pinch would do; over the tray it says how many outer electrons and bonds the atom has. A held atom snaps to the nearest empty slot (dashed stub) with a green bond preview. ↶ Undo (Ctrl+Z) takes back the last change. While investigating, the question box says what to build next and its recipe (e.g. NH₃: 1 N + 3 H), and a finished molecule the question doesn't need is pointed out. Drop a molecule on the 🗑 to put it away. A finished molecule (every atom full) is named from a library of about 30 (water, methane, ammonia, carbon dioxide, ethane, ethene, ethyne, methanol, ethanol vs dimethyl ether as isomers, HCN, formaldehyde, the chloromethanes, hydrazine, propane, formic and acetic acid, urea, H2, O2, N2, Cl2, HCl, H2O2, HOCl), shows its shape (VSEPR: linear, trigonal planar, tetrahedral, trigonal pyramidal, bent) and its key angle on the model, and turns slowly. The model's angles: 4 domains 109.5°, with 1 lone pair 107°, with 2 lone pairs 104.5°; 3 domains 120°; 2 domains 180°. Results compare them with angles measured in real molecules (microwave spectroscopy, electron diffraction): water 104.5°, ammonia 106.7°, methane 109.5°, ethene H–C–C 121.3°, ethane 111.2°. Three investigations, each predict → method → build → graph → conclusion → copyable lab report: (1) Do lone pairs squeeze the bonds? build methane, ammonia, water (answer: more lone pairs, smaller angle); (2) Do double and triple bonds change the shape? build ethane, ethene, ethyne (wider angles: 109.5°, 120°, 180°); (3) How many bonds does each kind of atom make? finish molecules containing H, C, N, O and Cl (bonds = 8 − outer electrons; H 1). Or just build freely. Scientists: Kekulé (valence, 1858), van 't Hoff (tetrahedral carbon, 1874), Lewis (shared electron pairs, 1916), Gillespie and Nyholm (VSEPR, 1957). Limits: only these five elements, no rings, no charged ions.",
+    suggestions: ["Why is water bent?", "Show me methane", "What is a lone pair?", "How do I make a double bond?", "Why does carbon make 4 bonds?"],
+    params: [
+      { key: "question", label: "Question", type: "choice", words: ["investigate", "question", "try", "do"], options: [
+        { value: "lone", label: "do lone pairs squeeze the bonds?", words: ["lone pair", "lone pairs", "squeeze", "water bent"] },
+        { value: "double", label: "do double and triple bonds change the shape?", words: ["double", "triple", "ethene", "ethyne", "flat"] },
+        { value: "valence", label: "how many bonds does each atom make?", words: ["how many bonds", "valence", "bonds each"] }],
+        set: function(v) { Mol.choose(v); } },
+      toggleParam("lone", "Show lone pairs", ["lone pairs", "lone-pair dots"], "mol-lone"),
+      toggleParam("spin", "Turning", ["spin", "turning", "rotate"], "mol-spin"),
+      toggleParam("sound", "Sound", ["sound", "noise", "sounds"], "mol-sound")],
+    actions: function() {
+      return [
+        { key: "build", label: "Built it on the bench", phrases: ["show me", "build", "make"], run: function(text) {
+          var q = String(text || "").toLowerCase().replace(/.*\b(show me|build|make)\b( an?| the| some)?/, "").replace(/[?.!]/g, "").trim();
+          if (q && Mol.build(q, 0.45 + 0.1 * Math.random(), 0.5)) return;
+          if (q) Mol.toast("I don't know " + q + ": try water, methane, ammonia, ethene…", "warn");
+        } },
+        { key: "undo", label: "Undone", phrases: ["undo", "take it back", "go back one"], run: function() { click("#mol-undo"); } },
+        { key: "clearbench", label: "Cleared the bench", phrases: ["clear the bench", "clear bench", "tidy", "start over"], run: function() { click("#mol-clear"); } },
+        { key: "method", label: "Showed the method", phrases: ["show the method", "method", "the plan", "fair test"], run: function() { click("#mol-method-show"); } },
+        { key: "new", label: "New question", phrases: ["new question", "another question"], run: function() { click("#mol-new"); } },
+        { key: "copy", label: "Copied the report", phrases: ["copy the report", "lab report", "copy report"], run: function() { click("#mol-copy"); } },
+        { key: "results", label: "Opened Results", phrases: ["show results", "open results", "see results", "graph"], run: function() { click("#screen-molecule .open-results"); } }
+      ];
+    },
+    faq: [
+      { keys: ["water", "bent|angle|shape|straight"], a: "Oxygen has 4 pairs of electrons around it in water: 2 bonds to hydrogen and 2 lone pairs. They spread out like the corners of a tetrahedron, but the lone pairs are fatter and push harder, squeezing the H–O–H angle from 109.5° to 104.5°. So water is bent, with its oxygen end slightly negative: that's why water molecules stick together." },
+      { keys: ["lone pair|lone pairs|purple"], a: "A lone pair is two outer electrons that aren't in a bond. Nitrogen has 5 outer electrons: 3 go into bonds and 2 stay as 1 lone pair. Oxygen has 2 lone pairs, chlorine 3. They take up room like bonds do, and push even harder." },
+      { keys: ["double|triple", "bond|make|how"], a: "Pinch (or press) the middle of a bond: it becomes double, then triple, as long as both atoms still have room. Pinch again when they're full and it goes back to single. Try two oxygens: O=O is the oxygen you breathe." },
+      { keys: ["carbon|nitrogen|oxygen|hydrogen|chlorine", "4|four|bonds|how many|why"], a: "Atoms share electrons until their outer shell holds 8 (hydrogen: 2). Carbon has 4 outer electrons so it needs 4 more: 4 bonds. Nitrogen has 5: 3 bonds. Oxygen 6: 2 bonds. Chlorine 7: 1 bond. Hydrogen has 1 and needs 1. Lewis worked this out in 1916." },
+      { keys: ["break|remove|take off|pull"], a: "Pinch an end atom (one joined by a single bond to the rest) and pull it well away: the bond breaks and the atom comes off in your hand. To put a whole molecule away, drop it on the 🗑." },
+      { keys: ["ring|benzene|salt|ion|sulfur|phosphorus"], a: "This bench keeps to five elements (H, C, N, O, Cl), chains and branches but no rings, and no charged ions, so the bonding rule stays simple. Rings like benzene and ions like those in salt need more ideas." },
+      { keys: ["isomer|ethanol|ether"], a: "Isomers have the same atoms joined differently. C₂H₆O can be ethanol (the alcohol in drinks: the O has an H) or dimethyl ether (a gas: the O sits between the two carbons). Build both and see the names change." },
+      { keys: ["measured|real|how do we know|spectroscopy"], a: "Chemists measure real bond angles by shining microwaves through a gas (molecules spin at rates that depend on their shape) or by bouncing electrons or X-rays off them. Those are the 'measured' angles in Results; your model comes from the electron-pair rule alone." }
+    ].concat(sharedFaq("molecule", "Choose a question on the start screen (or just build) and whether to use your hand on the camera or a finger. Predict, read the method, then pinch atoms from the tray on the left and bring them together. Finished molecules get their name, shape and angle; Results has the graph, conclusion and a lab report.")),
+    state: function() {
+      var inv = Mol.inv;
+      return "Building with " + (Mol.mode || Mol.settings.by) + ". On the bench: " + (Mol.frags.length ? Mol.frags.map(function(f) { return f.done ? (f.done.e ? f.done.e.name : f.done.key) + " (finished)" : f.mol.atoms.join("") + " (unfinished)"; }).join(", ") : "nothing") + ". Built: " + Mol.built.map(function(r) { return r.name || r.key; }).join(", ") + ". " + (inv ? "Investigating: " + inv.def.q + ", stage " + inv.stage + ", prediction " + inv.pred + (inv.report ? ". Result: " + inv.report.result : "") : "No question chosen") + ".";
+    }
+  },
+  "screen-sound": {
+    id: "sound", title: "See your sound",
+    about: "See your sound (physics: sound waves; microphone and camera). The microphone hears you (automatic volume, echo cancelling and noise suppression off). The body tracker (MediaPipe Pose, on the device) finds the mouth and ears; your head's width (ear to ear, 15 cm by default, in settings) sets a life-size scale. From the mouth, rings one wavelength apart move outward, slowed down to 35 cm/s (real sound is about 1000 times faster); a gold bracket marks one wave and its length (or says it's longer than the screen). Along the bottom, the wave itself over 20 ms, drawn at a fixed height scale so louder is taller and higher has more waves, with one wave's time marked. Pitch: McLeod's method, 70 Hz to 3 kHz, shown in hertz and as a note (A4 = 440 Hz). A note held steady (within 3%) for half a second (a quarter for taps, 0.35 s for tubes) is measured and a ring fills round the mouth. Wavelength = speed of sound ÷ frequency; speed = 331.3 + 0.606 × temperature (343 m/s at 20 °C; temperature in settings). Three investigations, each predict → method → trials → graph → conclusion → copyable lab report: (1) Does a louder sound change the pitch? tap a glass or mug (or pluck a string) softly, medium, hard, hard, medium, soft; a different note from the first (more than 1.5 semitones) or a tap not louder/quieter than the other loudnesses isn't counted; result: pitch change in % and cents (under 2% = the same), and how many times taller the hard waves were (answer: the pitch stays the same). (2) Does a higher note make shorter waves? at least 5 different notes (not within 0.7 semitone of one already done), lowest to highest at least 8 semitones apart; graph wavelength vs pitch with the curve v/f (answer: shorter; pitch × wavelength = speed of sound for every note). (3) Does a shorter tube make a higher note? drinking straws closed at the bottom (tape or a fingertip), blown across the top, or bottles with water; after each note type the air length in cm; at least 4 lengths, longest at least 1.5 times the shortest; fit 1/f against length: the slope gives the speed of sound (v = 4 ÷ slope) and the intercept the end correction (about 0.6 × radius) (answer: shorter, higher; e.g. a 20 cm straw about 430 Hz). No straws? 🧪 Simulated straws (a dock button, in the tube question or just listening): a pan pipe of 5 straws (24, 18, 14, 10, 7 cm, 6 mm wide, taped at the bottom) beside a cm ruler; drag a straw's top to cut it (3 to 30 cm, half-cm steps), tap it to blow: you hear its note (f = v ÷ 4(L + 0.6 × radius)) through the speaker, the air inside is drawn swinging as a quarter wave (still at the taped bottom, most at the open top), rings come from its top to the same scale (the wave is 4 times the straw), and the note is measured like a real one with its length filled in (marked 🧪 simulated). The report says simulated straws give the built-in speed straight back, so only real straws test the rule. Or just listen: each held note is listed with its wavelength. Loudness in dB is relative to the microphone's loudest (dBFS), not a sound meter. Scientists: Mersenne (1636), Newton (1687) and Laplace (1816), Daniel Bernoulli (1762) and Rayleigh (1877).",
+    suggestions: ["Why do higher notes have shorter waves?", "How do I make a straw sing?", "What is a hertz?", "Why doesn't tapping harder change the note?", "How long is the wave of my voice?"],
+    params: [
+      { key: "question", label: "Question", type: "choice", words: ["investigate", "question", "try", "do"], options: [
+        { value: "loud", label: "does a louder sound change the pitch?", words: ["louder", "loud", "loudness", "tap", "glass"] },
+        { value: "pitch", label: "does a higher note make shorter waves?", words: ["higher note", "shorter waves", "wavelength", "sing", "whistle"] },
+        { value: "tube", label: "does a shorter tube make a higher note?", words: ["tube", "straw", "straws", "bottle", "pipe", "speed of sound"] }],
+        set: function(v) { Wave.choose(v); } },
+      toggleParam("rings", "Wave rings", ["rings", "wave rings"], "sd-rings")],
+    actions: function() {
+      return [
+        { key: "sim", label: "Simulated straws", phrases: ["simulate", "simulated straws", "simulation", "virtual straws", "pan pipe", "no straws"], run: function() { Wave.setSim(!Wave.sim); } },
+        { key: "listen", label: "Listening", phrases: ["just listen", "listen", "start listening"], run: function() { Wave.choose("listen"); } },
+        { key: "method", label: "Showed the method", phrases: ["show the method", "method", "the plan", "fair test"], run: function() { click("#sd-method-show"); } },
+        { key: "new", label: "New question", phrases: ["new question", "start again", "another question"], run: function() { click("#sd-new"); } },
+        { key: "copy", label: "Copied the report", phrases: ["copy the report", "lab report", "copy report"], run: function() { click("#sd-copy"); } },
+        { key: "results", label: "Opened Results", phrases: ["show results", "open results", "show the results", "see results", "graph"], run: function() { click("#screen-sound .open-results"); } },
+        { key: "clear", label: "Cleared the results", phrases: ["clear results", "clear the results", "delete results"], run: function() { click("#sd-clear"); } }
+      ];
+    },
+    faq: [
+      { keys: ["hertz|hz|frequency"], a: "A hertz is one wave a second. A note of 440 Hz (the A orchestras tune to) pushes the air back and forth 440 times every second. Men's speaking voices are around 100 to 150 Hz, women's and children's 200 to 300 Hz, a whistle 1000 to 3000 Hz." },
+      { keys: ["shorter|higher|wavelength|long", "wave"], a: "Every sound goes through air at the same speed, about 343 m/s. A higher note sends more waves each second, so each must be shorter: wavelength = 343 ÷ frequency. 343 Hz has waves 1 m long; 1000 Hz, 34 cm; a low voice at 110 Hz, about 3 m." },
+      { keys: ["straw|tube|bottle|pipe", "how|sing|blow|work|make"], a: "Close the bottom of a straw with tape (or press it on a fingertip), hold the top just under your lower lip and blow gently across it, not into it. With a bottle, blow across the top of the neck. Shorter straws, or more water in the bottle, give higher notes. Then measure the air's length with a ruler." },
+      { keys: ["louder|harder|loud|tap", "pitch|note|change|same"], a: "Loudness is how far the air is pushed (the wave's height); pitch is how often (the frequency). A glass rings at a note set by its size, shape and the water in it, so tapping harder makes taller waves but the same note. Try it: that's the first question." },
+      { keys: ["speed of sound|how fast|343"], a: "About 343 m/s in air at 20 °C (1235 km/h), a little faster in warm air (331 + 0.6 × °C). It's about 4 times faster in water and 15 times faster in steel. In the tube question you measure it yourself from your straws: speed = 4 × length × frequency." },
+      { keys: ["not counted|didn't count|doesn't count|rejected"], a: "A note isn't counted when it would spoil the fair test: in the loudness question, a different note from your first (probably a different glass or spot) or a tap that isn't louder or softer than it should be; in the pitch question, a note you've already done." },
+      { keys: ["life-size|life size|scale|real size|rings"], a: "The rings are drawn one real wavelength apart: the app measures the width of your head (ear to ear, 15 cm unless you change it in settings) to know how many pixels make a centimetre. A whistle's waves (about 15 to 30 cm) fit on the screen; a voice's are longer than you are tall." }
+    ].concat(sharedFaq("sound", "Choose a question on the start screen (or just listen) and whether to use the camera. Make your prediction, read the method, then sing, whistle, tap or blow: hold a note steady and a ring fills round your mouth as it's measured. Your graph and conclusion appear in Results, with a lab report to copy.")),
+    state: function() {
+      var S = Wave, inv = S.inv, c = S.cur;
+      return "Using " + (S.mode || S.settings.by) + (S.micOK ? ", microphone on" : ", microphone off") + ". " + (c && c.f ? "Hearing " + Math.round(c.f) + " Hz now. " : "") + (inv ? "Investigating: " + inv.def.q + ", stage " + inv.stage + ", prediction " + inv.pred + ", trials " + inv.trials.length + (inv.report ? ". Result: " + inv.report.result : "") : "No question chosen; notes heard: " + S.free.map(function(t) { return Math.round(t.f) + " Hz"; }).join(", ")) + ". Done: " + S.reports.map(function(r) { return r.id + " (" + r.verdict + ")"; }).join(", ") + ".";
+    }
+  },
+
+  "screen-react": {
+    id: "react", title: "Reaction time: an investigation",
+    about: "Reaction time, run as an investigation (biology). A virtual metre ruler hangs with its 0 cm mark between the finger and thumb; after a random wait (1.2 to 3.5 s) it drops like a real one (d = ½gt²), and the person catches it: by tapping the screen or pressing space (most exact), or by pinching (camera and MediaPipe hand tracker; the pinch moment is found between frames, minus the camera's delay where the browser reports it). Reaction time = √(2d/g): 20 cm → 0.20 s. Four questions: Is hearing faster than seeing? (A seeing it drop, B hearing a click with the ruler hidden); Does choosing slow you down? (A catch every drop, B green only: it turns green or red as it drops, red must be let fall; Donders 1868); Is your usual hand faster? (A usual hand, B other hand); Does thinking about something else slow you down? (A just watching, B counting backwards in 3s out loud). Steps: choose a question; predict (A faster, B faster, about the same) and say why; read the method (what changes, what's measured, what's kept the same: same ruler and catching, random wait, conditions alternate A B B A so practice and tiredness affect both); 3 practice drops (not counted); 5, 10 or 15 trials of each (default 10). Too soon or fell through: not counted, that trial again. Results: a dot graph of every trial with each condition's average (white line) and spread (±1 standard deviation), the averages, the difference, and whether it's clear (more than twice its standard error) or too close to call; the conclusion against the prediction; where the time went (eye or ear, nerves, brain, nerves to the hand at 60 m/s over 0.6 × height, muscles); the science; a fair-test note; a copyable lab report. Typical simple reaction times: 0.15 to 0.30 s.",
+    suggestions: ["How do I make it a fair test?", "What does 'too close to call' mean?", "Is hearing faster than seeing?", "Why do we alternate A and B?", "What's a good reaction time?"],
+    params: [
+      { key: "question", label: "Question", type: "choice", words: ["investigate", "question", "try", "do"], options: [
+        { value: "hearsee", label: "is hearing faster than seeing?", words: ["hearing", "hear", "seeing", "sound", "ears"] },
+        { value: "choice", label: "does choosing slow you down?", words: ["choosing", "choice", "green", "decide", "decision"] },
+        { value: "hands", label: "is your usual hand faster?", words: ["hand", "hands", "other hand", "left", "right"] },
+        { value: "distract", label: "does thinking about something else slow you down?", words: ["distract", "distraction", "counting", "busy", "thinking"] }],
+        set: function(v) { Reflex.choose(v); } },
+      toggleParam("sound", "Sound", ["sound", "noise", "sounds"], "q-sound")],
+    actions: function() {
+      return [
+        { key: "method", label: "Showed the method", phrases: ["show the method", "method", "the plan", "fair test"], run: function() { click("#q-method-show"); } },
+        { key: "new", label: "New question", phrases: ["new question", "start again", "another question"], run: function() { click("#q-new"); } },
+        { key: "copy", label: "Copied the report", phrases: ["copy the report", "lab report", "copy report"], run: function() { click("#q-copy"); } },
+        { key: "results", label: "Opened Results", phrases: ["show results", "open results", "show the results", "see results", "graph"], run: function() { click("#screen-react .open-results"); } },
+        { key: "clear", label: "Cleared the results", phrases: ["clear results", "clear the results", "delete results"], run: function() { click("#q-clear"); } }
+      ];
+    },
+    faq: [
+      { keys: ["fair"], a: "A fair test changes only one thing (here, the condition: A or B) and keeps everything else the same: the same ruler, the same way of catching, the same random wait so you can't guess, and the same hand unless that's what you're testing. Taking A and B in turns (A B B A) means practice and getting tired affect both equally." },
+      { keys: ["close to call|uncertainty|clear|standard error|significant"], a: "Your times wobble from try to try. The app works out how much the difference between the two averages would wobble just by chance (its standard error). If the difference is more than twice that, it's clear: very unlikely to be luck. If not, it's too close to call, and more trials could tell." },
+      { keys: ["why", "alternate|turns|abba|order"], a: "If you did all 10 of A first, then all 10 of B, B would have more practice (faster) but also more tiredness (slower). Taking them in turns, A B B A, spreads practice and tiredness evenly, so the comparison is fair." },
+      { keys: ["hear|hearing|sound|ear", "faster|quicker|see|seeing"], a: "For most people hearing is a little faster: the ear turns sound into a nerve signal in a few milliseconds, while the eye's retina takes about 20 to 40 ms. But investigate it: your own results are what count." },
+      { keys: ["good|normal|average|typical", "reaction|time"], a: "Most people catch the ruler in 0.15 to 0.30 s (about 11 to 45 cm). Sprinters can't react faster than 0.1 s: quicker than that counts as a false start." },
+      { keys: ["practice", "drop|count|why"], a: "The first few tries are usually slower while you get used to it. The 3 practice drops aren't counted, so they don't make the first condition look slower." },
+      { keys: ["how", "ruler|work|measure|distance"], a: "Falling things speed up steadily (Galileo): distance = ½ × 9.81 × time². So from how far the ruler fell before you caught it, the app works out the time: 20 cm means 0.20 s." }
+    ].concat(sharedFaq("react", "Choose a question on the start screen and how to catch (tapping or pinching). Make your prediction, read the method, then catch the ruler: 3 practice drops, then 10 trials of each condition, A and B in turns. Your graph, averages and conclusion appear in Results, with a lab report to copy.")),
+    state: function() {
+      var Q = Reflex, inv = Q.inv;
+      return "Catching by " + (Q.mode || Q.settings.by) + ". " + (inv ? "Investigating: " + inv.def.q + ", stage " + inv.stage + ", prediction " + inv.pred + ", trials " + inv.trials.length + " of " + inv.order.length + (inv.report ? ". Result: " + inv.report.result : "") : "No question chosen yet") + ". Done: " + Q.reports.map(function(r) { return r.id + " (" + r.verdict + ")"; }).join(", ") + ".";
+    }
+  },
+
+  "screen-pulse": {
+    id: "pulse", title: "Your heart and breath",
+    about: "Your heart and breath (biology, on the camera). The body tracker (MediaPipe Pose, on the device) finds the face and shoulders. Heart: each heartbeat pushes blood into the skin, which soaks up green light, so the face darkens by about 1 part in 200 at each beat. The app averages the colour of the forehead and cheeks (shown as green dashed boxes) 30 times a second, cleans it with POS (Wang et al. 2017, which cancels most light changes and small movements) and finds the strongest rhythm between 42 and 210 a minute over the last 10 seconds (at least 6). Breathing: how far the chest moves up and down frame to frame (or, on a plain shirt, the shoulders' height), its rhythm between 6 and 40 a minute over the last 30 seconds (at least 15). A heart beats on the chest at the measured rate and the lungs fill with the measured breathing; a monitor strip shows the pulse (green) and breathing (blue). Big head movements restart the heart measurement. Star jumps are counted (hands above the eyes, then below the shoulders). Feel your pulse: count beats at the neck or wrist for 15 seconds, × 4, compared with the camera. Challenges: resting heart rate; breathing rate; check by feeling your pulse; 20 star jumps; heart speeds up after exercise (10 or more above resting); slows down again (10 below its peak). Results list each measurement. Not a medical device. Needs good, steady light from the front and keeping still.",
+    suggestions: ["How does the camera see my pulse?", "What is a normal heart rate?", "Why does my heart speed up when I exercise?", "It says too dark", "How do I feel my pulse?"],
+    params: [
+      toggleParam("sound", "Sound", ["sound", "noise", "sounds"], "p-sound"),
+      toggleParam("back", "Back camera", ["back camera", "rear camera", "friend"], "p-backcam")],
+    actions: function() {
+      return [
+        { key: "go", label: "Started the camera", phrases: ["start the camera", "start", "camera on", "turn on the camera"], run: function() { click("#p-go"); } },
+        { key: "finger", label: "Feel your pulse", phrases: ["feel my pulse", "finger", "count my pulse", "check with my finger"], run: function() { click("#p-finger-btn"); } },
+        { key: "organs", label: "Switched the heart and lungs", phrases: ["show the heart", "hide the heart", "heart and lungs", "organs"], run: function() { click("#p-organs"); } },
+        { key: "results", label: "Opened Results", phrases: ["show results", "open results", "show the results", "see results"], run: function() { click("#screen-pulse .open-results"); } },
+        { key: "clear", label: "Cleared the results", phrases: ["clear results", "clear the results", "delete results"], run: function() { click("#p-clear"); } }
+      ];
+    },
+    faq: [
+      { keys: ["how", "camera|see|work|measure"], a: "Every heartbeat pushes a little more blood into your face. Blood soaks up green light, so your skin gets very slightly darker, about 1 part in 200, too little for your eyes but not for the camera. The app averages the colour of your forehead and cheeks 30 times a second and finds the rhythm in it: that's your pulse." },
+      { keys: ["normal|average|usual|healthy", "heart|rate|pulse"], a: "Resting, most children's hearts beat about 70 to 110 times a minute, and adults' about 60 to 100. Very fit athletes can be as low as 40. A baby's is 100 to 160. It goes up when you exercise, are excited or scared, or have a fever." },
+      { keys: ["why", "exercise|faster|speed|jump|run"], a: "Your muscles need oxygen to work, and blood brings it. When you exercise they need much more, so your heart beats faster and harder, and you breathe faster to get more oxygen into your blood. Afterwards both slow down again; the fitter you are, the faster they recover." },
+      { keys: ["dark|light|bright"], a: "The camera needs good, steady light on your face. Face a window in daylight, or put a lamp in front of you, not behind. Avoid flickering lights and screens lighting your face." },
+      { keys: ["feel|find|count", "pulse"], a: "Press two fingers (not your thumb, it has its own pulse) gently on the side of your neck beside your windpipe, or on the thumb side of the inside of your wrist. Count the beats for 15 seconds and multiply by 4. Choose ☝️ Feel your pulse and the app times you." },
+      { keys: ["wrong|accurate|exact|jump|jumping|different"], a: "The camera needs you to keep still: moving changes the light on your face far more than your pulse does. After moving, it starts again and takes about 10 seconds. It's a science experiment, not a medical device, so it can be a few beats out." },
+      { keys: ["breath|breathing|breathe"], a: "Breathing in, your diaphragm pulls down and your ribs lift, so your chest rises; the app follows that movement. A resting child breathes about 15 to 25 times a minute, an adult 12 to 20. Breathing needs 15 seconds or more to measure, so keep still." },
+      { keys: ["privacy|video|upload|safe"], a: "The camera picture is measured on this device and never uploaded. Only the tracker's program and model are downloaded, once." }
+    ].concat(sharedFaq("pulse", "Start the camera and sit facing it, in good light, about an arm's length away. Keep still and breathe normally: your heart rate shows in about 10 seconds and your breathing in about 15. Then do 20 star jumps, stop, keep still, and watch your heart rate. ☝️ Feel your pulse times you counting it with your fingers.")),
+    state: function() {
+      var P = Pulse;
+      return (P.mode ? "Camera on, " + (P.lm ? "face found" : "no face yet") + ". Heart: " + (P.hr ? (P.hr.ok ? Math.round(P.shownHr) + " a minute" : "not clear yet (quality " + P.hr.quality.toFixed(2) + ")") : "measuring") + ". Breathing: " + (P.br ? (P.br.ok ? Math.round(P.br.perMin) + " a minute" : "not clear yet") : "measuring") + ". Light level " + (P.light == null ? "?" : Math.round(P.light)) + ", still: " + P.still : "Not started") + ". Star jumps: " + (P.jumps ? P.jumps.count : 0) + ". Resting: " + P.restHr + ". Done: " + Object.keys(P.done).join(", ") + ".";
+    }
+  },
+
+  "screen-air": {
+    id: "air", title: "See the invisible air",
+    about: "See the invisible air (physics, on the camera): background-oriented schlieren. One camera looks at a still, detailed background (a bookshelf, a patterned rug or curtain, small print; for a plain wall, a printed page of dots from 'Print a page of dots') and must stay still. A checklist on the picture helps aim it: lots of detail, sharp, still; when all three hold for half a second it learns the still picture, then measures in every frame how far each 12-pixel block of dots has shifted (Lucas–Kanade), takes away the shift the whole picture shares (camera wobble), and compares with the camera's own jitter. Warm air is thinner (less dense) and bends light less (Gladstone–Dale: n − 1 = K·density; n of air ≈ 1.00027), so the detail behind warm, cold or moving air seems to shift by a fraction of a pixel. Views: Glow (moving air painted orange to white over the grey camera picture), Schlieren (classic grey: lighter or darker where light bent up or down), Camera (to aim). 🔄 learns the still picture again. The source chooser says what's in front: your hand, your breath, a hot drink, a candle (with a grown-up), something cold, a hair dryer or fan. Results record, for each, the share of the view with moving air and the biggest shift in pixels. Challenges: make invisible air visible; your hand; your breath; a hot drink; cold air sinking; compare three things. Tips: lean the camera on something, nobody moving in view, the warm thing about halfway between camera and background; on a laptop, turn it to face a bookshelf. Sensitivity (low, normal, high) is in Settings.",
+    suggestions: ["Why does warm air bend light?", "What should I point the camera at?", "Show the schlieren picture", "It flickers everywhere", "What is schlieren?"],
+    params: [
+      { key: "view", label: "View", type: "choice", words: ["show", "view", "see"], options: [
+        { value: "glow", label: "glow", words: ["glow", "glowing", "heat", "colour", "color"] },
+        { value: "schlieren", label: "schlieren", words: ["schlieren", "grey", "gray", "classic", "streaks"] },
+        { value: "camera", label: "camera", words: ["camera", "picture", "video", "aim"] }],
+        set: function(v) { Air.setView(v); } },
+      { key: "source", label: "What's in front", type: "choice", words: ["using", "with", "try", "now"], options: [
+        { value: "hand", label: "your hand", words: ["hand", "fingers"] },
+        { value: "breath", label: "your breath", words: ["breath", "breathe", "blow"] },
+        { value: "drink", label: "a hot drink", words: ["drink", "tea", "coffee", "mug", "cup", "hot water"] },
+        { value: "candle", label: "a candle", words: ["candle", "flame", "fire"] },
+        { value: "cold", label: "something cold", words: ["cold", "ice", "fridge", "frozen"] },
+        { value: "dryer", label: "a hair dryer or fan", words: ["dryer", "hair dryer", "fan", "wind"] }],
+        set: function(v) { Air.setSource(v); } },
+      toggleParam("sound", "Sound", ["sound", "noise", "sounds"], "v-sound"),
+      toggleParam("back", "Back camera", ["back camera", "rear camera"], "v-backcam")],
+    actions: function() {
+      return [
+        { key: "go", label: "Started the camera", phrases: ["start the camera", "start", "camera on", "turn on the camera"], run: function() { click("#v-go"); } },
+        { key: "print", label: "Opened the dots to print", phrases: ["print the dots", "print dots", "print a pattern"], run: function() { Air.printPattern(); } },
+        { key: "reset", label: "Learning the still picture again", phrases: ["reset", "recalibrate", "learn again", "start again"], run: function() { click("#v-reset"); } },
+        { key: "freeze", label: "Froze the picture", phrases: ["freeze", "pause", "unfreeze"], run: function() { click("#v-freeze"); } },
+        { key: "results", label: "Opened Results", phrases: ["show results", "open results", "show the results", "see results"], run: function() { click("#screen-air .open-results"); } },
+        { key: "clear", label: "Cleared the results", phrases: ["clear results", "clear the results", "delete results"], run: function() { click("#v-clear"); } }
+      ];
+    },
+    faq: [
+      { keys: ["why|how", "warm|hot|bend"], a: "Warm air is thinner: its molecules are further apart. Light slows down a tiny bit in air, and thinner air slows it less, so where warm and cool air meet, light bends, like at the edge of water but about a thousand times weaker. The dots behind seem to move by a fraction of a pixel, and the app measures that." },
+      { keys: ["flicker|everywhere|noise|noisy|whole|everything"], a: "If everything flickers, the camera is probably moving or out of focus. Prop it up so nothing touches it, fill the view with dots, make it sharp, and choose 🔄 to learn the still picture again. You can also lower the Sensitivity in Settings." },
+      { keys: ["point|aim|background|where"], a: "At anything still with lots of fine detail: a bookshelf, a patterned rug or curtain, a page of small print, bricks, leaves. Plain walls don't work: there's nothing to see wobble. Then lean the camera on something so it doesn't move. The checklist on the picture ticks when it's right." },
+      { keys: ["nothing|not see|can't see|cannot see|doesn't|does not"], a: "Hold the warm thing about halfway between the camera and the background, and keep it there for a few seconds. A hot drink or a hair dryer is much easier to see than a hand. A background further away (2 or 3 metres) makes the wobble bigger. You can also choose High sensitivity in Settings." },
+      { keys: ["schlieren"], a: "Schlieren is German for 'streaks'. In 1864 August Toepler found how to photograph the invisible streaks in air with a bright light, a lens and a knife edge. This app uses the modern digital version, background-oriented schlieren: a camera, a pattern of dots, and a computer to measure how the dots shift." },
+      { keys: ["cold|ice|sink"], a: "Cold air is denser than the air round it, so it sinks. Hold an ice cube or a can from the fridge just above the bottom of the dots and watch cold air flow down off it." },
+      { keys: ["laptop|webcam|computer"], a: "A laptop's webcam looks at you, and you move, which looks like air. Turn the laptop round to face a bookshelf, or lean out of the picture and reach in with the warm thing from the side." },
+      { keys: ["privacy|video|upload|safe"], a: "The camera picture is measured on this device and never uploaded." }
+    ].concat(sharedFaq("air", "Start the camera, point it at something still and detailed (a bookshelf, a patterned rug) and lean it on something so it can't move. When the checklist is all ticked it learns the still air; then hold something warm in front of it. 🔥 Glow paints the moving air, 🌫 Schlieren gives the classic grey picture, 🔄 learns the still picture again.")),
+    state: function() {
+      var A = Air, s = A.settings, st = A.stats;
+      return "View " + s.view + ", in front: " + s.source + ", " + (A.mode ? "camera on, " + (A.phase === "run" ? (st ? "moving air " + Math.round(st.area * 100) + "% of the view, peak shift " + st.peak.toFixed(2) + " px, enough detail in " + Math.round(st.used * 100) + "% of the view" : "measuring") : A.phase === "aim" ? "aiming: " + JSON.stringify(A.check0) : "learning the still picture") : "not started") + ". Best so far: " + JSON.stringify(A.best) + ". Done: " + Object.keys(A.done).join(", ") + ".";
     }
   },
 
