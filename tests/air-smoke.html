@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>See the invisible air smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays See the invisible air (app/index.html#/air) with a painted,
+     detailed background instead of the camera, a little camera noise, and a
+     plume of "warm air" that shifts it by half a pixel: the aiming checklist
+     (a blank wall, a moving camera, then all ticked), learning the still
+     picture, finding the plume (and nothing else), every source and
+     challenge, the camera moving, the views, the chat. ?headless swaps animation frames for a timer; ?quiet hides this box;
+     ?show=<view> (glow, schlieren, camera) stops with the plume showing, for
+     a screenshot. Title ends PASS or FAIL. -->
+<iframe id="app"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+import * as SC from "../core/schlieren.js";
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+f.style.width = (q.get("w") || 1180) + "px"; f.style.height = (q.get("h") || 820) + "px";
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var w, d, A;
+var txt = function(id) { return d.getElementById(id).textContent; };
+
+/* The "camera": dots, a little noise, and maybe a plume of warm air rising from the bottom middle, or the whole picture moved. */
+var PW = 640, PH = 480, base = SC.paintDots(PW, PH, SC.dotPattern(PW, PH, 2.4, 5)), pic = document.createElement("canvas");
+pic.width = PW; pic.height = PH;
+var pg = pic.getContext("2d"), out = pg.createImageData(PW, PH), scene = { plume: false, shift: null, blank: false, shaky: false, t: 0 }, wall = new Float32Array(PW * PH).fill(200);
+function plumeAt(x, y) {
+  var w0 = 28 + (PH - y) * 0.12, e = Math.exp(-Math.pow((x - 320) / w0, 2));
+  if (y < 140 || e < 0.02) return null;
+  return [0.25 * Math.sin(y / 22 - scene.t * 5) * e, -0.55 * e * (1 + 0.3 * Math.sin(y / 18 - scene.t * 6))];
+}
+function paint() {
+  scene.t += 0.033;
+  var sh = scene.shaky ? [Math.sin(scene.t * 9) * 1.2, Math.cos(scene.t * 7) * 0.8] : scene.shift;
+  var img = scene.blank ? wall : scene.plume ? SC.warp(base, PW, PH, plumeAt) : sh ? SC.warp(base, PW, PH, function() { return sh; }) : base;
+  for (var i = 0, j = 0; i < PW * PH; i++, j += 4) { var v = img[i] + (Math.random() - 0.5) * 5; out.data[j] = out.data[j + 1] = out.data[j + 2] = v; out.data[j + 3] = 255; }
+  pg.putImageData(out, 0, 0);
+}
+paint();
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    // Each animation frame shows a new camera picture first.
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; paint(); cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    A = w.__air;
+    if (!A) return done(false, "no test hook");
+    check(!d.getElementById("screen-air").hidden, "the air screen shows");
+    check(/Toepler/.test(d.querySelector('[data-law-line="air"]').textContent), "start card names Toepler");
+    A.done = {}; A.best = {}; A.settings.sens = "normal"; A.setView("glow"); A.setSource("hand");
+
+    check(/bookshelf/.test(txt("v-start")) && !/second screen/.test(txt("v-start")), "one camera: point it at something detailed");
+
+    // ---- Aim: a blank wall, then a shaky camera, then all good. ----
+    scene.blank = true;
+    A.useSource(pic);
+    A.begin();
+    check(!d.getElementById("v-start").hidden === false && A.mode === "live", "started");
+    await until(function() { return A.check0 && !d.getElementById("v-check").hidden; }, 3000, "the checklist");
+    await wait(600);
+    check(A.phase === "aim" && !A.check0.dots && /Point it at something busy/.test(txt("v-ck-dots")), "a blank wall: not enough detail: " + txt("v-ck-dots"));
+    scene.blank = false; scene.shaky = true;
+    await until(function() { return A.check0 && A.check0.dots; }, 3000, "detail seen");
+    await wait(600);
+    check(A.phase === "aim" && A.check0.sharp && !A.check0.still && /Keep it still/.test(txt("v-ck-still")), "detail and sharp, but the camera shakes: " + txt("v-ck-still"));
+    scene.shaky = false;
+    await until(function() { return A.phase !== "aim"; }, 4000, "all three ticked");
+    check(/Step 2/.test(txt("v-check-title")), "all ticked: learning the still air (" + txt("v-check-title") + ")");
+    await until(function() { return A.phase === "run" && A.stats; }, 6000, "learning the still picture");
+    check(d.getElementById("v-check").hidden && /Ready/.test(txt("v-toast")), "ready: the checklist goes, and it says what to do");
+    await wait(400);
+    check(A.stats.used > 0.9, "detail across the view: " + Math.round(A.stats.used * 100) + "%");
+    check(A.stats.area < 0.01 && /Step 3: hold your hand in front/.test(txt("v-status")), "still air: no air seen (" + (A.stats.area * 100).toFixed(1) + "%): " + txt("v-status"));
+
+    // ---- A plume of warm air. ----
+    scene.plume = true;
+    await until(function() { return A.done.hand; }, 6000, "the hand's warm air");
+    var st = A.stats;
+    check(st.area > 0.04 && st.area < 0.5, "moving air in " + Math.round(st.area * 100) + "% of the view");
+    check(Math.abs(st.cx - 0.5) < 0.1 && st.cy > 0.4, "where the plume is: middle, lower half (" + st.cx.toFixed(2) + ", " + st.cy.toFixed(2) + ")");
+    check(st.peak > 0.3 && st.peak < 1.2, "bent by about half a pixel: " + st.peak.toFixed(2) + " px");
+    check(A.done.see && /Moving air: \d+% of the view/.test(txt("v-status")), "seen: " + txt("v-status"));
+    if (q.get("show")) { A.setView(q.get("show")); await wait(600); return done(true, "showing " + q.get("show")); }
+    // The glow is drawn where the plume is, not in the corner.
+    var cv = d.getElementById("v-canvas"), dpr = cv.width / cv.clientWidth, cg = cv.getContext("2d");
+    var lay = { k: Math.max(cv.clientWidth / PW, cv.clientHeight / PH) }; lay.ox = (cv.clientWidth - PW * lay.k) / 2; lay.oy = (cv.clientHeight - PH * lay.k) / 2;
+    var at = function(x, y) { var p = cg.getImageData(Math.round((lay.ox + x * lay.k) * dpr), Math.round((lay.oy + y * lay.k) * dpr), 1, 1).data; return p[0]; };
+    check(at(320, 380) > 200 && at(60, 60) < 130, "it glows over the plume (red " + at(320, 380) + "), not in the corner (" + at(60, 60) + ")");
+
+    // ---- The other sources, and comparing. ----
+    for (var s of ["breath", "drink", "cold", "dryer"]) { A.setSource(s); await until(function() { return A.best[s] && A.heldFor >= 1.5; }, 6000, s); }
+    check(A.done.breath && A.done.drink && A.done.cold && A.done.compare, "breath, hot drink, cold, and three compared");
+    check(Object.keys(A.best).length === 5, "five things measured");
+
+    // ---- The views. ----
+    A.setView("schlieren"); await wait(150);
+    var pS = at(320, 380), g0 = cg.getImageData(Math.round((lay.ox + 60 * lay.k) * dpr), Math.round((lay.oy + 60 * lay.k) * dpr), 1, 1).data;
+    check(Math.abs(g0[0] - 128) < 30 && g0[0] === g0[2], "schlieren: plain grey where the air is still (" + g0[0] + ")");
+    A.setView("glow");
+
+    // ---- The camera moves: learn again. ----
+    scene.plume = false; scene.shift = [1.6, 0.4];
+    await until(function() { return A.phase !== "run"; }, 3000, "noticing the camera moved");
+    check(/camera moved/.test(txt("v-toast")) && A.phase === "aim", "it says the camera moved, and checks the picture again");
+    scene.shift = [1.6, 0.4];
+    await until(function() { return A.phase === "run" && A.stats; }, 6000, "learning again");
+    await wait(300);
+    check(A.stats.area < 0.01, "after learning again, still air");
+    scene.shift = null;
+
+    // ---- Results. ----
+    d.querySelector("#screen-air .open-results").click();
+    await wait(100);
+    check(txt("v-head") === "6 of 6", "all six challenges done");
+    check(d.querySelectorAll("#v-rows tr").length === 5 && /px/.test(txt("v-rows")), "the table compares five things");
+    check(d.querySelectorAll('[data-laws="air"] .law').length === 3, "three discovery cards");
+    d.querySelector("#screen-air .panel.results [data-close]").click();
+
+    // ---- Chat. ----
+    var panel = d.querySelector("#screen-air .panel.chat");
+    d.querySelector("#screen-air .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "show the schlieren picture";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat reply");
+    check(A.settings.view === "schlieren", "the chat showed the schlieren picture");
+    before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "why does warm air bend light?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/thinner/.test(bots[bots.length - 1].textContent), "the chat explains warm air is thinner");
+    panel.querySelector('[aria-label="Close chat"]') && panel.querySelector('[aria-label="Close chat"]').click();
+
+    w.location.hash = "#/";
+    await wait(200);
+    check(!A.live && !d.getElementById("v-start").hidden, "leaving stops it");
+    done(true, log.length + " checks");
+  } catch (e) {
+    done(false, e.message);
+  }
+};
+f.src = "../app/index.html?test#/air";
+</script>
+</body></html>

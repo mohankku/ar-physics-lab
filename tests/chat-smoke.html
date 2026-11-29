@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Chat smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Chats with every experiment in the app and checks that the experiment
+     really changed: worlds, speeds, string length, air, surfaces, ramp
+     angle and release, laser aim, orbit launch; built-in answers; and a
+     Claude reply through a faked proxy (fetch is replaced in the app, so
+     nothing is sent anywhere). ?headless under headless Chrome (a timer
+     stands in for animation frames); ?quiet hides this box. -->
+<iframe id="app" style="width:1180px;height:820px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+f.src = "../app/index.html?chat=" + Date.now() + "#/catch";
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+var w, d;
+async function go(route) { w.location.hash = "#/" + route; await wait(300); }
+/* Type a message into the visible screen's chat; return the bot's reply. */
+async function chat(screen, text, ms) {
+  var s = d.getElementById("screen-" + screen);
+  var panel = s.querySelector(".panel.chat");
+  if (!panel.classList.contains("open")) s.querySelector(".chat-btn").click();
+  await wait(100);
+  var before = panel.querySelectorAll(".chat-msg.bot:not(.thinking)").length;
+  panel.querySelector(".chat-input").value = text;
+  panel.querySelector(".chat-form").requestSubmit();
+  for (var t = 0; t < (ms || 2000); t += 100) {
+    var bots = panel.querySelectorAll(".chat-msg.bot:not(.thinking)");
+    if (bots.length > before) break;
+    await wait(100);
+  }
+  var bots = panel.querySelectorAll(".chat-msg.bot:not(.thinking)");
+  var reply = bots[bots.length - 1].textContent;
+  log.push(screen + " › " + text + "\n    ⤷ " + reply.slice(0, 160));
+  return reply;
+}
+function txt(id) { return d.getElementById(id).textContent; }
+function checked(group, v) { return d.querySelector("#" + group + ' [data-v="' + v + '"]').getAttribute("aria-checked") === "true"; }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 100) { if (fn()) return; await wait(100); } throw new Error("timed out: " + what); }
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    var saved = w.localStorage.getItem("physapp_chat");
+    w.localStorage.removeItem("physapp_chat");
+    ["catch", "throw", "swing", "ramp", "light", "orbit"].forEach(function(k) { w.localStorage.removeItem("physapp_" + k); });
+    await wait(400);
+    // Catch & drop: commands, a built-in answer, results, a fallback.
+    var r = await chat("catch", "Put it on the Moon and slow motion");
+    if (!/Moon/.test(txt("c-world")) || !checked("c-slow", "0.5")) return done(false, "catch: moon/slow not set: " + r);
+    r = await chat("catch", "Why does the ball fall?");
+    if (!/gravity/i.test(r)) return done(false, "catch: why fall: " + r);
+    r = await chat("catch", "why is it slower on the moon?");
+    if (!/Moon/.test(r) || !/Moon/.test(txt("c-world"))) return done(false, "catch: a question isn't a command: " + r);
+    r = await chat("catch", "Explain my results");
+    if (!/No drops yet/.test(r)) return done(false, "catch: explain: " + r);
+    r = await chat("catch", "string 500 cm");
+    r = await chat("catch", "what's the best pizza topping");
+    if (!/not sure/.test(r)) return done(false, "catch: fallback: " + r);
+    // Claude, through a faked proxy.
+    var sent = null;
+    w.localStorage.setItem("physapp_chat", JSON.stringify({ endpoint: "https://proxy.example.test" }));
+    var realFetch = w.fetch;
+    w.fetch = function(url, opts) {
+      if (String(url).indexOf("proxy.example.test") < 0) return realFetch.apply(w, arguments);
+      sent = JSON.parse(opts.body);
+      return Promise.resolve(new w.Response(JSON.stringify({ text: "Mars has about a third of Earth's pull, so let's try it there!", settings: { world: "3.71", bogus: 1 } }),
+        { status: 200, headers: { "Content-Type": "application/json" } }));
+    };
+    r = await chat("catch", "can gravity be different on other planets, show me one");
+    if (!sent || sent.experiment !== "catch" || !sent.params.length || !/Moon/.test(sent.state)) return done(false, "proxy request: " + JSON.stringify(sent && Object.keys(sent)));
+    if (!/Mars/.test(txt("c-world")) || !/Changed: World/.test(r)) return done(false, "claude settings not applied: " + r);
+    w.fetch = realFetch;
+    w.localStorage.removeItem("physapp_chat");
+    // Throw.
+    await go("throw");
+    r = await chat("throw", "Put it on Jupiter please");
+    if (!/Jupiter/.test(txt("t-world"))) return done(false, "throw: " + r);
+    r = await chat("throw", "Which angle goes farthest?");
+    if (!/45°/.test(r)) return done(false, "throw faq: " + r);
+    // Swing.
+    await go("swing");
+    r = await chat("swing", "make the string 40 cm and turn the air off");
+    if (d.getElementById("s-length").value !== "40" || d.getElementById("s-air").checked) return done(false, "swing: " + r);
+    r = await chat("swing", "does a bigger pull swing slower?");
+    if (!/Galileo/.test(r)) return done(false, "swing faq: " + r);
+    // Ramp: surface, angle, release, and the run lands in the table.
+    await go("ramp");
+    r = await chat("ramp", "switch to ice, tilt it to 30 degrees and let it go");
+    await until(function() { return +txt("r-count") === 1; }, 8000, "the ramp run");
+    var row = d.querySelector("#r-rows tr").textContent;
+    if (!/30°/.test(row) || !/slid/.test(row)) return done(false, "ramp row: " + row);
+    // Light: aim from under the water past the critical angle.
+    await go("light");
+    await chat("light", "use water");
+    r = await chat("light", "aim at 60 degrees from under the water");
+    var lrow = d.querySelector("#l-rows tr").textContent;
+    if (!/trapped/.test(lrow)) return done(false, "light row: " + lrow + " | " + r);
+    r = await chat("light", "what is total internal reflection?");
+    if (!/fiber/.test(r)) return done(false, "light faq: " + r);
+    // Orbit: too slow a launch crashes.
+    await go("orbit");
+    r = await chat("orbit", "launch at 1 km/s");
+    await until(function() { return +txt("o-count") >= 1; }, 15000, "the orbit launch to end");
+    if (!/crashed/.test(d.querySelector("#o-rows tr").textContent)) return done(false, "orbit: " + d.querySelector("#o-rows tr").textContent);
+    r = await chat("orbit", "what is escape speed?");
+    if (!/11.2 km\/s/.test(r)) return done(false, "orbit faq: " + r);
+    if (saved !== null) w.localStorage.setItem("physapp_chat", saved);
+    done(true, "chat: commands, built-in answers and a Claude reply work in all six experiments");
+  } catch (e) { done(false, String(e && e.message || e)); }
+};
+</script></body></html>

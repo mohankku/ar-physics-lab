@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>See your sound smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto;z-index:9}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays See your sound (app/index.html#/sound) with made-up sounds instead
+     of the microphone (Wave.testSignal: a note of a given pitch and height)
+     and a made-up face (Wave.testPose: mouth and ears): just listening, the
+     three investigations (a glass tapped soft and hard, notes low to high,
+     straws of four lengths) with notes not counted when they'd spoil the fair
+     test, the reports, and the chat. ?headless swaps animation frames for a
+     timer; ?quiet hides this box; ?show=listen|voice|loud|pitch|tube|panel
+     stops there for a screenshot; &w=390&h=760 for a phone. -->
+<iframe id="app"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+f.style.width = (q.get("w") || 1180) + "px"; f.style.height = (q.get("h") || 820) + "px";
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var w, d, S;
+var txt = function(id) { return d.getElementById(id).textContent; };
+var hidden = function(id) { return d.getElementById(id).hidden; };
+// A face: mouth at (0.42, 0.56), ears 0.16 of the frame apart.
+function pose() { var lm = []; for (var i = 0; i < 33; i++) lm.push({ x: 0.5, y: 0.5, visibility: 1 }); lm[9] = { x: 0.45, y: 0.56 }; lm[10] = { x: 0.39, y: 0.56 }; lm[7] = { x: 0.5, y: 0.45 }; lm[8] = { x: 0.34, y: 0.45 }; return lm; }
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  // Sing (or tap) a note until it's measured; then a moment of quiet.
+  var sing = async function(fr, amp, counted) {
+    var n0 = S.inv ? S.inv.trials.length : S.free.length, nc0 = S.inv ? S.inv.notCounted.length : 0;
+    S.testSignal = { f: fr, amp: amp };
+    await until(function() { return S.pending || (S.inv ? S.inv.trials.length > n0 || S.inv.notCounted.length > nc0 : S.free.length > n0); }, 4000, "a " + fr + " Hz note measured");
+    S.testSignal = null; await wait(150);
+  };
+  try {
+    await wait(300);
+    S = w.__sound;
+    if (!S) return done(false, "no test hook");
+    check(!hidden("screen-sound") && !hidden("sd-start") && d.querySelectorAll("#sd-questions .q-question").length === 4, "the start: 3 questions and just listening");
+    check(/Mersenne/.test(d.querySelector('[data-law-line="sound"]').textContent) && /Bernoulli/.test(d.querySelector('[data-laws="sound"]').textContent), "the scientists: Mersenne to Bernoulli");
+    S.testPose = pose();
+
+    // ---- Just listening. ----
+    d.querySelector('#sd-questions [data-inv="listen"]').click();
+    await wait(150);
+    check(S.mode && S.live && hidden("sd-start") && hidden("sd-hud"), "listening");
+    check(/Sing, hum or whistle/.test(txt("sd-status")), "silence: asks for a note: " + txt("sd-status").slice(0, 40));
+    S.testSignal = { f: 440, amp: 0.2 }; await wait(200);
+    check(S.cur && Math.abs(S.cur.f - 440) < 2 && /440 Hz \(A4\)/.test(txt("sd-status")), "a note: 440 Hz, A4, in the status");
+    await until(function() { return S.free.length === 1; }, 3000, "a held note measured");
+    check(Math.abs(S.free[0].f - 440) < 1 && Math.abs(S.free[0].lambda - 343 / 440) < 0.01 && /78 cm/.test(txt("sd-toast")), "held: 440 Hz, one wave 78 cm: " + txt("sd-toast"));
+    await wait(800);
+    check(S.free.length === 1, "still the same note: measured once, not over and over");
+    var A = S.face(w.performance.now(), { ox: 0, oy: 0, w: 1000, h: 800 });
+    check(A && Math.abs(A.pxPerM - 160 / 0.15) < 1 && Math.abs(A.x - 580) < 1, "the face: mouth found, 160 px of head = 15 cm, mirrored");
+    if (q.get("show") === "listen") { S.testSignal = { f: 1500, amp: 0.15 }; await wait(800); return done(true, "showing"); }
+    if (q.get("show") === "voice") { S.testSignal = { f: 165, amp: 0.25, harmonics: [1, 0.6, 0.4, 0.2] }; await wait(800); return done(true, "showing"); }
+    S.testSignal = null; await wait(150);
+
+    // ---- Investigation 1: does a louder sound change the pitch? ----
+    d.getElementById("sd-new").click();
+    d.querySelector('#sd-questions [data-inv="loud"]').click();
+    check(!hidden("sd-plan") && d.querySelectorAll("#sd-predict-opts button").length === 3, "question: predict first");
+    d.querySelector('#sd-predict-opts [data-v="same"]').click();
+    d.getElementById("sd-why-in").value = "it's the same glass";
+    d.getElementById("sd-predict-next").click();
+    check(/What you keep the same/.test(txt("sd-method-list")) && /soft, medium, hard, hard, medium, soft/.test(txt("sd-method-list")), "the method: soft, medium, hard, hard, medium, soft");
+    d.getElementById("sd-method-go").click();
+    await wait(100);
+    check(!hidden("sd-hud") && /SOFTLY/.test(txt("sd-hud-how")) && /Trial 1 of 6/.test(txt("sd-hud-n")), "the HUD: trial 1, tap it softly");
+    var amps = { quiet: 0.03, medium: 0.1, loud: 0.35 };
+    await sing(1046, amps.quiet);
+    await sing(1046, amps.quiet * 0.9);
+    check(S.inv.trials.length === 1 && S.inv.notCounted.length === 1 && /Not counted/.test(txt("sd-toast")), "a 'medium' tap no louder than the soft one: not counted");
+    await sing(1046, amps.medium);
+    await sing(1320, amps.loud);
+    check(S.inv.trials.length === 2 && /different note/.test(txt("sd-toast")), "a different note (another glass?): not counted");
+    await sing(1047.5, amps.loud); await sing(1047, amps.loud * 1.1); await sing(1046, amps.medium * 0.9);
+    if (q.get("show") === "loud") { S.testSignal = { f: 1046, amp: 0.12 }; await wait(700); return done(true, "showing"); }
+    await sing(1045.5, amps.quiet);
+    await until(function() { return S.inv.stage === "done"; }, 2000, "investigation 1 done");
+    check(/the same note/.test(txt("sd-rep-result")) && /times taller/.test(txt("sd-rep-result")) && /support your prediction/.test(txt("sd-rep-concl")), "louder: taller waves, the same note: " + txt("sd-rep-result").slice(0, 70));
+    check(/2 notes not counted/.test(txt("sd-rep-fair")) && d.querySelectorAll("#sd-rows tr").length === 6 && /1 of 3/.test(txt("sd-head")), "the fair test notes, 6 rows, 1 of 3 done");
+    check(!hidden("sd-graph-wrap") && d.getElementById("sd-graph").width > 0, "a graph");
+    d.querySelector("#screen-sound .panel.results [data-close]").click();
+
+    // ---- Investigation 2: does a higher note make shorter waves? ----
+    d.getElementById("sd-new").click();
+    d.querySelector('#sd-questions [data-inv="pitch"]').click();
+    d.querySelector('#sd-predict-opts [data-v="longer"]').click();
+    d.getElementById("sd-predict-next").click(); d.getElementById("sd-method-go").click();
+    await sing(196, 0.2); await sing(220, 0.2);
+    await sing(221.5, 0.2);
+    check(S.inv.trials.length === 2 && /already/.test(txt("sd-toast")), "the same note again: not counted");
+    await sing(233, 0.2); await sing(247, 0.2); await sing(262, 0.2);
+    check(S.inv.trials.length === 5 && S.inv.stage === "measure" && /go lower or higher/.test(txt("sd-hud-how")), "5 notes, but only 5 semitones apart: go lower or higher");
+    if (q.get("show") === "pitch") { S.testSignal = { f: 262, amp: 0.2 }; await wait(700); return done(true, "showing"); }
+    await sing(330, 0.2);
+    await until(function() { return S.inv.stage === "done"; }, 2000, "investigation 2 done");
+    check(/Lowest: 196 Hz \(G3\)/.test(txt("sd-rep-result")) && /1\.75 m/.test(txt("sd-rep-result")) && /343 m\/s for every note/.test(txt("sd-rep-result")), "low notes, long waves: " + txt("sd-rep-result").slice(0, 80));
+    check(/don't support/.test(txt("sd-rep-concl")) && /2 of 3/.test(txt("sd-head")), "a wrong prediction, said so; 2 of 3");
+    d.querySelector("#screen-sound .panel.results [data-close]").click();
+
+    // ---- Investigation 3: straws. ----
+    d.getElementById("sd-new").click();
+    d.querySelector('#sd-questions [data-inv="tube"]').click();
+    d.querySelector('#sd-predict-opts [data-v="higher"]').click();
+    d.getElementById("sd-predict-next").click(); d.getElementById("sd-method-go").click();
+    var G = await import("../core/sound.js");
+    var straw = async function(cm) {
+      await sing(G.tubeFreq(cm / 100, 343, 0.002), 0.15);
+      check(S.pending && !hidden("sd-len") && /How long/.test(txt("sd-len-q")), cm + " cm straw: its note, then: how long?");
+      d.getElementById("sd-len-in").value = String(cm); d.getElementById("sd-len-ok").click();
+    };
+    await straw(20);
+    check(S.inv.trials.length === 1 && hidden("sd-len") && S.inv.trials[0].L === 0.2, "20 cm saved with its note");
+    await sing(500, 0.15);
+    d.getElementById("sd-len-skip").click();
+    check(S.inv.trials.length === 1 && !S.pending, "not this one: skipped");
+    await sing(G.tubeFreq(0.15, 343, 0.002), 0.15);
+    d.getElementById("sd-len-in").value = "500"; d.getElementById("sd-len-ok").click();
+    check(S.pending && /centimetres/.test(txt("sd-toast")), "500 cm: asks again");
+    d.getElementById("sd-len-in").value = "15"; d.getElementById("sd-len-ok").click();
+    await straw(10);
+    if (q.get("show") === "tube") { S.testSignal = { f: G.tubeFreq(0.1, 343, 0.002), amp: 0.15 }; await wait(700); return done(true, "showing"); }
+    await straw(7);
+    await until(function() { return S.inv.stage === "done"; }, 2000, "investigation 3 done");
+    check(/Your speed of sound: 34[0-6] m\/s/.test(txt("sd-rep-result")) && /support your prediction/.test(txt("sd-rep-concl")) && /3 of 3/.test(txt("sd-head")), "straws: shorter, higher; the speed of sound: " + txt("sd-rep-result").slice(-110));
+    if (q.get("show") === "panel") { await wait(800); return done(true, "showing"); }
+
+    // ---- Simulated straws: the same question, again, on the screen. ----
+    d.querySelector("#screen-sound .panel.results [data-close]").click();
+    d.getElementById("sd-new").click();
+    d.querySelector('#sd-questions [data-inv="tube"]').click();
+    d.querySelector('#sd-predict-opts [data-v="higher"]').click();
+    d.getElementById("sd-predict-next").click(); d.getElementById("sd-method-go").click();
+    await wait(100);
+    check(!hidden("sd-sim") && /Simulated straws/.test(txt("sd-method-list")), "the tube question offers 🧪 Simulated straws");
+    d.getElementById("sd-sim").click();
+    await wait(100);
+    check(S.sim && /tap one to blow/.test(txt("sd-status")) && /Tap a straw/.test(txt("sd-hud-how")), "simulated straws on the stage");
+    var geo = S.strawGeom(), s0 = geo.list[0];
+    // Drag straw 0's top down to 20 cm.
+    S.simDown(s0.x, s0.top); S.simMove(s0.x, geo.bottom - 20 * geo.pxcm); S.simUp();
+    check(S.straws[0] === 20 && /cut to 20.0 cm/.test(txt("sd-status")), "drag a straw's top: cut to 20 cm");
+    var blowAt = async function(i) {
+      var n0 = S.inv.trials.length, st = S.strawGeom().list[i];
+      var r = S.simDown(st.x, (st.top + S.strawGeom().bottom) / 2);
+      if (!r || r.blow !== i) throw new Error("tapping straw " + i + " didn't blow it");
+      await until(function() { return S.inv.trials.length > n0; }, 3000, "straw " + i + " measured");
+      await until(function() { return !S.simSignal; }, 3000, "straw " + i + " finished");
+      await wait(150);
+    };
+    await blowAt(0);
+    var t0 = S.inv.trials[0];
+    check(t0.sim && t0.L === 0.2 && Math.abs(t0.f - S.strawFreq(20)) < 2 && hidden("sd-len") && !S.pending, "blow the 20 cm straw: " + t0.f.toFixed(0) + " Hz measured, length filled in, nothing to type");
+    if (q.get("show") === "sim") { var st1 = S.strawGeom().list[2]; var again = function() { var g2 = S.strawGeom(), s2 = g2.list[2]; S.simDown(s2.x, (s2.top + g2.bottom) / 2); }; again(); w.setInterval(again, 1000); await wait(700); return done(true, "showing"); }
+    var st0 = S.strawGeom().list[0]; S.simDown(st0.x, (st0.top + S.strawGeom().bottom) / 2);
+    await until(function() { return /already/.test(txt("sd-toast")); }, 3000, "a repeat noticed");
+    await until(function() { return !S.simSignal; }, 3000, "repeat finished"); await wait(150);
+    check(S.inv.trials.length === 1, "blowing the same simulated straw again: not a new trial (it can only give the same note)");
+    await blowAt(1); await blowAt(3); await blowAt(4);
+    await until(function() { return S.inv.stage === "done"; }, 2000, "simulated straws done");
+    check(/Your speed of sound: 34[2-5] m\/s/.test(txt("sd-rep-result")) && /All of these straws were simulated/.test(txt("sd-rep-fair")) && /only real straws can test/.test(txt("sd-rep-fair")), "simulated: 343 m/s back, and the report says why that's no test");
+    check(/🧪/.test(d.getElementById("sd-rows").textContent), "simulated trials marked 🧪 in the table");
+    d.querySelector("#screen-sound .panel.results [data-close]").click();
+
+    // ---- Chat. ----
+    var panel = d.querySelector("#screen-sound .panel.chat");
+    d.querySelector("#screen-sound .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "how do I make a straw sing?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/tape/.test(bots[bots.length - 1].textContent), "the chat: how to make a straw sing");
+
+    w.location.hash = "#/";
+    await wait(200);
+    check(!S.live && S.mode === null, "leaving stops it");
+    done(true, log.length + " checks");
+  } catch (e) { return done(false, e.message + (e.stack ? " @ " + e.stack.split("\n")[1] : "")); }
+};
+import("../core/sound.js").then(function() { f.src = "../app/index.html?test#/sound"; });
+</script>
+</body></html>

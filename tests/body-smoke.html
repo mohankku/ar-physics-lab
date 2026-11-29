@@ -1,0 +1,219 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Inside your body smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays Inside your body (app/index.html#/body) with a painted person
+     instead of the camera and fixed landmarks instead of the tracker: every
+     part in both views, tapping, the hand-bone count, the biceps bend, the
+     challenges, the outline when nothing is tracked, the chat.
+     ?headless swaps animation frames for a timer; ?quiet hides this box;
+     ?show=<part>-<view> (e.g. chest-organs, hand-skeleton) stops there for a
+     screenshot; &w=, &h= size the app (default 1180×820). Title ends PASS or FAIL. -->
+<iframe id="app"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+import * as AN from "../core/anatomy.js";
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+f.style.width = (q.get("w") || 1180) + "px"; f.style.height = (q.get("h") || 820) + "px";
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var w, d, B;
+var txt = function(id) { return d.getElementById(id).textContent; };
+var item = function(id) { return B.items.filter(function(it) { return it.id === id; })[0]; };
+var info = function(k) { return B.items.filter(function(it) { return it.info === k; })[0]; };
+var show = async function(part, view) { B.setPart(part); B.setView(view); await wait(150); };
+
+/* A person in the picture, painted where the landmarks say. */
+function paintPerson(cw, ch, pose, hand, part) {
+  var pic = document.createElement("canvas"); pic.width = 960; pic.height = 720;
+  var g = pic.getContext("2d"), k = Math.max(cw / 960, ch / 720), ox = (cw - 960 * k) / 2, oy = (ch - 720 * k) / 2;
+  var P = function(p) { return [(p.x - ox) / k, (p.y - oy) / k]; };
+  var grd = g.createLinearGradient(0, 0, 0, 720); grd.addColorStop(0, "#c9c2b4"); grd.addColorStop(1, "#8d8577");
+  g.fillStyle = grd; g.fillRect(0, 0, 960, 720);
+  g.fillStyle = "#6b5d4f"; g.fillRect(0, 560, 960, 160);
+  g.lineCap = "round"; g.lineJoin = "round";
+  if (part === "hand") {
+    g.strokeStyle = "#d9a782"; g.fillStyle = "#d9a782";
+    var H = hand.map(P), sw = Math.hypot(H[9][0] - H[0][0], H[9][1] - H[0][1]);
+    g.beginPath(); [0, 1, 5, 9, 13, 17].forEach(function(i, j) { if (j) g.lineTo(H[i][0], H[i][1]); else g.moveTo(H[i][0], H[i][1]); }); g.closePath(); g.fill();
+    g.lineWidth = sw * 0.5; g.beginPath(); g.moveTo(H[0][0], H[0][1] + sw * 0.3); g.lineTo(H[0][0], 720); g.stroke();
+    [[1, 2, 3, 4], [5, 6, 7, 8], [9, 10, 11, 12], [13, 14, 15, 16], [17, 18, 19, 20]].forEach(function(ch) { g.lineWidth = sw * 0.2; g.beginPath(); ch.forEach(function(i, j) { if (j) g.lineTo(H[i][0], H[i][1]); else g.moveTo(H[i][0], H[i][1]); }); g.stroke(); });
+    g.lineWidth = sw * 0.45; g.beginPath(); g.moveTo(H[5][0], H[5][1]); g.lineTo(H[17][0], H[17][1]); g.lineTo(H[0][0], H[0][1]); g.stroke();
+    return pic;
+  }
+  var L = pose.map(P), sw2 = Math.hypot(L[11][0] - L[12][0], L[11][1] - L[12][1]);
+  g.fillStyle = "#2f5f8a";
+  g.beginPath(); [11, 12, 24, 23].forEach(function(i, j) { var p = L[i], dx = (i === 11 || i === 23 ? 1 : -1) * (L[11][0] > L[12][0] ? 1 : -1) * sw2 * 0.08; if (j) g.lineTo(p[0] + dx, p[1]); else g.moveTo(p[0] + dx, p[1]); }); g.closePath(); g.fill();
+  g.strokeStyle = "#2f5f8a"; g.lineWidth = sw2 * 0.24;
+  [[11, 13, 15], [12, 14, 16]].forEach(function(ch) { g.beginPath(); ch.forEach(function(i, j) { if (j) g.lineTo(L[i][0], L[i][1]); else g.moveTo(L[i][0], L[i][1]); }); g.stroke(); });
+  g.strokeStyle = "#3b3b4a"; g.lineWidth = sw2 * 0.3;
+  [[23, 25, 27], [24, 26, 28]].forEach(function(ch) { g.beginPath(); ch.forEach(function(i, j) { if (j) g.lineTo(L[i][0], L[i][1]); else g.moveTo(L[i][0], L[i][1]); }); g.stroke(); });
+  g.fillStyle = "#d9a782";
+  [15, 16].forEach(function(i) { g.beginPath(); g.arc(L[i][0], L[i][1] + sw2 * 0.08, sw2 * 0.1, 0, 7); g.fill(); });
+  var ear = Math.hypot(L[7][0] - L[8][0], L[7][1] - L[8][1]);
+  g.fillRect((L[11][0] + L[12][0]) / 2 - ear * 0.25, L[9][1], ear * 0.5, L[11][1] - L[9][1]);
+  g.beginPath(); g.ellipse((L[7][0] + L[8][0]) / 2, (L[7][1] + L[8][1]) / 2 - ear * 0.1, ear * 0.58, ear * 0.78, 0, 0, 7); g.fill();
+  g.fillStyle = "#3a2a1e"; g.beginPath(); g.ellipse((L[7][0] + L[8][0]) / 2, (L[7][1] + L[8][1]) / 2 - ear * 0.5, ear * 0.6, ear * 0.42, 0, Math.PI, 0); g.fill();
+  g.fillStyle = "#222"; [2, 5].forEach(function(i) { g.beginPath(); g.arc(L[i][0], L[i][1], ear * 0.05, 0, 7); g.fill(); });
+  return pic;
+}
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    B = w.__body;
+    if (!B) return done(false, "no test hook");
+    check(!d.getElementById("screen-body").hidden, "the body screen shows");
+    check(/Vesalius/.test(d.querySelector('[data-law-line="body"]').textContent), "start card names Vesalius");
+    B.done = {}; B.tapped = {}; B.found = {}; B.seen = {}; B.guess = null; B.countAt = 0;
+    B.settings.names = true; B.settings.back = false;
+    var cv = d.getElementById("b-canvas"), cw = cv.clientWidth, ch = cv.clientHeight;
+    // A person a little smaller than the outline and off to one side, so we can tell them apart.
+    // zoom (screenshots): closer, as with a real webcam; zy = which height (0–1 of the body) sits in the middle.
+    var Z = +(q.get("zoom") || 0.92), zy = +(q.get("zy") || 0.5);
+    var guide = AN.guidePose(cw, ch, true), gh = guide[0].y, top = Math.min.apply(null, guide.map(function(p) { return p.y; })), bot = Math.max.apply(null, guide.map(function(p) { return p.y; }));
+    var cy0 = top + (bot - top) * zy;
+    var pose = guide.map(function(p) { return { x: cw * 0.47 + (p.x - cw / 2) * Z, y: ch * 0.52 + (p.y - cy0) * Z, v: 1 }; });
+    var hand = AN.guideHand(cw, ch).map(function(p) { return { x: p.x * 0.95 + cw * 0.03, y: p.y, v: 1 }; });
+    var sp = q.get("show"), part0 = sp ? sp.split("-")[0] : "chest";
+    B.useSource(paintPerson(cw, ch, pose, hand, part0));
+    B.testPose = pose; B.testHand = hand;
+    B.setPart("chest"); B.setView("organs");
+    B.begin();
+    await wait(300);
+    check(!d.getElementById("b-start").hidden === false && B.mode === "live", "started");
+    if (sp) {
+      var bits = sp.split("-");
+      await show(bits[0], bits[1]);
+      if (bits[0] === "hand" && bits[1] === "skeleton" && q.has("count")) { B.setGuess(27); await wait(3400); }
+      if (q.has("tap")) { await until(function() { return info(q.get("tap")); }, 5000, "the thing to tap"); B.tapAt(AN.tapPoint(B.items, info(q.get("tap")))); }
+      await wait(300);
+      return done(true, "showing " + sp + (q.has("tap") ? ", tapped " + B.sel : ""));
+    }
+
+    // ---- Chest. ----
+    check(!B.guided && /tap anything/.test(txt("b-status")), "a body is tracked: " + txt("b-status"));
+    check(item("leftVentricle") && item("rightAtrium") && item("lungMiddleR") && item("bronchi") && item("trachea"), "chest organs: heart chambers, lung lobes, bronchi, windpipe");
+    var heart = item("leftVentricle"), hc = AN.anchor(heart);
+    check(Math.hypot(hc[0] - pose[11].x, hc[1] - pose[11].y) < Math.hypot(hc[0] - pose[12].x, hc[1] - pose[12].y), "the heart is on the person's left");
+    B.tapAt(hc);
+    check(B.done.heart && !d.getElementById("b-info").hidden && /Left ventricle/.test(txt("b-info-body")) && /aorta/.test(txt("b-info-body")), "tap the heart: found it, and its card says what this chamber does");
+    var chips = d.querySelectorAll("#b-info-body .parts button");
+    check(chips.length >= 7 && /Parts of the heart/.test(txt("b-info-body")), "the card lists the heart's " + chips.length + " parts");
+    [].filter.call(chips, function(b) { return b.getAttribute("data-info") === "rightAtrium"; })[0].click();
+    check(B.sel === "rightAtrium" && /Right atrium/.test(txt("b-info-body")) && B.focus() === "heart", "a part chosen from the card: the right atrium");
+    await show("chest", "skeleton");
+    check(item("ribs") && item("sternum") && item("clavicle") && d.getElementById("b-info").hidden, "chest skeleton: ribs, breastbone, collarbones");
+    check(item("ribs").lines.filter(function(l) { return !l.color; }).length === 24, "24 ribs");
+    check(/Chest: the skeleton/.test(txt("b-goal")), "the title says what's shown");
+
+    // ---- Head. ----
+    await show("head", "organs");
+    check(["frontalLobe", "parietalLobe", "temporalLobe", "cerebellum", "midbrain", "pons", "medulla", "pituitary", "eyes", "iris", "opticNerve", "cochlea", "semicircularCanals"].every(item), "head organs: cerebrum lobes, cerebellum, brainstem, eyes, inner ear");
+    B.tapAt(AN.tapPoint(B.items, item("medulla")));
+    check(/Medulla oblongata/.test(txt("b-info-body")) && /breathing/.test(txt("b-info-body")) && B.focus() === "brain", "tap the medulla oblongata");
+    await show("head", "skeleton");
+    check(item("skull") && item("jaw") && item("teeth") && B.done.head, "head skeleton: skull, jaw, teeth; brain and skull both seen");
+    B.tapAt(AN.tapPoint(B.items, item("jaw")));
+
+    // ---- Belly. ----
+    await show("belly", "organs");
+    ["liverRight", "stomachBody", "pylorus", "kidneys", "ureters", "duodenum", "jejunum", "ileum", "transverseColon", "rectum", "pancreasHead", "bladder"].forEach(function(k) { check(item(k), "belly: " + k); });
+    var lc = AN.anchor(item("liverRight"));
+    check(Math.hypot(lc[0] - pose[12].x, lc[1] - pose[12].y) < Math.hypot(lc[0] - pose[11].x, lc[1] - pose[11].y), "the liver is on the right");
+    ["liverRight", "stomachBody", "jejunum"].forEach(function(k) { B.tapAt(AN.tapPoint(B.items, item(k))); });
+    await show("belly", "skeleton");
+    check(item("pelvis") && item("lumbar"), "belly skeleton: pelvis, lower back");
+    B.tapAt(AN.tapPoint(B.items, item("pelvis")));
+
+    // ---- Arm: bend it. ----
+    await show("arm", "organs");
+    check(item("bicepsL") && item("bicepsR") && /Elbow \d+°/.test(txt("b-status")), "arm muscles on both arms, elbow angle shown: " + txt("b-status"));
+    check(d.querySelector('#b-view [data-v="organs"]').textContent === "🫀 Muscles" && d.querySelector('#b-view [data-v="organs"]').getAttribute("aria-label") === "Muscles", "the button says Muscles for the arm");
+    var straightW = item("bicepsL").polys[0];
+    var bent = pose.map(function(p) { return { x: p.x, y: p.y, v: 1 }; }), S = pose[11], E = pose[13];
+    var ux = S.x - E.x, uy = S.y - E.y, a50 = 50 * Math.PI / 180, fl = Math.hypot(pose[15].x - E.x, pose[15].y - E.y) / Math.hypot(ux, uy);
+    bent[15] = { x: E.x + fl * (ux * Math.cos(a50) - uy * Math.sin(a50)), y: E.y + fl * (ux * Math.sin(a50) + uy * Math.cos(a50)), v: 1 };   // the forearm 50° from the upper arm
+    B.testPose = bent; await wait(200);
+    check(B.done.biceps && B.elbow < 75 && B.elbow > 20, "bent to " + B.elbow + "°: the biceps challenge");
+    var span = function(poly) { var xs = poly.map(function(p) { return p[0]; }), ys = poly.map(function(p) { return p[1]; }); return Math.max(Math.max.apply(null, xs) - Math.min.apply(null, xs), Math.max.apply(null, ys) - Math.min.apply(null, ys)); };
+    B.tapAt(AN.tapPoint(B.items, item("bicepsL")));
+    B.testPose = pose; await wait(100);
+    await show("arm", "skeleton");
+    check(item("humerusL") && item("radiusL") && item("ulnaL"), "arm skeleton: humerus, radius, ulna");
+    B.tapAt(AN.tapPoint(B.items, item("humerusL")));
+
+    // ---- Hand: guess, then count. ----
+    await show("hand", "organs");
+    check(item("tendons") && item("palmarArch") && item("lumbricals") && d.getElementById("b-guess").hidden, "hand: tendons, arteries, muscles; no guess yet");
+    await show("hand", "skeleton");
+    check(!d.getElementById("b-guess").hidden && d.querySelectorAll("#b-guess-opts button").length === 5, "it asks for a guess first");
+    [].filter.call(d.querySelectorAll("#b-guess-opts button"), function(b) { return b.textContent === "19"; })[0].click();
+    check(B.guess === 19 && d.getElementById("b-guess").hidden, "guessed 19");
+    check(B.items.filter(function(it) { return it.count; }).length === 27, "27 bones drawn");
+    await until(function() { return B.done.count; }, 8000, "the count");
+    check(/27 bones/.test(txt("b-toast")) && /guessed 19/.test(txt("b-toast")), "counted 27: " + txt("b-toast"));
+    B.tapAt(AN.tapPoint(B.items, info("carpals")));
+    check(/wrist bone/.test(txt("b-info-body")), "a wrist bone has its own name: " + txt("b-info-body").slice(0, 40));
+
+    // ---- Leg. ----
+    await show("leg", "skeleton");
+    check(item("femurL") && item("patellaL") && item("tibiaL") && item("fibulaL"), "leg skeleton");
+    var thigh = [(pose[23].x + pose[25].x) / 2, (pose[23].y + pose[25].y) / 2];
+    B.tapAt(thigh);
+    check(B.done.femur, "found the femur");
+    await show("leg", "organs");
+    B.tapAt(AN.tapPoint(B.items, item("quadricepsL")));
+    check(B.done.explore && Object.keys(B.tapped).length >= 10, "tapped " + Object.keys(B.tapped).length + " different things");
+
+    // ---- Nothing tracked: the outline. ----
+    B.testPose = null; B.pose = null; await show("chest", "organs");
+    check(B.guided && item("leftVentricle") && /outline|Stand back/.test(txt("b-status")), "no body: drawn on the outline: " + txt("b-status"));
+    B.testPose = pose; await wait(100);
+
+    // ---- Results. ----
+    d.querySelector("#screen-body .open-results").click();
+    await wait(100);
+    check(txt("b-head") === "6 of 6", "all six challenges done");
+    check(d.querySelectorAll("#b-rows tr").length >= 5 && /Femur|Thigh bone/.test(txt("b-rows")), "the table lists what was found");
+    check(d.querySelectorAll('[data-laws="body"] .law').length === 3, "three discovery cards");
+    d.querySelector("#screen-body .panel.results [data-close]").click();
+
+    // ---- Chat. ----
+    var panel = d.querySelector("#screen-body .panel.chat");
+    d.querySelector("#screen-body .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "show my skeleton";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat reply");
+    check(B.settings.view === "skeleton", "the chat showed the skeleton");
+    before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "how many bones are in my hand?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/27/.test(bots[bots.length - 1].textContent), "the chat knows the hand has 27 bones");
+    panel.querySelector('[aria-label="Close chat"]') && panel.querySelector('[aria-label="Close chat"]').click();
+
+    w.location.hash = "#/";
+    await wait(200);
+    check(!B.live && !d.getElementById("b-start").hidden, "leaving stops it");
+    done(true, log.length + " checks");
+  } catch (e) {
+    done(false, e.message);
+  }
+};
+f.src = "../app/index.html?test#/body";
+</script>
+</body></html>

@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Lens bench smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays the lens bench (app/index.html#/lens) the way a child would: boxes
+     something in the picture (a drawn test picture stands in for the camera),
+     adds lenses from the tray, drags them along the bench and does all five
+     challenges by hand. Then the presets (which don't count as challenges),
+     the round view's pixels, Save, the chat, Results and the laws.
+     ?headless swaps animation frames for a timer; ?quiet hides this box;
+     ?pause=1 stops after the magnifying glass, ?pause=2 after Kepler's
+     telescope, ?pause=3 with the lens pop-up open, to look at them. Title ends PASS or FAIL. -->
+<iframe id="app" style="width:1180px;height:820px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); }
+var w, d, G, cv;
+
+function ptr(type, p) { cv.dispatchEvent(new w.PointerEvent(type, { clientX: p.x, clientY: p.y, pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true })); }
+async function dragPath(a, b, n) {
+  ptr("pointerdown", a);
+  for (var i = 1; i <= (n || 8); i++) { await wait(8); var t = i / (n || 8); ptr("pointermove", { x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t }); }
+  ptr("pointerup", b); await wait(80);
+}
+/* A lens's place on the bench (client px), and dragging it to x metres. */
+function benchPt(x) { var r = cv.getBoundingClientRect(), lay = G.layout(); return { x: r.left + G.benchX(lay, x), y: r.top + lay.ya }; }
+async function dragLens(lens, x) { await dragPath(benchPt(lens.x), benchPt(x), 10); }
+function tray(key) { d.querySelector('#g-tray [data-key="' + key + '"]').click(); return G.lenses[G.lenses.length - 1]; }
+function dist(v) { d.querySelector('#g-dist [data-v="' + v + '"]').click(); }
+function near(a, b, tol, what) { check(Math.abs(a - b) <= tol, what + " (" + a.toFixed(3) + ")"); }
+async function frames() { await wait(150); }
+
+/* The stand-in camera picture: a room with a smiley and a word on it. */
+function picture() {
+  var c = d.createElement("canvas"); c.width = 640; c.height = 480;
+  var x = c.getContext("2d");
+  var g = x.createLinearGradient(0, 0, 0, 480); g.addColorStop(0, "#94a3b8"); g.addColorStop(1, "#475569");
+  x.fillStyle = g; x.fillRect(0, 0, 640, 480);
+  for (var i = 0; i < 16; i++) { x.fillStyle = i % 2 ? "#cbd5e1" : "#64748b"; x.fillRect(i * 40, 400, 40, 80); }
+  x.fillStyle = "#facc15"; x.beginPath(); x.arc(330, 200, 46, 0, 7); x.fill();
+  x.fillStyle = "#111"; x.beginPath(); x.arc(314, 186, 6, 0, 7); x.arc(346, 186, 6, 0, 7); x.fill();
+  x.lineWidth = 5; x.beginPath(); x.arc(330, 204, 24, 0.2, Math.PI - 0.2); x.stroke();
+  x.fillStyle = "#dc2626"; x.font = "bold 28px sans-serif"; x.fillText("LENS", 296, 290);
+  return c;
+}
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    G = w.__lens;
+    if (!G) return done(false, "no test hook");
+    check(!d.getElementById("screen-lens").hidden, "the lens screen shows");
+    check(/Kepler/.test(d.querySelector('[data-law-line="lens"]').textContent), "start card names the laws");
+    check(d.querySelectorAll("#g-tray button").length === 6 && d.querySelectorAll("#g-presets button").length === 4, "six lenses and four famous setups");
+    G.records = []; G.solved = {}; G.lenses = []; G.box = null;
+    G.useSource(picture());
+    G.begin();
+    cv = d.getElementById("g-canvas");
+    await frames();
+    check(G.picking && /Drag a box/.test(d.getElementById("g-status").textContent), "asks to box something");
+
+    // ---- Box the smiley (picture px 270..390 × 140..260). ----
+    var lay = G.layout(), r = cv.getBoundingClientRect();
+    var P = function(u, v) { return { x: r.left + lay.ox + u * lay.k, y: r.top + lay.oy + v * lay.k }; };
+    await dragPath(P(276, 146), P(384, 254));
+    check(!G.picking && G.box && Math.abs((G.box.u0 + G.box.u1) / 2 * 640 - 330) < 4, "the smiley is picked");
+
+    // ---- 1 · Magnifying glass, by hand: 30 cm away, +10 cm lens dragged to 8 cm from the object. ----
+    dist("0.3");
+    var m = tray("p10");
+    check(G.lenses.length === 1 && G.sel === m.id, "a +10 cm lens on the bench, selected");
+    await dragLens(m, 0.08);
+    await frames();
+    near(m.x, 0.08, 0.004, "dragged to 8 cm");
+    check(G.v.sharp && G.v.upright && G.v.M > 2, "bigger, upright, sharp: " + G.v.M.toFixed(2));
+    check(G.solved.bigger, "challenge: bigger with one lens");
+    check(/bigger, the right way up/.test(d.getElementById("g-status").textContent), "status says so");
+    // The round view really shows the picture zoomed: its centre is the smiley's yellow, not the empty fill.
+    var px = cv.getContext("2d").getImageData(0, 0, 1, 1), dpr = w.devicePixelRatio || 1;
+    var vc = G.viewC, cx = Math.round((vc.x + 36 * lay.k) * dpr), cy = Math.round(vc.y * dpr);
+    px = cv.getContext("2d").getImageData(cx, cy, 1, 1).data;
+    check(px[0] > 180 && px[1] > 150 && px[2] < 120, "the zoomed view shows the smiley's face: rgb " + [px[0], px[1], px[2]]);
+    if (q.get("pause") === "1") return done(true, "paused after the magnifying glass");
+    d.getElementById("g-add").click();
+    check(!d.getElementById("g-tray").hidden, "＋ Lens opens the lens pop-up");
+    if (q.get("pause") === "3") return done(true, "paused with the lens pop-up open");
+    d.querySelector('#g-tray [data-key="p25"]').click();
+    check(d.getElementById("g-tray").hidden && G.lenses.length === 2, "picking a lens adds it and closes the pop-up");
+    G.sel = G.lenses[1].id; G.removeLens();
+
+    // ---- Too far: the light meets behind the eye; blurry. ----
+    await dragLens(m, 0.2);
+    await frames();
+    check(!G.v.sharp && G.v.reason === "behindEye" && /Blurry/.test(d.getElementById("g-status").textContent), "too far from the object: blurry");
+
+    // ---- 2 · Upside down: 1 m away, lens 30 cm from the object. ----
+    dist("1");
+    await dragLens(m, 0.3);
+    await frames();
+    check(G.v.sharp && !G.v.upright, "upside down and sharp: " + G.v.M.toFixed(2));
+    check(G.solved.flip, "challenge: upside down");
+    // The ▶ button nudges it toward the eye.
+    var x0 = m.x, nudge = d.querySelector('#g-tools [aria-label="Slide toward your eye"]');
+    nudge.dispatchEvent(new w.PointerEvent("pointerdown", { bubbles: true })); await wait(40); nudge.dispatchEvent(new w.PointerEvent("pointerup", { bubbles: true }));
+    check(m.x > x0, "▶ slides the lens");
+
+    // ---- 3 · Smaller: a concave lens. ----
+    d.getElementById("g-clearlens").click();
+    tray("n10");
+    await frames();
+    check(G.v.upright && Math.abs(G.v.M) < 0.7 && G.solved.smaller, "a concave lens: smaller, upright");
+
+    // ---- 4 · Galileo by hand: 5 m away, +50 cm and −10 cm. ----
+    d.getElementById("g-clearlens").click();
+    dist("5");
+    var obj = tray("p50"), eye = tray("n10");
+    G.moveLens(eye, 4.98);
+    await dragLens(obj, 4.4);
+    await frames();
+    G.evaluate();
+    log.push("     galileo rough: M " + G.v.M.toFixed(2) + ", " + (G.v.sharp ? "sharp" : "blurry " + G.v.reason));
+    // Focus it like a child: slide the front lens a step at a time until it's sharp.
+    for (var i = 0; i < 400 && !G.v.sharp; i++) { G.sel = obj.id; G.nudge(0.002); G.evaluate(); }
+    await frames();
+    check(G.v.sharp && G.v.upright && G.v.M > 4, "Galileo's telescope by hand: " + G.v.M.toFixed(2) + "× upright");
+    check(G.solved.galileo, "challenge: bigger and upright with two lenses");
+
+    // ---- 5 · Ten times: swap the eyepiece for +5 cm (Kepler). ----
+    G.sel = eye.id; G.removeLens();
+    var k5 = tray("p5");
+    G.moveLens(k5, 4.98); G.moveLens(obj, 4.2); G.evaluate();
+    for (i = 0; i < 400 && !G.v.sharp; i++) { G.sel = obj.id; G.nudge(0.002); G.evaluate(); }
+    await frames();
+    check(G.v.sharp && G.v.M < -10, "Kepler's telescope by hand: " + G.v.M.toFixed(1) + "×");
+    check(G.solved.ten && d.getElementById("g-head").textContent === "5 of 5", "all five challenges");
+    check(/All challenges done/.test(d.getElementById("g-goal").textContent), "the goal line says so");
+    if (q.get("pause") === "2") return done(true, "paused at Kepler's telescope");
+
+    // ---- Presets set the bench but don't count as challenges. ----
+    d.getElementById("g-clear").click();
+    d.querySelector('#g-presets [data-preset="kepler"]').click();
+    await frames();
+    check(G.L() === 5 && G.lenses.length === 2 && G.v.sharp && G.v.M < -10, "Kepler preset: " + G.v.M.toFixed(1) + "×");
+    check(!G.solved.ten && G.records.length === 0, "a preset doesn't solve a challenge");
+    d.querySelector('#g-presets [data-preset="microscope"]').click();
+    await frames();
+    check(G.L() === 0.6 && Math.abs(G.v.M + 30) < 0.1, "microscope preset: 30× upside down");
+    d.getElementById("g-save").click();
+    check(G.records.length === 1 && d.getElementById("g-count").textContent === "1", "Save adds a row");
+
+    // ---- Pick something else: a tap boxes around the tap. ----
+    d.getElementById("g-pick").click();
+    await frames();
+    check(G.picking, "picking again");
+    ptr("pointerdown", P(330, 280)); await wait(30); ptr("pointerup", P(330, 280)); await wait(60);
+    check(!G.picking && Math.abs((G.box.v0 + G.box.v1) / 2 * 480 - 280) < 3, "a tap picks around the tap");
+
+    // ---- Chat, Results, laws. ----
+    var panel = d.querySelector("#screen-lens .panel.chat");
+    d.querySelector("#screen-lens .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "make galileo's telescope";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat reply");
+    check(G.L() === 5 && G.lenses.some(function(l) { return l.f < 0; }), "the chat set up Galileo's telescope");
+    before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "why is it upside down?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/real image/.test(bots[bots.length - 1].textContent), "the chat explains upside down");
+    panel.querySelector('[aria-label="Close chat"]') && panel.querySelector('[aria-label="Close chat"]').click();
+    d.querySelector("#screen-lens .open-results").click();
+    await wait(150);
+    check(d.querySelectorAll("#g-challenges li").length === 5 && d.querySelectorAll("#g-rows tr").length === 1, "Results: challenges and saved views");
+    check(d.querySelectorAll('[data-laws="lens"] .law').length === 4, "four law cards");
+    w.location.hash = "#/";
+    await wait(150);
+    check(!G.live, "leaving stops the loop");
+    done(true, log.length + " checks");
+  } catch (e) {
+    done(false, e.message);
+  }
+};
+f.src = "../app/index.html?test#/lens";
+</script>
+</body></html>

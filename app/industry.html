@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Crane Sway Lab</title>
+  <meta name="description" content="An overhead crane in AR: drive the trolley with your hand, watch the load sway, and compare with anti-sway moves for your crane's numbers.">
+  <meta name="theme-color" content="#0b1220">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icon-180.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <!-- Icons, used with <svg><use href="#i-…"/></svg> -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></g></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 20V4M4 20h16"/><path d="M7 16l4-4 3 2 5-6"/></g></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12a8 8 0 1 0 2.3-5.7"/><path d="M4 4v4.5h4.5"/></g></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><rect x="2.5" y="6.5" width="13" height="11" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5z"/></g></symbol>
+    <symbol id="i-touch" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V11"/><path d="M12 10.5V9a1.5 1.5 0 0 1 3 0v2"/><path d="M15 10.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.6-2.2L4 15.5a1.6 1.6 0 0 1 2.4-2L9 15.5V11"/></g></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></g></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></g></symbol>
+  </svg>
+
+  <!-- ============ Crane load sway (for engineers) ============ -->
+  <section class="screen exp" id="screen-crane" aria-label="Crane load sway">
+    <div class="exp-main">
+      <div class="stage-wrap" id="k-wrap">
+        <video id="k-video" autoplay muted playsinline></video>
+        <canvas id="k-canvas" aria-label="The crane, its load and your hand"></canvas>
+
+        <div class="topbar">
+          <a class="round-btn" href="index.html" aria-label="Back to Physics Lab"><svg class="ic"><use href="#i-back"/></svg></a>
+          <div class="topbar-title"><span>Crane load sway</span><small id="k-sub">6 m rope</small></div>
+          <button class="round-btn" data-open="settings" type="button" aria-label="Crane settings"><svg class="ic"><use href="#i-gear"/></svg></button>
+        </div>
+
+        <div class="toast" id="k-toast" aria-live="polite"></div>
+
+        <div class="start-card" id="k-start">
+          <h2>Crane load sway</h2>
+          <p class="fine">An overhead crane over your camera view, with your crane's numbers (⚙️ Settings).</p>
+          <ol class="steps">
+            <li><span>🤏</span>Pinch anywhere: you're on the pendant</li>
+            <li><span>↔️</span>Move your hand: the trolley follows, within the drive's limits</li>
+            <li><span>✋</span>Open your fingers: it brakes to a stop</li>
+            <li><span>🎯</span>Stop in the green zone with the sway under tolerance</li>
+          </ol>
+          <button class="big-btn primary" id="k-cam" type="button"><svg class="ic"><use href="#i-camera"/></svg> Use camera</button>
+          <button class="big-btn" id="k-touch" type="button"><svg class="ic"><use href="#i-touch"/></svg> Use finger or mouse</button>
+          <p class="fine law-line" data-law-line="crane"></p>
+          <p class="fine" id="k-start-note">The first time, the hand tracker downloads (about 18 MB). Video never leaves this device.</p>
+        </div>
+      </div>
+
+      <div class="dock">
+        <p class="status" id="k-status" role="status">Pick camera or finger to start.</p>
+        <label class="length-row">
+          <span>Rope length</span>
+          <input id="k-rope2" type="number" inputmode="decimal" value="6" min="0.5" max="40" step="0.5">
+          <span>m</span>
+          <small>sway period <b id="k-rope-T">—</b></small>
+        </label>
+        <div class="chips">
+          <div class="chip"><small>Pendant</small><b id="k-hand">—</b></div>
+          <div class="chip"><small>Trolley m/s</small><b id="k-v">0.00</b></div>
+          <div class="chip"><small>Sway cm</small><b id="k-sway">0</b></div>
+          <div class="chip"><small>Run s</small><b id="k-t">—</b></div>
+        </div>
+        <div class="dock-btns wrap">
+          <button class="pill-btn" id="k-reset" type="button" title="Load back to the pick point (Space)"><svg class="ic"><use href="#i-reset"/></svg> Load back</button>
+          <button class="pill-btn" id="k-fast" type="button" title="The fastest move at the drive's limits">Auto: fastest</button>
+          <button class="pill-btn" id="k-shaped" type="button" title="The same move through a zero-vibration input shaper">Auto: anti-sway</button>
+          <button class="pill-btn accent open-results" data-open="results" type="button"><svg class="ic"><use href="#i-chart"/></svg> Results <span class="count" id="k-count">0</span></button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel results" aria-label="Results">
+      <div class="panel-head">
+        <h2>Results</h2>
+        <button class="round-btn flat" data-close type="button" aria-label="Close results"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="panel-body">
+        <div class="headline">
+          <small id="k-best-label">Best cycle to a settled load</small>
+          <strong id="k-best">—</strong>
+          <p id="k-summary">No runs yet.</p>
+        </div>
+        <div id="k-plots" hidden>
+          <canvas class="plot" id="k-plot-sway" aria-label="Sway at the load against time, for the last runs, with the tolerance band"></canvas>
+          <canvas class="plot short" id="k-plot-speed" aria-label="Trolley speed against time, for the last runs"></canvas>
+          <p class="fine">Green band: your sway tolerance. The anti-sway move sends the command twice, the second copy half a sway period later, so the two sways cancel.</p>
+        </div>
+        <div class="table-scroll">
+          <table class="drops" aria-label="Runs">
+            <thead><tr><th>#</th><th>how</th><th>move s</th><th>sway cm</th><th>settled s</th><th>peak</th><th>DAF</th></tr></thead>
+            <tbody id="k-rows"></tbody>
+          </table>
+        </div>
+        <p class="fine"><b>sway</b>: sway amplitude at the load when the trolley stopped. <b>settled</b>: from the start until the sway is under tolerance (waiting for damping if needed). <b>DAF</b>: dynamic amplification, peak rope load ÷ m·g.</p>
+        <div class="dock-btns start">
+          <button class="pill-btn" id="k-csv" type="button"><svg class="ic"><use href="#i-download"/></svg> Runs CSV</button>
+          <button class="pill-btn" id="k-trace" type="button"><svg class="ic"><use href="#i-download"/></svg> Last run trace</button>
+          <button class="pill-btn" id="k-clear" type="button"><svg class="ic"><use href="#i-trash"/></svg> Clear runs</button>
+        </div>
+        <div class="design">
+          <h3>Your crane's numbers</h3>
+          <dl id="k-design"></dl>
+          <p class="fine">Model: a point load on a rope of fixed length from a rigid trolley on a level rail; rope and hook mass, hoisting, wind and a double-pendulum hook are not included. Damping ζ is the sway's own (air, rope).</p>
+        </div>
+        <div class="laws" data-laws="crane"></div>
+      </div>
+    </aside>
+
+    <aside class="panel settings" aria-label="Crane settings">
+      <div class="panel-head">
+        <h2>Crane settings</h2>
+        <button class="round-btn flat" data-close type="button" aria-label="Close settings"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="panel-body">
+        <h3 class="set-head">Crane</h3>
+        <label class="row-field"><span>Span<small>Rail length shown across the picture (m)</small></span><input id="k-span" type="number" inputmode="decimal" min="2" max="80" step="1"></label>
+        <label class="row-field"><span>Pick point<small>Where the load starts, from the left end (m)</small></span><input id="k-pick" type="number" inputmode="decimal" min="0" max="80" step="0.5"></label>
+        <label class="row-field"><span>Drop point<small>Where it must be set down (m)</small></span><input id="k-drop" type="number" inputmode="decimal" min="0" max="80" step="0.5"></label>
+        <label class="row-field"><span>Rope length<small>Trolley to the load's center of mass (m)</small></span><input id="k-rope" type="number" inputmode="decimal" min="0.5" max="40" step="0.5"></label>
+        <label class="row-field"><span>Load mass<small>kg; changes the rope load, not the sway</small></span><input id="k-mass" type="number" inputmode="decimal" min="1" max="200000" step="100"></label>
+        <h3 class="set-head">Trolley drive</h3>
+        <label class="row-field"><span>Top speed<small>m/s (30 m/min = 0.5 m/s)</small></span><input id="k-vmax" type="number" inputmode="decimal" min="0.05" max="4" step="0.05"></label>
+        <label class="row-field"><span>Acceleration<small>m/s², the drive's ramp</small></span><input id="k-amax" type="number" inputmode="decimal" min="0.02" max="3" step="0.01"></label>
+        <h3 class="set-head">Load and requirement</h3>
+        <label class="row-field"><span>Sway damping ζ<small>Fraction of critical; real cranes 0.001–0.02</small></span><input id="k-zeta" type="number" inputmode="decimal" min="0" max="0.2" step="0.001"></label>
+        <label class="row-field"><span>Sway tolerance<small>Allowed sway at the load (cm)</small></span><input id="k-tol" type="number" inputmode="decimal" min="1" max="100" step="1"></label>
+        <label class="row-field"><span>Position tolerance<small>Drop zone, ± (cm)</small></span><input id="k-postol" type="number" inputmode="decimal" min="1" max="100" step="1"></label>
+        <label class="row-field"><span>Gravity</span>
+          <select id="k-gravity" class="row-select">
+            <option value="std">Standard, 9.80665 m/s²</option>
+            <option value="here">Where I am</option>
+          </select></label>
+        <fieldset class="seg-field">
+          <legend>Simulation speed <small>Long ropes swing slowly</small></legend>
+          <div class="seg" id="k-speed" role="radiogroup">
+            <button type="button" data-v="1" role="radio">Real time</button>
+            <button type="button" data-v="2" role="radio">2× fast</button>
+            <button type="button" data-v="4" role="radio">4× fast</button>
+          </div>
+        </fieldset>
+        <h3 class="set-head">Camera</h3>
+        <label class="row-field toggle"><span>Mirror<small>Move right, the picture moves right</small></span><input id="k-mirror" type="checkbox" checked></label>
+        <label class="row-field toggle"><span>Sound</span><input id="k-sound" type="checkbox" checked></label>
+        <label class="row-field toggle"><span>Back camera<small>Off = the camera facing you</small></span><input id="k-backcam" type="checkbox"></label>
+      </div>
+    </aside>
+    <div class="scrim" hidden></div>
+  </section>
+
+  <script type="module" src="industry.js"></script>
+</body>
+</html>

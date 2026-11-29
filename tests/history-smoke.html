@@ -1,0 +1,286 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Your place through time smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto;z-index:9}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays Your place through time (app/index.html#/history) with canned
+     answers from the services (a sample place in central London) and a
+     fixed position instead of asking the browser: the map (Leaflet, loaded
+     from the internet), 📍, each prediction and its evidence, the year
+     slider and the pins on the map, old pictures, the Ice Age, deep time and
+     its map, the camera's time slider, choosing another place, the chat.
+     ?headless swaps animation frames for a timer; ?quiet hides this box;
+     ?show=panel|cam stops there for a screenshot. Title ends PASS or FAIL. -->
+<iframe id="app"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+f.style.width = (q.get("w") || 1180) + "px"; f.style.height = (q.get("h") || 820) + "px";
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var w, d, Y;
+var txt = function(id) { return d.getElementById(id).textContent; };
+
+/* Canned answers. */
+var svg = function(c) { return "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90"><rect width="120" height="90" fill="' + c + '"/><path d="M20 80 V40 L60 15 L100 40 V80Z" fill="#5b4636"/></svg>'); };
+var b = function(id, name, start, end, lon, lat) { return { item: { value: "http://www.wikidata.org/entity/" + id }, itemLabel: { value: name }, start: { value: start }, coord: { value: "Point(" + lon + " " + lat + ")" }, article: { value: "https://en.wikipedia.org/wiki/" + name.replace(/ /g, "_") }, end: end ? { value: end } : undefined }; };
+var ITEMS = { results: { bindings: [
+  b("Q1", "Westminster Abbey", "+0960-01-01T00:00:00Z", null, -0.1273, 51.4994), b("Q2", "Savoy Palace", "+1245-01-01T00:00:00Z", "+1381-01-01T00:00:00Z", -0.12, 51.51),
+  b("Q3", "St Martin-in-the-Fields", "+1726-01-01T00:00:00Z", null, -0.1265, 51.5089), b("Q4", "Nelson's Column", "+1843-01-01T00:00:00Z", null, -0.1281, 51.5077),
+  b("Q5", "National Gallery", "+1824-01-01T00:00:00Z", null, -0.1283, 51.5089), b("Q6", "Admiralty Arch", "+1912-01-01T00:00:00Z", null, -0.1305, 51.5067)].map(function(x) { if (!x.end) delete x.end; return x; }) } };
+var PICS = { query: { pages: {
+  a: { title: "File:Trafalgar Square (1890).jpg", coordinates: [{ lat: 51.5079, lon: -0.1279 }], imageinfo: [{ thumburl: svg("#c9b28a"), descriptionurl: "https://commons.wikimedia.org/", extmetadata: { DateTimeOriginal: { value: "1890" } } }] },
+  b: { title: "File:Whitehall engraving.jpg", coordinates: [{ lat: 51.5045, lon: -0.1262 }], imageinfo: [{ thumburl: svg("#d6c7a1"), descriptionurl: "https://commons.wikimedia.org/", extmetadata: { DateTimeOriginal: { value: "circa 1750" } } }] },
+  c: { title: "File:Modern.jpg", imageinfo: [{ thumburl: svg("#888"), extmetadata: { DateTimeOriginal: { value: "2015" } } }] } } } };
+var PLATE = { 66: [7.4, 40.8], 150: [29.0, 32.6], 250: [23.0, 20.4], 400: [-37.1, -28.3] };
+var COAST = { type: "FeatureCollection", features: [{ type: "Feature", geometry: { type: "Polygon", coordinates: [[[-20, 0], [40, 0], [40, 50], [-20, 50], [-20, 0]]] } }] };
+var POP = function(pts) { return { results: { bindings: [{ article: { value: "https://en.wikipedia.org/wiki/Greater_London" } }].concat(pts.map(function(p) { return { pop: { value: String(p[1]) }, date: { value: p[0] + "-01-01T00:00:00Z" } }; })) } }; };
+var year = function(y, t0) { var time = [], T = [], P = []; for (var m = 1; m <= 12; m++) for (var dd = 1; dd <= 28; dd++) { time.push(y + "-" + String(m).padStart(2, "0") + "-" + String(dd).padStart(2, "0")); T.push(t0 + 7 * Math.sin((m - 4) / 12 * 2 * Math.PI)); P.push(1.5 + (m % 3)); } return { daily: { time: time, temperature_2m_mean: T, precipitation_sum: P } }; };
+var calls = [];
+function fake(url) {
+  calls.push(url);
+  var r = /nominatim.*search/.test(url) ? (/rome/i.test(decodeURIComponent(url)) ? [{ lat: "41.8933", lon: "12.4829", display_name: "Rome, Roma Capitale, Lazio, Italy", boundingbox: ["41.6", "42.1", "12.2", "12.8"] }, { lat: "34.257", lon: "-85.164", display_name: "Rome, Floyd County, Georgia, United States", boundingbox: ["34.2", "34.3", "-85.2", "-85.1"] }] : [])
+    : /nominatim.*extratags=1.*zoom=10/.test(url) ? { name: "City of Westminster", extratags: { wikipedia: "en:City of Westminster", wikidata: "Q179351" } }
+    : /nominatim.*extratags=1.*zoom=8/.test(url) ? { name: "Greater London", extratags: { wikidata: "Q23306" } }
+    : /nominatim/.test(url) ? { name: "Trafalgar Square", address: { suburb: "St. James's", city: "London", country: "United Kingdom" } }
+    : /v1\/elevation\?latitude=[^,&]*&/.test(url) ? { elevation: [16] }
+    : /wikipedia\.org\/w\/api/.test(url) ? { query: { geosearch: [{ pageid: 62107, title: "Trafalgar Square", dist: 7 }] } }
+    : /wikidata/.test(url) && /P1082/.test(decodeURIComponent(url)) ? (/Q179351/.test(decodeURIComponent(url)) ? POP([[2001, 181000], [2011, 219000]]) : POP([[1801, 1011157], [1851, 2651939], [1901, 6506954], [1951, 8196978], [2021, 8799728]]))
+    : /wikidata/.test(url) ? ITEMS
+    : /summary\/History_of/.test(url) ? null
+    : /summary\/City_of_Westminster/.test(url) ? { type: "standard", title: "City of Westminster", extract: "The City of Westminster is a London borough with city status. It is the site of the United Kingdom's Houses of Parliament and much of the British government.", thumbnail: { source: svg("#8899aa") }, content_urls: { desktop: { page: "https://en.wikipedia.org/wiki/City_of_Westminster" } } }
+    : /summary\//.test(url) ? { type: "standard", title: "Savoy Palace", extract: "The Savoy Palace was the grandest nobleman's townhouse of medieval London, destroyed in the Peasants' Revolt of 1381.", thumbnail: { source: svg("#a08060") } }
+    : /macrostrat/.test(url) ? { success: { data: [{ name: "Clastic sediment, Quaternary", lith: "siliciclastic", t_int_age: 0, b_int_age: 2.58, t_int_name: "Quaternary", b_int_name: "Quaternary", color: "#F9F97F" }, { name: "Thames Group", lith: "clay, silt, sand and gravel", t_int_age: 33.9, b_int_age: 56, t_int_name: "Eocene", b_int_name: "Eocene", color: "#FDB46C" }] } }
+    : /archive-api/.test(url) ? (/start_date=1950/.test(url) ? year(1950, 10) : year(2025, 11.7))
+    : /open-meteo.*latitude=[^&]*,/.test(url) ? (function() { var n = /latitude=([^&]*)/.exec(url)[1].split(",").length; return { elevation: Array.from({ length: n }, function(_, i) { return n === 82 ? (i < 41 ? 30 - 25 * Math.exp(-Math.pow((i - 26) / 4, 2)) : 20 + i % 41) : 40 + 30 * Math.sin(i / (n - 1) * Math.PI) - (i === 10 ? 38 : 0); }) }; })()
+    : /commons/.test(url) ? PICS
+    : /reconstruct_points/.test(url) ? { type: "MultiPoint", coordinates: [PLATE[+/time=(\d+)/.exec(url)[1]]] }
+    : /coastlines/.test(url) ? COAST : null;
+  if (r === null && /summary\/History_of/.test(url)) return Promise.reject(new Error("404"));
+  return new Promise(function(ok, no) { setTimeout(function() { r ? ok(JSON.parse(JSON.stringify(r))) : no(new Error("no fake for " + url)); }, 30); });
+}
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    Y = w.__hist;
+    if (!Y) return done(false, "no test hook");
+    if (!q.has("live")) Y.fetchJSON = fake;      // ?live: the real services (a sample place, not yours)
+    Y.getPosition = function() { return Promise.resolve(q.get("at") ? { lat: +q.get("at").split(",")[0], lon: +q.get("at").split(",")[1] } : { lat: 51.50812, lon: -0.12803 }); };
+    check(!d.getElementById("screen-history").hidden && !d.getElementById("y-hint").hidden, "the map screen, with 📍 Take me to where I am");
+    check(/Wegener/.test(d.querySelector('[data-law-line="history"]').textContent), "start line names Wegener");
+    await until(function() { return Y.map || Y.mapFailed; }, 15000, "the map library");
+    check(Y.map && d.querySelector("#y-map.leaflet-container"), "the world map (Leaflet)");
+
+    // ---- 📍 Where I am. ----
+    d.getElementById("y-locate").click();
+    await until(function() { return Y.place && Y.data.items && Y.data.pics && Y.data.deep[250] && Y.place.name && (q.has("live") || (Y.data.people && Y.data.story && Y.data.climate && Y.data.profile && Y.data.rock)); }, 30000, "looking up the place");
+    if (q.has("live")) { await until(function() { return Y.data.wiki && Y.busy === 0 && Y.data.people && Y.data.climate && Y.data.rock !== undefined; }, 60000, "all the live look-ups"); var dd = Y.data;
+      if (q.get("tm")) { Y.panels.close(d.querySelector("#screen-history .panel.results")); if (q.get("tm") !== "mission") { Y.missions.oldest = "shown"; } var tv = q.get("tm"), st = Y.stopsTM(), ti = st.findIndex(function(x) { return tv === "ice" ? x.kind === "ice" : /^\d+ma$/.test(tv) ? x.ma === parseInt(tv) : x.year === +tv; }); Y.setTime(Math.max(0, ti), true); if (q.get("slice")) { Y.setTool("slice"); var a = q.get("slice").split(",").map(Number); Y.sliceTap(a[0], a[1]); Y.sliceTap(a[2], a[3]); } await wait(6000); return done(true, "live map"); }
+      if (q.get("show")) { ["oldest", "climate", "ice", "deep"].forEach(function(k) { var b = d.querySelector('[data-pred="' + k + '"]'); if (b) b.click(); }); await wait(4000); return done(true, "live showing"); } return done(true, "live: " + dd.items.length + " places within " + Y.place.km + " km (oldest " + (dd.items[0] && dd.items[0].name + " " + dd.items[0].start) + "), " + dd.pics.length + " old pictures, wiki " + dd.wiki.length + ", 250 Ma at " + JSON.stringify(dd.deep[250]) + ", elev " + Y.place.elev + "; story " + (dd.story && dd.story.title) + " / " + (dd.history && dd.history.title) + "; people " + (dd.people.name) + " " + dd.people.pop.length + " counts; rock " + (dd.rock && dd.rock.rock.name) + "; climate " + dd.climate.then.mean.toFixed(1) + "→" + dd.climate.now.mean.toFixed(1) + "; profile " + (dd.profile ? "ok" : "none")); }
+    check(Y.place.mine && d.getElementById("y-hint").hidden && /Where you are: St. James's, London, United Kingdom/.test(txt("y-summary")), "found: " + txt("y-summary"));
+    check(calls.every(function(u) { return !/51\.50812|0\.12803/.test(u); }) && calls.some(function(u) { return /51\.508/.test(u); }), "the location is rounded before it's sent (" + calls.length + " look-ups)");
+    check(/16 m above sea level/.test(txt("y-place")), "height above sea level");
+    check(Y.pins.getLayers().length === 5, "today: 5 places standing, pinned on the map");
+    d.getElementById("y-tool-layer").click(); var l1 = Y.layerNow; d.getElementById("y-tool-layer").click(); var l2 = Y.layerNow; d.getElementById("y-tool-layer").click();
+    check(l1 === "topo" && l2 === "sat" && Y.layerNow === "street" && Y.map.hasLayer(Y.layers.street) && !Y.map.hasLayer(Y.layers.sat), "the map: streets → hills and valleys → satellite → streets");
+
+    // ---- The pictures and evidence about the place. ----
+    check(/The story of City of Westminster/.test(txt("y-place")) && d.querySelector(".y-story img") && /Houses of Parliament/.test(txt("y-place")), "the story of the place, with its picture (no 'History of' article: left out)");
+    check(/How many people lived in Greater London/.test(txt("y-place")) && /1,011,157 in 1801 to 8,799,728 in 2021: 8\.7 times/.test(txt("y-place")) && d.getElementById("y-pop"), "population: the borough has too few counts, so Greater London's: 1801 to 2021");
+    check(d.getElementById("y-prof") && /Lowest 5 m/.test(txt("y-place")), "two cross-sections of the land: " + /Lowest[^.]*/.exec(txt("y-place"))[0]);
+    check(/The rock under your feet: Thames Group/.test(txt("y-place")) && /34 to 56 million years old/.test(txt("y-place")) && /Paleogene/.test(txt("y-place")) && /On top: loose siliciclastic/.test(txt("y-place")) && d.getElementById("y-tbar"), "the rock: Thames Group, 34 to 56 million years old, Paleogene");
+
+    // ---- 🎯 Mission 1, on the map: tap the pin you think is oldest (the years hidden). ----
+    var pin = function(name) { return d.querySelector('.leaflet-marker-icon[title="' + name + '"]'); };
+    check(!d.getElementById("y-mission").hidden && /Mission 1 of 6/.test(txt("y-mission-n")) && /oldest/.test(txt("y-mission-t")) && d.querySelectorAll("#y-mission-dots i").length === 6 && d.querySelector("#y-mission-dots i.now") && d.getElementById("y-map").classList.contains("y-glow-pins"), "the first mission, the pins glowing: " + txt("y-mission-t").slice(0, 50));
+    check(!Y.panels.resultsVisible(), "the map stays big: the panel doesn't open by itself");
+    check(Y.leaders.getLayers().length > 0 && Y.pins.getLayers().length === 5, "pins that would overlap are spread out, with lines to where they are (" + Y.leaders.getLayers().length / 2 + ")");
+    check(pin("St Martin-in-the-Fields") && pin("St Martin-in-the-Fields").querySelector(".y-ph") && !pin("Savoy Palace") && !d.querySelector(".y-pin2 b") && !/AD 960/.test(txt("y-place")), "photo pins for what stands today, years hidden");
+    check(!d.getElementById("y-tm").hidden && txt("y-tm-label") === "Today" && /5 of 6 places standing/.test(txt("y-tm-pop")), "the time machine: today");
+    pin("St Martin-in-the-Fields").click();
+    check(!Y.missions.oldest && !d.getElementById("y-mission-hint").hidden && /Not quite: St Martin-in-the-Fields is from 1726/.test(txt("y-mission-hint")), "a wrong guess: a hint in the mission card, one more try");
+    pin("Westminster Abbey").click();
+    check(Y.missions.oldest && /Yes! Westminster Abbey, from AD 960/.test(txt("y-mission-t")) && d.getElementById("y-mission").classList.contains("done") && d.getElementById("y-mission-hint").hidden && d.querySelector(".y-pin2 b") && /You found it/.test(txt("y-place")), "found the oldest: the result in the card, the years appear");
+    d.getElementById("y-mission-next").click();
+    check(/Mission 2 of 6/.test(txt("y-mission-n")) && d.getElementById("y-tm").classList.contains("y-glow") && !d.getElementById("y-map").classList.contains("y-glow-pins"), "on to mission 2: the time bar glows");
+    // ---- ⏳ The time machine. ----
+    var tmTo = function(pred) { var st = Y.stopsTM(), i = st.findIndex(pred), r = d.getElementById("y-tm-range"); r.value = String(+r.max - i); r.dispatchEvent(new w.Event("input", { bubbles: true })); };
+    tmTo(function(s) { return s.year === 1200; });
+    tmTo(function(s) { return s.year === 1250; });
+    check(!d.getElementById("y-event").hidden && /1245: Savoy Palace is built/.test(txt("y-event-t")), "moving forward: " + txt("y-event-t"));
+    tmTo(function(s) { return s.year === 1300; });
+    check(Y.year === 1300 && Y.pins.getLayers().length === 2 && txt("y-tm-era") === "Medieval" && /sepia/.test(Y.map.getPane("tilePane").style.filter) && d.querySelectorAll(".y-items li.on").length === 2, "1300: the abbey and the palace, medieval, the map gone sepia");
+    tmTo(function(s) { return s.year === 1400; });
+    check(Y.pins.getLayers().length === 1, "1400: the palace has gone");
+    check(Y.missions.back && /Only Westminster Abbey/.test(txt("y-mission-t")), "mission 2: only one place left standing");
+    tmTo(function(s) { return s.year === 1250; }); tmTo(function(s) { return s.year === 1200; });
+    check(d.getElementById("y-event").hidden || !/is built/.test(txt("y-event-t")), "going back before it was built: no stale 'is built' card");
+    d.getElementById("y-mission-next").click();
+    check(d.getElementById("y-tool-slice").classList.contains("y-glow"), "mission 3: the slice tool glows");
+    tmTo(function(s) { return s.year === 1850; });
+    check(/about 2\.6 million people/.test(txt("y-tm-pop")), "1850: " + txt("y-tm-pop"));
+    tmTo(function(s) { return s.year === 1890; });
+    check(Y.photos.getLayers().length === 1 && d.querySelector(".y-cam-pin"), "an old photo from around then, where it was taken");
+    d.getElementById("y-tm-now").click();
+    check(txt("y-tm-label") === "Today" && Y.photos.getLayers().length === 2, "back to today: all the old photos on the map");
+    d.getElementById("y-tm-play").click();
+    check(Y.playing && Y.tmStop().year < 1000, "▶ play history: starts from the oldest");
+    await wait(1700);
+    check(Y.tmStop().year > 960, "…and moves forward: " + Y.tmStop().label);
+    d.getElementById("y-tm-play").click();
+    check(!Y.playing, "paused");
+    d.getElementById("y-tm-now").click();
+    // A pin's story.
+    pin("Nelson's Column").click();
+    await until(function() { return d.querySelector(".leaflet-popup .y-pop") && /Peasants/.test(d.querySelector(".leaflet-popup").textContent); }, 3000, "a pin's story");
+    check(/Nelson's Column/.test(d.querySelector(".leaflet-popup").textContent) && /Industrial and modern/.test(d.querySelector(".leaflet-popup").textContent), "tap a pin: its picture, era and story");
+    Y.map.closePopup();
+
+    // ---- 📏 Slice the land, 🪨 the rock. ----
+    var L = w.L, mapClick = function(lat, lon) { Y.map.fire("click", { latlng: L.latLng(lat, lon) }); };
+    d.getElementById("y-tool-slice").click();
+    check(Y.tool === "slice" && !d.getElementById("y-toolmsg").hidden, "slice: tap two points");
+    mapClick(51.50, -0.16); mapClick(51.50, -0.09);
+    await until(function() { return /km from A to B/.test(txt("y-slice-t")); }, 3000, "the slice");
+    check(/4\.8 km from A to B: highest 70 m, lowest 17 m, a difference of 53 m/.test(txt("y-slice-t")) && d.getElementById("y-slice-c").height > 0 && Y.missions.slice && Math.abs(Y.place.lat - 51.50812) < 1e-9 && Y.toolLayer.getLayers().length === 3, "the slice (and the place didn't change): " + txt("y-slice-t"));
+    d.getElementById("y-tool-rock").click();
+    mapClick(51.51, -0.12);
+    await until(function() { return d.querySelector(".leaflet-popup") && /Thames Group/.test(d.querySelector(".leaflet-popup").textContent); }, 3000, "the rock");
+    check(/34 to 56 million years old/.test(d.querySelector(".leaflet-popup").textContent) && Y.missions.rock && Y.tool === null, "the rock probe: Thames Group, 34 to 56 million years old");
+    Y.map.closePopup();
+
+    // ---- The timeline in pictures. ----
+    var cards = d.querySelectorAll(".y-tcard");
+    check(cards.length === 6 && /AD 960/.test(cards[0].textContent) && /Medieval/.test(cards[0].textContent) && /Early modern/.test(cards[2].textContent) && /Recent|Industrial/.test(cards[5].textContent), "a timeline in pictures, coloured by era: " + [].map.call(cards, function(c) { return c.querySelector("b").textContent; }).join(" · "));
+    cards[1].click();
+    await until(function() { return /Peasants' Revolt/.test(txt("y-info-text")); }, 3000, "the place's story");
+    check(!d.getElementById("y-info").hidden && /Savoy Palace · 1245–1381/.test(txt("y-info-title")), "tap a card: its picture and story");
+    d.getElementById("y-info-x").click();
+
+    // ---- 2. Old pictures. ----
+    check(d.querySelectorAll(".y-pic").length === 2 && /1750/.test(txt("y-place")), "two dated old pictures (not the modern one)");
+
+    // ---- The climate, then and now. ----
+    check(d.querySelectorAll('[data-pred="climate"]').length === 3 && !d.getElementById("y-clim"), "asked to predict the climate first");
+    d.querySelector('[data-pred="climate"][data-v="warmer"]').click();
+    check(/Right\. 2025 averaged 11\.7 °C, 1950 10\.0 °C: 1\.7 °C warmer/.test(txt("y-place").replace(/\d{4} averaged/, "2025 averaged")) && d.getElementById("y-clim"), "climate: 1.7 °C warmer, with the monthly chart");
+
+    // ---- 🧊 The Ice Age and 🦕 deep time, on the time machine. ----
+    tmTo(function(s) { return s.kind === "ice"; });
+    d.getElementById("y-tm-now").click();
+    d.getElementById("y-jump-history").click();
+    check(Y.tmStop().kind === "year" && Y.tmStop().year < 1245 && Y.pins.getLayers().length === 1, "🏛 history: jumps to the oldest place's time (" + Y.tmStop().label + ")");
+    d.getElementById("y-tm-now").click();
+    d.getElementById("y-jump-ice").click();
+    check(Y.tmStop().kind === "ice", "🧊 Ice Age: one tap");
+    d.getElementById("y-tm-now").click();
+    tmTo(function(s) { return s.kind === "ice"; });
+    check(Y.iceLayer.getLayers().length === 6 && !d.getElementById("y-banner").hidden && /20,000 years ago/.test(txt("y-banner-t")) && Y.pins.getLayers().length === 0 && Y.missions.ice, "the Ice Age: the ice sheets on the map");
+    tmTo(function(s) { return s.ma === 66; });
+    await until(function() { return Y.coasts[66]; }, 3000, "the continents 66 million years ago");
+    check(!d.getElementById("y-deep").hidden && /66 million years ago/.test(txt("y-banner-t")) && /45°|41°/.test(txt("y-banner-x")) && Y.missions.dino, "66 million years ago: the continents then, with your land");
+    check(txt("y-head") === "6 of 6" && /Mission done \(6 of 6\)/.test(txt("y-mission-n")) && /See the whole story/.test(txt("y-mission-next")), "all six missions done");
+    d.getElementById("y-mission-next").click();
+    check(Y.panels.resultsVisible(), "…and the whole story opens");
+    d.getElementById("y-tm-now").click();
+    check(d.getElementById("y-deep").hidden && Y.iceLayer.getLayers().length === 0, "back to today");
+
+    // ---- 3. The Ice Age. ----
+    d.querySelector('[data-pred="ice"][data-v="no"]').click();
+    check(/mammoths/.test(txt("y-place")) && /120 m lower/.test(txt("y-place")) && d.getElementById("y-icemap"), "no ice sheet here: tundra, the sea lower, and a map of the ice sheets");
+
+    // ---- 4. Deep time. ----
+    d.querySelector('[data-pred="deep"][data-v="south"]').click();
+    check(/Right: 250 million years ago it was 31° further south than today/.test(txt("y-place")), "250 million years ago: 31° further south");
+    await until(function() { return Y.coasts[250]; }, 3000, "the continents then");
+    d.querySelector('[data-ma="400"]').click();
+    check(/400 million years ago/.test(txt("y-place")) && /28° S/.test(txt("y-place")) && /other hemisphere/.test(txt("y-place")), "400 million years ago: in the southern hemisphere");
+    check(d.getElementById("y-copy"), "a timeline to copy");
+    check(/Westminster Abbey/.test(Y.report()) && /GPlates/.test(Y.report()) && /Thames Group/.test(Y.report()) && /8,799,728/.test(Y.report()), "the timeline report");
+    if (q.get("show") === "panel") { d.querySelector('[data-ma="250"]').click(); await wait(1500); return done(true, "showing"); }
+
+    // ---- 📷 Look through time (with an old picture). ----
+    var pic = d.createElement("canvas"); pic.width = 640; pic.height = 480; var pg = pic.getContext("2d"); pg.fillStyle = "#87a8c8"; pg.fillRect(0, 0, 640, 300); pg.fillStyle = "#6b7280"; pg.fillRect(0, 300, 640, 180);
+    Y.testSource = pic;
+    d.querySelector(".y-pic").click();
+    check(!d.getElementById("y-pic").hidden && /1750/.test(txt("y-pic-cap")), "a picture: " + txt("y-pic-cap"));
+    d.getElementById("y-pic-cam").click();
+    await wait(300);
+    check(Y.cam && !d.getElementById("y-cam").hidden && !d.getElementById("y-op-row").hidden && txt("y-cam-cap") === "Today", "the camera, with the old picture held up against today");
+    var st = Y.stops(), ts = d.getElementById("y-time"), at = function(pred) { return st.findIndex(pred); };
+    ts.value = String(at(function(s) { return s.year === 1300; })); await wait(200);
+    check(txt("y-cam-cap") === "In 1300" && /2 of the places/.test(txt("y-cam-sub")), "1300: " + txt("y-cam-sub").slice(0, 60));
+    ts.value = String(at(function(s) { return s.kind === "ice"; })); await wait(200);
+    check(/tundra/i.test(txt("y-cam-cap")), "the Ice Age: " + txt("y-cam-cap"));
+    ts.value = String(at(function(s) { return s.ma === 66; })); await wait(200);
+    check(/66 million years ago/.test(txt("y-cam-cap")) && /dinosaurs/.test(txt("y-cam-cap")), "deep time: " + txt("y-cam-cap"));
+    if (q.get("show") === "cam") { ts.value = String(at(function(s) { return s.year === 1300; })); await wait(600); return done(true, "showing"); }
+    d.getElementById("y-cam-x").click();
+    check(!Y.cam && d.getElementById("y-cam").hidden, "back to the map");
+
+    // ---- Go anywhere: search by name, a position, a famous place. ----
+    d.getElementById("y-q").value = "Rome";
+    d.getElementById("y-search").requestSubmit();
+    await until(function() { return !d.getElementById("y-found").hidden; }, 10000, "search results");
+    var found = d.querySelectorAll("#y-found .y-found-item");
+    check(found.length === 2 && /Lazio, Italy/.test(found[0].textContent) && /Georgia/.test(found[1].textContent), "searching Rome: two places to choose from");
+    found[0].click();
+    await until(function() { return Y.place && Math.abs(Y.place.lat - 41.8933) < 1e-6 && Y.data.items; }, 5000, "going to Rome");
+    check(!Y.place.mine && d.getElementById("y-found").hidden && /A place you chose/.test(txt("y-summary")), "went to Rome, Italy");
+    d.getElementById("y-q").value = "Nowhereville";
+    d.getElementById("y-search").requestSubmit();
+    await until(function() { return /Couldn't find Nowhereville/.test(txt("y-toast")); }, 10000, "not found");
+    check(true, "an unknown place: " + txt("y-toast"));
+    d.getElementById("y-q").value = "29.979 N, 31.134 E";
+    d.getElementById("y-search").requestSubmit();
+    await wait(100);
+    check(Math.abs(Y.place.lat - 29.979) < 1e-9 && Math.abs(Y.place.lon - 31.134) < 1e-9, "a typed position: 29.979 N, 31.134 E");
+    check(d.querySelectorAll("#y-picks .pill-btn").length === 8, "8 famous places to jump to");
+    [].filter.call(d.querySelectorAll("#y-picks .pill-btn"), function(b) { return /Machu Picchu/.test(b.textContent); })[0].click();
+    check(Math.abs(Y.place.lat + 13.1631) < 1e-6, "jumped to Machu Picchu");
+
+    // ---- Another place, chosen on the map. ----
+    Y.setPlace(48.8584, 2.2945, false);
+    await until(function() { return Y.data.items && Y.place.name; }, 10000, "the other place");
+    check(!Y.place.mine && /A place you chose/.test(txt("y-summary")) && Object.keys(Y.preds).length === 0 && txt("y-head") === "0 of 6" && /Mission 1 of 6/.test(txt("y-mission-n")) && Object.keys(Y.missions).length === 0, "a new place: new missions and predictions");
+
+    // ---- Chat. ----
+    var panel = d.querySelector("#screen-history .panel.chat");
+    d.querySelector("#screen-history .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "how do we know where the continents were?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/magnetic/.test(bots[bots.length - 1].textContent), "the chat explains how plates are traced");
+    before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "take me to Rome";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return !d.getElementById("y-found").hidden; }, 10000, "the chat searching");
+    check(d.getElementById("y-q").value === "Rome", "the chat can take you to a place: searched " + d.getElementById("y-q").value);
+    d.querySelector("#y-found .y-found-item").click();
+    panel.querySelector('[aria-label="Close chat"]') && panel.querySelector('[aria-label="Close chat"]').click();
+
+    w.location.hash = "#/";
+    await wait(200);
+    check(!Y.cam, "leaving closes the camera");
+    done(true, log.length + " checks");
+  } catch (e) {
+    var dd = Y && Y.data || {};
+    done(false, e.message + " [" + ["items", "pics", "people", "story", "climate", "profile", "rock", "city"].map(function(k) { return k + ":" + (dd[k] === undefined ? "undef" : dd[k] === null ? "null" : "ok"); }).join(" ") + " name:" + (Y && Y.place && Y.place.name) + " busy:" + (Y && Y.busy) + "]");
+  }
+};
+f.src = "../app/index.html?test#/history";
+</script>
+</body></html>

@@ -1,0 +1,236 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Laser maze smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays the laser maze (app/index.html#/maze) in the side view, the way a
+     child would with a finger: all four stages of Part 1. The mirror is
+     turned by its handle; the furniture is boxed by dragging; the coin in
+     the tank is found by turning the mirror (and the reading must give
+     water's n = 1.33); the fiber is drawn round a gentle bend (carries) and
+     a sharp one (leaks). Then the chat, Results and the laws, and the room
+     view's 3D scene drawn once without AR (three.js from the CDN).
+     It starts the side view without the camera (the picture is only a
+     backdrop). ?headless swaps animation frames for a timer; ?quiet hides this box;
+     ?pause=1…4 stops after that stage, to look at it.
+     Title ends PASS or FAIL. -->
+<iframe id="app" style="width:1180px;height:820px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); }
+var w, d, M, cv;
+
+/* Metres in the side view → a point on the screen (client px). */
+function px(p) {
+  var r = cv.getBoundingClientRect(), s = 2 / cv.clientHeight;
+  return { x: r.left + p[0] / s, y: r.top + cv.clientHeight - p[1] / s };
+}
+function fr(fx, fy) { var r = cv.getBoundingClientRect(); return { x: r.left + fx * r.width, y: r.top + fy * r.height }; }
+function ptr(type, p) { cv.dispatchEvent(new w.PointerEvent(type, { clientX: p.x, clientY: p.y, pointerId: 7, pointerType: "touch", isPrimary: true, bubbles: true })); }
+async function tapAt(p) { ptr("pointerdown", p); await wait(30); ptr("pointerup", p); await wait(60); }
+async function dragPath(pts) {
+  ptr("pointerdown", pts[0]);
+  for (var i = 1; i < pts.length; i++) { await wait(8); ptr("pointermove", pts[i]); }
+  ptr("pointerup", pts[pts.length - 1]); await wait(80);
+}
+var V = function(a, b, k) { return [a[0] + b[0] * k, a[1] + b[1] * k, 0]; };
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    M = w.__maze;
+    if (!M) return done(false, "no test hook");
+    check(!d.getElementById("screen-maze").hidden, "the maze screen shows");
+    check(d.querySelector('[data-law-line="maze"]').textContent.indexOf("Snell") > 0, "start card names the laws");
+    // The side view without a camera (the picture is only a backdrop; everything else is the same).
+    M.mode = "side"; d.getElementById("z-start").hidden = true; d.getElementById("z-wrap").classList.add("touch-play");
+    M.setStage(0); M.run();
+    cv = d.getElementById("z-canvas");
+    log.push("canvas " + cv.clientWidth + "×" + cv.clientHeight + " css px = " + (2 * cv.clientWidth / cv.clientHeight).toFixed(2) + " × 2 m");
+
+    // ---- Stage 1: one mirror. ----
+    check(M.stage().id === "reflect" && M.step() === "laser", "stage 1 asks for the laser");
+    await tapAt(fr(0.12, 0.45));
+    check(M.world.laser && M.world.laser.dir[0] === 1, "laser placed, shining right");
+    await tapAt(fr(0.12, 0.45));            // a second tap there is a detector in line: refused
+    check(!M.world.detector && M.step() === "detector", "a detector right on the laser is refused");
+    await tapAt(fr(0.6, 0.85));
+    check(M.world.detector && M.world.detector.normal[1] === 1, "detector placed below the beam, facing up");
+    await tapAt(fr(0.3, 0.2));
+    check(M.world.mirrors.length === 0, "a tap off the beam doesn't make a mirror");
+    var det = M.world.detector, ly = M.world.laser.pos[1];
+    await tapAt(px([det.pos[0], ly, 0]));
+    check(M.world.mirrors.length === 1, "a tap on the beam puts a mirror there");
+    var m = M.world.mirrors[0];
+    check(Math.abs(m.pos[1] - ly) < 1e-6, "the mirror sits right on the beam");
+    await wait(100);
+    check(!M.doneNow, "not solved before turning it");
+    // Turn it by its handle so it faces down-left: the beam goes straight down.
+    var knob = V(m.pos, m.normal, 0.2), want = V(m.pos, [-Math.SQRT1_2, -Math.SQRT1_2, 0], 0.2), steps = [];
+    for (var i = 0; i <= 12; i++) steps.push(px([knob[0] + (want[0] - knob[0]) * i / 12, knob[1] + (want[1] - knob[1]) * i / 12, 0]));
+    await dragPath(steps);
+    await until(function() { return M.doneNow; }, 3000, "stage 1 solved by turning the mirror");
+    var r1 = M.records[M.records.length - 1];
+    check(Math.abs(r1.mirrors[0].inDeg - 45) < 3 && Math.abs(r1.mirrors[0].inDeg - r1.mirrors[0].outDeg) < 1e-6, "45° in, 45° out (" + r1.mirrors[0].inDeg.toFixed(1) + "°)");
+    check(d.getElementById("z-beam").textContent.indexOf("in") >= 0 && !d.getElementById("z-next").hidden, "beam chip says in; Next stage shows");
+    check(d.getElementById("z-status").textContent.indexOf("You did it") >= 0, "status cheers");
+
+    if (q.get("pause") === "1") return done(true, "paused after stage 1");
+    // ---- Stage 2: periscope over boxed furniture. ----
+    d.getElementById("z-next").click();
+    check(M.stage().id === "periscope" && M.step() === "furniture", "stage 2 asks for the furniture");
+    await dragPath([fr(0.42, 0.55), fr(0.5, 0.75), fr(0.56, 0.98)]);
+    var b = M.world.blockers[0];
+    check(b && b.half[1] > 0.1, "furniture boxed (" + (2 * b.half[0]).toFixed(2) + " × " + (2 * b.half[1]).toFixed(2) + " m)");
+    await tapAt(fr(0.62, 0.3));
+    check(M.world.laser && M.blockedDirect && M.world.laser.dir[0] === -1 && M.world.laser.pos[1] < b.center[1] + b.half[1],
+      "a laser clicked high on the far side is moved down and aimed at the furniture");
+    d.getElementById("z-redo").click();
+    await dragPath([fr(0.42, 0.55), fr(0.5, 0.75), fr(0.56, 0.98)]);
+    b = M.world.blockers[0];
+    await tapAt(fr(0.1, 0.85));
+    check(M.world.laser && M.blockedDirect, "laser placed low; the furniture blocks it");
+    await tapAt(fr(0.3, 0.3));
+    check(!M.world.detector, "a detector on the near side is refused");
+    await tapAt(fr(0.85, 0.3));
+    check(M.world.detector && M.world.detector.normal[0] === -1, "detector beyond the furniture, high, facing back");
+    await wait(80);
+    check(M.res.end.type === "blocked", "the beam hits the furniture");
+    var L = M.world.laser, D = M.world.detector, x1 = L.pos[0] + 0.4;
+    await tapAt(px([x1, L.pos[1], 0]));
+    M.world.mirrors[0].normal = [-Math.SQRT1_2, Math.SQRT1_2, 0]; M.version++;
+    await wait(80);
+    await tapAt(px([x1, D.pos[1], 0]));
+    check(M.world.mirrors.length === 2, "two mirrors");
+    M.world.mirrors[1].normal = [Math.SQRT1_2, -Math.SQRT1_2, 0]; M.version++;
+    await until(function() { return M.doneNow; }, 3000, "stage 2 solved: up and over");
+
+    if (q.get("pause") === "2") return done(true, "paused after stage 2");
+    // ---- Stage 3: the coin in the water. ----
+    d.getElementById("z-next").click();
+    check(M.stage().id === "refract" && M.step() === "tank", "stage 3 asks for the tank");
+    await tapAt(fr(0.55, 0.92));
+    var tk = M.world.tanks[0], coin = M.world.detector;
+    check(tk && coin && coin.coin, "tank on the table, a coin at its bottom");
+    await tapAt(fr(0.1, 0.95));
+    check(M.world.laser && M.world.laser.pos[1] >= tk.center[1] + tk.half[1] + 0.12, "a laser clicked below the tank's top is moved up");
+    M.world.laser.pos = [M.world.laser.pos[0], 1.0, 0]; M.version++;
+    await wait(120);
+    var turnTo = function(mir, a) { mir.normal = [Math.cos(a * Math.PI / 180), Math.sin(a * Math.PI / 180), 0]; M.version++; M.evaluate(null); };
+    await tapAt(px([coin.pos[0], M.world.laser.pos[1], 0]));
+    var mm = M.world.mirrors[0];
+    check(!!mm, "mirror right over the coin");
+    turnTo(mm, -135);
+    check(M.res.reached && !M.doneNow && M.check.why === "straightDown", "straight down onto the coin doesn't count (" + M.res.end.type + ", " + (M.check && M.check.why) + ", in " + (M.res.events[1] ? M.res.events[1].inDeg.toFixed(1) : "-") + ")");
+    check(/slant/.test(d.getElementById("z-status").textContent) || (M.hint(), /slant/.test(d.getElementById("z-status").textContent)), "the hint asks for a slant");
+    // Off to the side (toward the tank's middle), so the light goes in at a slant.
+    mm.pos = [coin.pos[0] + (coin.pos[0] < tk.center[0] ? 0.45 : -0.45), mm.pos[1], 0]; M.version++;
+    var found = null;
+    for (var a = -180; a < 180 && found == null; a += 0.1) {
+      turnTo(mm, a);
+      if (M.res.reached && M.doneNow) found = a;
+    }
+    if (found == null) log.push("debug laser " + JSON.stringify(M.world.laser) + " mirror " + JSON.stringify(mm.pos) + " coin " + JSON.stringify(coin.pos) + " tank " + JSON.stringify(tk.center) + " " + JSON.stringify(tk.half) + " step " + M.step());
+    check(found != null, "turning the mirror finds the coin (at " + (found || 0).toFixed(1) + "°)");
+    await until(function() { return M.solved.refract; }, 3000, "stage 3 solved");
+    var r3 = M.records[M.records.length - 1].refract;
+    check(r3 && Math.abs(r3.n - 1.33) < 0.005, "the angles give water's n = " + (r3 && r3.n.toFixed(3)) + " (in " + (r3 && r3.inDeg.toFixed(1)) + "°, out " + (r3 && r3.outDeg.toFixed(1)) + "°)");
+    check(r3.inDeg >= 20, "into the water at a slant");
+    check(r3.missCm > 0.2, "aiming straight would have missed by " + r3.missCm.toFixed(1) + " cm");
+
+    if (q.get("pause") === "3") return done(true, "paused after stage 3");
+    // ---- Stage 4: the fiber. ----
+    d.getElementById("z-next").click();
+    check(M.stage().id === "fiber", "stage 4");
+    await tapAt(fr(0.08, 0.6));
+    var Lf = M.world.laser, y0 = Lf.pos[1], x0 = Lf.pos[0] + 0.25, R = 0.6;
+    // Detector at the end of a quarter circle that turns the beam up; it faces down, like on a shelf's underside.
+    await tapAt(px([x0 + 0.3 + R, y0 + R + 0.35, 0]));
+    check(M.world.detector && M.world.detector.normal[1] === -1, "detector up high, facing down");
+    var path = [];
+    for (var k = 0; k <= 10; k++) path.push(px([x0 + k * 0.03, y0, 0]));
+    for (var j = 1; j <= 24; j++) { var th = j / 24 * Math.PI / 2; path.push(px([x0 + 0.3 + R * Math.sin(th), y0 + R - R * Math.cos(th), 0])); }
+    for (var k2 = 1; k2 <= 3; k2++) path.push(px([x0 + 0.3 + R, y0 + R + k2 * 0.04, 0]));
+    await dragPath(path);
+    check(M.world.fibers.length === 1 && M.fiberDone, "fiber drawn from the beam to the detector");
+    await until(function() { return M.solved.fiber; }, 3000, "stage 4 solved: the fiber carries the light");
+    var r4 = M.records[M.records.length - 1].fiber;
+    check(r4.wallDeg > r4.criticalDeg && r4.minR >= r4.needR, "at the tightest bend, wall " + r4.wallDeg.toFixed(1) + "° > critical " + r4.criticalDeg.toFixed(1) + "°, bend " + (r4.minR * 100).toFixed(0) + " ≥ " + (r4.needR * 100).toFixed(0) + " cm");
+    if (q.get("pause") === "4") return done(true, "paused after stage 4");
+    // A sharp corner leaks.
+    var pts = [[x0, y0, 0], [x0 + 0.3 + R, y0, 0], [x0 + 0.3 + R, y0 + 0.35, 0]].concat(M.fiberEnd(M.world.detector.pos, 1));
+    M.setFiber(pts, true);
+    await wait(150);
+    var fe = M.res.events.filter(function(e) { return e.type === "fiber"; })[0];
+    check(fe && !fe.guided && fe.reason === "bend", "a sharp corner leaks");
+    check(/sharp bend.*less than the critical/.test(d.getElementById("z-status").textContent), "and the status says why");
+    // Steep entry leaks.
+    M.setFiber([[x0, y0, 0], [x0 + 0.1, y0 + 0.12, 0], [x0 + 0.2, y0 + 0.24, 0]], false);
+    M.evaluate(null);
+    fe = M.res.events.filter(function(e) { return e.type === "fiber"; })[0];
+    check(fe && fe.reason === "angle" && fe.entryDeg > 45, "entering at " + (fe ? fe.entryDeg.toFixed(0) : "?") + "° leaks: outside the acceptance cone");
+
+    // ---- Chat, Results, laws. ----
+    var panel = d.querySelector("#screen-maze .panel.chat");
+    d.querySelector("#screen-maze .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "go to the periscope stage";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat reply");
+    check(M.stageIx === 1, "the chat switched to the periscope");
+    before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "how does a fiber carry light?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/critical angle/.test(bots[bots.length - 1].textContent), "the chat explains the fiber");
+    panel.querySelector('[aria-label="Close chat"]') && panel.querySelector('[aria-label="Close chat"]').click();
+    d.querySelector("#screen-maze .open-results").click();
+    await wait(150);
+    check(d.getElementById("z-head").textContent === "4 of 4", "Results: 4 of 4 solved");
+    check(/law of reflection/.test(d.getElementById("z-summary").textContent) && /n = 1\.33/.test(d.getElementById("z-summary").textContent), "the summary names reflection and water's n");
+    check(d.querySelectorAll('[data-laws="maze"] .law').length === 4, "four law cards");
+    check(d.getElementById("z-rows").children.length >= 4, "a row per solved stage");
+    check(d.querySelectorAll("#z-stage button.solved").length === 4, "all four stage buttons ticked");
+
+    // ---- The room view's 3D scene, once, without AR. ----
+    if (!q.has("no3d")) {
+      try {
+        var mod = await import("../app/mazexr.js");
+        var c3 = d.createElement("canvas"); c3.width = 320; c3.height = 240;
+        M.setStage(0);
+        M.mode = "room";
+        M.placeLaser([-1, 1, 0], [1, 0, 0]);
+        M.placeDetector([0, 1, 1.2], [0, 0, -1]);
+        M.addMirror([0, 1, 0], [-Math.SQRT1_2, 0, Math.SQRT1_2]);
+        var pr = await mod.previewRoom(M, c3);
+        M.mode = "side";
+        check(pr.meshes > 5 && pr.beams >= 2, "room view builds: " + pr.meshes + " meshes, " + pr.beams + " beam legs");
+        check(M.res.reached, "and the room beam reaches the detector");
+      } catch (e3) {
+        M.mode = "side";
+        log.push("WARN room view preview skipped: " + (e3 && e3.message || e3));
+        if (!/WebGL|context|fetch|import/i.test(String(e3 && e3.message || e3))) throw e3;
+      }
+    }
+    done(true, log.filter(function(l) { return l.indexOf("ok") === 0; }).length + " checks");
+  } catch (e) {
+    log.push(String(e && e.stack || e));
+    done(false, String(e && e.message || e));
+  }
+};
+f.src = "../app/index.html?test#/maze";
+</script>
+</body></html>

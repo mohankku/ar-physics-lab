@@ -1,0 +1,231 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Build an adder smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto;z-index:9}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays Build an adder (app/index.html#/logic) with a finger instead of the
+     camera: parts pinched from the tray, wires pulled pin to pin, switches
+     flipped, a loop refused, truth tables filling in, the bin and undo, the
+     three investigations with their reports, and the chat. Grabs go through
+     the same code a pinch does (grabAt / moveHand / release), and once
+     through the hand gate. ?headless swaps animation frames for a timer;
+     ?quiet hides this box; ?show=wire|table|ripple|panel stops there for a
+     screenshot. Title ends PASS or FAIL. -->
+<iframe id="app"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+f.style.width = (q.get("w") || 1180) + "px"; f.style.height = (q.get("h") || 820) + "px";
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var w, d, L;
+var txt = function(id) { return d.getElementById(id).textContent; };
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    L = w.__logic;
+    if (!L) return done(false, "no test hook");
+    check(!d.getElementById("screen-logic").hidden && !d.getElementById("lg-start").hidden && d.querySelectorAll("#lg-questions .q-question").length === 4, "the start: 3 questions and free building");
+    check(/Boole/.test(d.querySelector('[data-law-line="logic"]').textContent) && /Stibitz/.test(d.querySelector('[data-laws="logic"]').textContent), "the scientists: Boole to Stibitz");
+    d.querySelector('#lg-by [data-v="touch"]').click();
+    L.settings.slow = false;
+
+    // ---- Free building. ----
+    d.querySelector('#lg-questions [data-inv="free"]').click();
+    await wait(150);
+    check(L.mode === "touch" && d.getElementById("lg-start").hidden && L.live, "free building, with a finger");
+    var W = L.dims().W, H = L.dims().H;
+    var tray = function(k) { return L.trayAt(L.trayKinds().indexOf(k)); };
+    var drag = function(from, to) { L.grabAt(from.x, from.y); L.moveHand((from.x + to.x) / 2, (from.y + to.y) / 2); L.moveHand(to.x, to.y); return L.release(); };
+    var place = function(k, x, y) { drag(tray(k), { x: W * x, y: H * y }); return L.c.parts[L.c.parts.length - 1]; };
+    var outPin = function(p, op) { return L.pins(p).outs[op || 0]; }, inPin = function(p, ip) { return L.pins(p).ins[ip || 0]; };
+    var wire = function(a, b, ip, op) { return drag(outPin(a, op), inPin(b, ip)); };
+    var tap = function(p) { var c = L.center(p); L.grabAt(c.x, c.y); return L.release(); };
+    var settle = function() { L.settleNow(); };
+    var A = place("IN", 0.3, 0.38), B = place("IN", 0.3, 0.62), X = place("AND", 0.5, 0.5), lamp = place("OUT", 0.7, 0.5);
+    check(L.c.parts.length === 4 && A.label === "A" && B.label === "B" && lamp.label === "1", "switches A and B, an AND, lamp 1");
+    var r = wire(A, X, 0);
+    check(r && r.wired && L.c.wires.length === 1, "a wire from switch A's pin to the AND");
+    // Let go a little off the pin: it still snaps to the nearest input.
+    var p1 = inPin(X, 1); drag(outPin(B), { x: p1.x - 14, y: p1.y + 12 });
+    check(L.c.wires.length === 2 && L.c.wires[1].ip === 1, "let go near the pin: it snaps on");
+    wire(X, lamp);
+    settle();
+    check(L.seen[lamp.id] && Object.keys(L.seen[lamp.id].rows).length === 1 && L.seen[lamp.id].rows[0] === 0, "lamp 1 writes down row 00: off");
+    // A real pinch: the hand jitters while closed, and opening the fingers moves the point.
+    var ac = L.center(A), jit = [[0, 0, 1], [0, 0, 0], [4, -3, 0], [-6, 5, 0], [9, 2, 0], [14, 8, 1], [14, 8, 1]];
+    for (var j = 0; j < jit.length; j++) { L.testHand = { x: (ac.x + jit[j][0]) / W, y: (ac.y + jit[j][1]) / H, open: jit[j][2] }; await wait(80); }
+    delete L.testHand;
+    check(A.on === 1 && Math.abs(L.center(A).x - ac.x) < 1, "a jittery real pinch on switch A: it flips, and stays put");
+    var ac2 = L.center(A); L.grabAt(ac2.x, ac2.y); L.moveHand(ac2.x + 120, ac2.y + 60); L.release();
+    check(A.on === 1 && L.center(A).x > ac2.x + 100, "carrying a switch away moves it, without flipping it");
+    L.grabAt(L.center(A).x, L.center(A).y); L.moveHand(ac2.x, ac2.y); L.release();
+    tap(A); settle();
+    var kc = L.center(A), sz = L.size("IN"); L.grabAt(kc.x + sz.w / 2 - 12, kc.y); L.release();
+    check(A.on === 1, "a pinch on the switch's right end flips it (its pin doesn't steal the pinch)");
+    tap(A); settle();
+    tap(A); settle(); tap(B);
+    check(L.timing && L.timing.ticks === 0, "flipping a switch starts the gate-delay count");
+    settle();
+    check(G_on(lamp) && L.lastTicks === 1, "A and B on: the lamp lights, 1 gate delay later");
+    if (q.get("show") === "wire") { L.settings.slow = true; tap(A); await wait(500); return done(true, "showing"); }
+    check(!L.seen[lamp.id].done, "3 rows tried (00, 10, 11): not finished yet");
+    tap(A); settle();
+    check(L.seen[lamp.id].done && L.seen[lamp.id].fn.name === "AND" && /AND of A, B/.test(txt("lg-toast")), "all 4 rows: lamp 1 is AND: " + txt("lg-toast"));
+    // A loop is refused.
+    var N = place("NOT", 0.5, 0.25);
+    wire(X, N);
+    r = wire(N, X, 0);
+    check(r && r.refused === "loop" && /loop/.test(txt("lg-toast")) && G.wireInto(L.c, X.id, 0).from === A.id, "NOT back into the AND: a loop, refused");
+    // Pull a wire off an input, then undo.
+    var ip = inPin(N); drag(ip, { x: W * 0.6, y: H * 0.1 });
+    check(!G.wireInto(L.c, N.id, 0), "pinch an input and pull away: the wire comes off");
+    d.getElementById("lg-undo").click();
+    check(G.wireInto(L.c, N.id, 0), "↶ undo: it's back");
+    var c0 = L.center(N); drag(c0, L.binAt());
+    check(!L.c.parts.some(function(p) { return p.kind === "NOT"; }) && L.c.wires.every(function(x) { return x.to !== N.id; }), "the NOT in the bin, with its wire");
+    // Hover, through the hand gate.
+    var tp = tray("XOR");
+    L.testHand = { x: tp.x / W, y: tp.y / H, open: 1 }; await wait(150);
+    check(L.hover && L.hover.kind === "tray" && L.hover.what === "XOR", "an open hand over the tray: XOR highlighted before the pinch");
+    L.testHand = { x: tp.x / W, y: tp.y / H, open: 0 }; await wait(150);
+    L.testHand = { x: 0.55, y: 0.8, open: 0 }; await wait(150);
+    L.testHand = { x: 0.55, y: 0.8, open: 1 }; await wait(150);
+    delete L.testHand;
+    var xo = L.c.parts[L.c.parts.length - 1];
+    check(xo.kind === "XOR" && Math.abs(xo.x - 0.55) < 0.01, "with a pinching hand: an XOR carried to the bench");
+    if (q.get("show") === "table") { await wait(600); return done(true, "showing"); }
+    d.getElementById("lg-clear").click();
+    check(L.c.parts.length === 0 && L.made.length === 1 && !L.panels.resultsVisible(), "clear the bench (the results stay); Results starts closed");
+    // 🔢 Try every row: the switches count 00, 01, 10, 11 by themselves.
+    await wait(100);
+    check(d.getElementById("lg-every").hidden, "no switches: no 🔢 Try every row");
+    L.build("or");
+    var orLamp = L.c.parts.filter(function(p) { return p.kind === "OUT"; })[0];
+    await wait(100);
+    check(!d.getElementById("lg-every").hidden, "switches on the bench: 🔢 Try every row");
+    d.getElementById("lg-every").click();
+    check(L.counting && L.c.parts.filter(function(p) { return p.kind === "IN"; }).every(function(p) { return !p.on; }), "it starts at row 00");
+    await until(function() { return !L.counting; }, 8000, "every row tried");
+    check(L.seen[orLamp.id].done && L.seen[orLamp.id].fn.name === "OR" && /Every row tried: 4 rows/.test(txt("lg-status")), "every row tried by itself: the lamp is OR");
+    L.build("and"); d.getElementById("lg-every").click();
+    check(!L.counting && /too many/.test(txt("lg-toast")), "4 switches: too many rows to count through");
+    d.getElementById("lg-clear").click();
+
+    // ---- Investigation 1: can gates add? ----
+    d.getElementById("lg-new").click();
+    d.querySelector('#lg-questions [data-inv="adder"]').click();
+    check(!d.getElementById("lg-plan").hidden && d.getElementById("lg-start").hidden && d.querySelectorAll("#lg-predict-opts button").length === 3, "question: predict first");
+    d.querySelector('#lg-predict-opts [data-v="carry"]').click();
+    d.getElementById("lg-why-in").value = "2 is 10 in binary";
+    d.getElementById("lg-predict-next").click();
+    check(/What you change/.test(txt("lg-method-list")), "the method");
+    d.getElementById("lg-method-go").click();
+    check(!d.getElementById("lg-hud").hidden && /Next: a half adder/.test(txt("lg-hud-next")) && L.trayKinds().indexOf("NAND") < 0 && L.trayKinds().indexOf("XOR") >= 0, "the hint and this question's tray: " + txt("lg-hud-next").slice(0, 40));
+    A = place("IN", 0.3, 0.38); B = place("IN", 0.3, 0.62);
+    var xr = place("XOR", 0.5, 0.38), an = place("AND", 0.5, 0.62), ls = place("OUT", 0.7, 0.38), lc = place("OUT", 0.7, 0.62);
+    wire(A, xr, 0); wire(B, xr, 1); wire(A, an, 0); wire(B, an, 1); wire(xr, ls); wire(an, lc);
+    settle(); tap(B); settle(); tap(A); settle(); tap(B); settle();
+    check(L.inv.got.half && /✓ half adder/.test(txt("lg-hud-needs")) && /Next: a full adder/.test(txt("lg-hud-next")), "a half adder: XOR and AND over every row");
+    tap(B); settle();
+    check(G_on(lc) && !G_on(ls), "1 + 1: the carry lamp on, the sum off: 10");
+    L.build("full adder");
+    var ins = L.c.parts.filter(function(p) { return p.kind === "IN" && /^[A-Z]$/.test(p.label); }).slice(-3);
+    settle();
+    for (var row = 1; row < 8; row++) { var bits = [row >> 2 & 1, row >> 1 & 1, row & 1]; ins.forEach(function(p, i) { if (p.on !== bits[i]) tap(p); }); settle(); }
+    await until(function() { return L.inv.stage === "done"; }, 2000, "investigation 1 done");
+    check(/4 of 4 rows/.test(txt("lg-rep-result")) && /8 of 8 rows/.test(txt("lg-rep-result")) && /support your prediction/.test(txt("lg-rep-concl")), "results: " + txt("lg-rep-result").slice(0, 60));
+    check(!d.getElementById("lg-graph-wrap").hidden && d.getElementById("lg-graph").width > 0 && /1 of 3/.test(txt("lg-head")), "a graph, 1 of 3 done");
+    d.querySelector("#screen-logic .panel.results [data-close]").click();
+
+    // ---- Investigation 2: does a longer adder take longer? ----
+    d.getElementById("lg-new").click();
+    d.querySelector('#lg-questions [data-inv="ripple"]').click();
+    d.querySelector('#lg-predict-opts [data-v="same"]').click();
+    d.getElementById("lg-predict-next").click(); d.getElementById("lg-method-go").click();
+    check(L.c.parts.length === 0 && L.trayKinds().join() === "BIT" && !d.getElementById("lg-carry").hidden, "a fresh bench, a tray of bits, ⚡ Longest carry");
+    drag(tray("BIT"), { x: W * 0.6, y: H * 0.5 });
+    check(L.c.parts.filter(function(p) { return p.kind === "FA"; }).length === 1 && L.c.wires.length === 4 && L.c.parts.length === 5, "bit 0: two switches, a full adder, a sum lamp and a carry lamp, wired");
+    var sw = function(lab) { return L.c.parts.filter(function(p) { return p.label === lab; })[0]; };
+    tap(sw("A0")); settle(); tap(sw("B0")); settle();
+    check(L.inv.got["1"] && L.inv.got["1"].ticks === 2, "1 bit, 1 + 1: settled after 2 gate delays");
+    for (var k = 1; k < 4; k++) {
+      drag(tray("BIT"), { x: W * 0.5, y: H * 0.5 });
+      var fas = L.c.parts.filter(function(p) { return p.kind === "FA"; });
+      if (k === 1) {
+        L.longestCarry(); settle();
+        check(/isn't connected/.test(txt("lg-status")) && !L.inv.got["2"], "2 bits, carry not wired: no measurement");
+      }
+      wire(fas[k - 1], fas[k], 2, 1);
+      L.longestCarry(); settle();
+    }
+    check(G.chain(L.c).length === 4 && L.inv.got["4"] && L.inv.got["4"].ticks === 8, "4 bits: 8 gate delays");
+    var carries = L.c.parts.filter(function(p) { return p.carry; }), top = carries[0];
+    check(carries.length === 1 && top.label === "S4" && G.wireInto(L.c, top.id, 0).from === G.chain(L.c)[3] && G_on(top) && !G_on(sw("S0")), "1111 + 0001 = 10000: one carry lamp, S4, on the newest bit, lit");
+    await until(function() { return L.inv.stage === "done"; }, 2000, "investigation 2 done");
+    check(/1 bit: 2 gate delays; 2 bits: 4/.test(txt("lg-rep-result")) && /added 2 gate delays/.test(txt("lg-rep-result")) && /don't support/.test(txt("lg-rep-concl")), "2 more per bit; a wrong prediction: " + txt("lg-rep-result").slice(0, 60));
+    if (q.get("show") === "ripple") { d.querySelector("#screen-logic .panel.results [data-close]").click(); L.settings.slow = true; L.longestCarry(); await wait(1500); return done(true, "showing"); }
+    d.querySelector("#screen-logic .panel.results [data-close]").click();
+    d.getElementById("lg-undo").click();
+    check(L.c.parts.filter(function(p) { return p.carry; }).length === 1, "undo keeps the carry lamp");
+
+    // ---- Investigation 3: NAND only. ----
+    d.getElementById("lg-new").click();
+    d.querySelector('#lg-questions [data-inv="nand"]').click();
+    d.querySelector('#lg-predict-opts [data-v="yes"]').click();
+    d.getElementById("lg-predict-next").click(); d.getElementById("lg-method-go").click();
+    check(L.trayKinds().join() === "IN,OUT,NAND", "only NAND in the tray");
+    A = place("IN", 0.25, 0.35); B = place("IN", 0.25, 0.65);
+    var n1 = place("NAND", 0.42, 0.3), l1 = place("OUT", 0.62, 0.3);
+    wire(A, n1, 0); wire(A, n1, 1); wire(n1, l1);
+    settle(); tap(A); settle();
+    check(L.inv.got.NOT && L.inv.got.NOT.n === 1, "NOT from 1 NAND");
+    var n2 = place("NAND", 0.42, 0.55), n3 = place("NAND", 0.56, 0.55), l2 = place("OUT", 0.72, 0.55);
+    wire(A, n2, 0); wire(B, n2, 1); wire(n2, n3, 0); wire(n2, n3, 1); wire(n3, l2);
+    settle(); [B, A, B].forEach(function(p) { tap(p); settle(); });
+    check(L.inv.got.AND && L.inv.got.AND.n === 2, "AND from 2 NANDs");
+    var na = place("NAND", 0.4, 0.82), nb = place("NAND", 0.52, 0.82), n4 = place("NAND", 0.64, 0.75), l3 = place("OUT", 0.78, 0.75);
+    wire(A, na, 0); wire(A, na, 1); wire(B, nb, 0); wire(B, nb, 1); wire(na, n4, 0); wire(nb, n4, 1); wire(n4, l3);
+    settle(); [A, B, A, B].forEach(function(p) { tap(p); settle(); });
+    await until(function() { return L.inv.stage === "done"; }, 2000, "investigation 3 done");
+    check(/NOT from 1 NAND/.test(txt("lg-rep-result")) && /OR from 3 NANDs/.test(txt("lg-rep-result")) && /3 of 3/.test(txt("lg-head")), "NAND makes them all; all 3 done");
+    check(d.querySelectorAll("#lg-rows tr").length >= 4, "the table of lamps");
+    if (q.get("show") === "panel") { await wait(800); return done(true, "showing"); }
+
+    // ---- Chat. ----
+    var panel = d.querySelector("#screen-logic .panel.chat");
+    d.querySelector("#screen-logic .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "why is 1 + 1 = 10?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/carry/.test(bots[bots.length - 1].textContent), "the chat explains 1 + 1 = 10");
+    var n0 = L.c.parts.length;
+    panel.querySelector(".chat-input").value = "show me a half adder";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return L.c.parts.length > n0; }, 2000, "the chat building");
+    check(L.c.parts.filter(function(p) { return p.kind === "XOR"; }).length === 1, "the chat builds a half adder");
+
+    w.location.hash = "#/";
+    await wait(200);
+    check(!L.live && L.mode === null, "leaving stops it");
+    done(true, log.length + " checks");
+  } catch (e) { done(false, e.message + (e.stack ? " @ " + e.stack.split("\n")[1] : "")); }
+};
+var G;
+function G_on(lamp) { return G.inValue(L.c, L.vals, lamp.id, 0) === 1; }
+import("../core/logic.js").then(function(m) { G = m; f.src = "../app/index.html?test#/logic"; });
+</script>
+</body></html>
