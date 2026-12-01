@@ -432,6 +432,25 @@
           <span class="card-go">Start</span>
         </div>
       </a>
+      <a class="card card-live" href="#/colour">
+        <div class="card-art art-colour" aria-hidden="true">
+          <svg viewBox="0 0 300 140" preserveAspectRatio="xMidYMid meet">
+            <defs><linearGradient id="clRain" x1="0" x2="1"><stop offset="0" stop-color="#7a00c8"/><stop offset="0.2" stop-color="#0030ff"/><stop offset="0.4" stop-color="#00d8ff"/><stop offset="0.55" stop-color="#3cff00"/><stop offset="0.7" stop-color="#ffe600"/><stop offset="0.85" stop-color="#ff7a00"/><stop offset="1" stop-color="#ff0000"/></linearGradient></defs>
+            <rect x="20" y="112" width="200" height="14" rx="3" fill="url(#clRain)"/>
+            <rect x="228" y="112" width="52" height="14" rx="3" fill="#c01890"/>
+            <g style="mix-blend-mode:screen"><circle cx="208" cy="48" r="28" fill="#ff0000"/><circle cx="240" cy="48" r="28" fill="#00ff00"/><circle cx="224" cy="74" r="28" fill="#0000ff"/></g>
+            <circle cx="70" cy="56" r="14" fill="#ff8a00" stroke="#fff" stroke-width="3"/>
+            <path d="M88 56 q10 -18 20 0 t20 0 t20 0" fill="none" stroke="#ff8a00" stroke-width="3"/>
+            <text x="110" y="92" font-size="12" fill="#fde68a" text-anchor="middle" font-family="system-ui">orange · 597 nm</text>
+          </svg>
+        </div>
+        <div class="card-body">
+          <span class="card-tag">Experiment 22 · Physics · Camera</span>
+          <h2>Colours of light</h2>
+          <p>Point the camera at anything and see where its colour sits in the rainbow, with its light wave magnified 50,000 times. Is every colour in the rainbow? Mix any colour from red, green and blue lights, and test whether inks mix like light.</p>
+          <span class="card-go">Start</span>
+        </div>
+      </a>
     </main>
 
     <section class="pro" aria-label="For engineers">
@@ -1751,6 +1770,110 @@
           <input id="b-sound" type="checkbox" checked>
         </label>
         <p class="fine">The organs and bones are placed from where the tracker finds your shoulders, hips, joints and face, at a typical adult's positions and sizes, scaled to you. Everyone is a little different inside, so they're close, not exact. It works best facing the camera, with good light. The video is analysed on this device and never uploaded.</p>
+      </div>
+    </aside>
+    <div class="scrim" hidden></div>
+  </section>
+
+  <!-- ============ Experiment 22: Colours of light ============ -->
+  <section class="screen exp" id="screen-colour" aria-label="Colours of light" hidden>
+    <div class="exp-main">
+      <div class="stage-wrap" id="cl-wrap">
+        <video id="cl-video" autoplay muted playsinline></video>
+        <canvas id="cl-canvas" aria-label="The camera picture. Tap anything to measure its colour and see its light wave, magnified, and its place in the rainbow."></canvas>
+
+        <div class="topbar">
+          <a class="round-btn" href="#/" aria-label="Back to experiments"><svg class="ic"><use href="#i-back"/></svg></a>
+          <div class="topbar-title"><span>Colours of light</span><small>Wavelength, mixing lights and inks</small></div>
+          <button class="round-btn" data-open="settings" type="button" aria-label="Settings"><svg class="ic"><use href="#i-gear"/></svg></button>
+        </div>
+
+        <div class="react-hud cl-hud" id="cl-hud" hidden>
+          <small id="cl-hud-n">Question</small>
+          <b id="cl-hud-how">Tap something colourful</b>
+        </div>
+        <div class="toast" id="cl-toast" aria-live="polite"></div>
+
+        <div class="pop fact plan" id="cl-plan" hidden>
+          <b id="cl-plan-q">Question</b>
+          <div id="cl-predict">
+            <p class="step-h">1 · Your prediction</p>
+            <div class="predict-opts" id="cl-predict-opts"></div>
+            <label class="why-in">Why do you think so? (optional)<input id="cl-why-in" type="text" maxlength="160" placeholder="Because…"></label>
+            <button class="pill-btn accent" id="cl-predict-next" type="button" disabled>Next: the method ›</button>
+          </div>
+          <div id="cl-method" hidden>
+            <p class="step-h">2 · The method: a fair test</p>
+            <ul class="method" id="cl-method-list"></ul>
+            <div class="plan-btns"><button class="pill-btn" id="cl-method-back" type="button">‹ Back</button> <button class="pill-btn accent" id="cl-method-go" type="button">Start ›</button></div>
+          </div>
+          <button class="pill-btn" id="cl-plan-x" type="button">✕ Close</button>
+        </div>
+
+        <div class="start-card" id="cl-start">
+          <h2>Colours of light</h2>
+          <p class="lead">Point the camera at anything: the colour, where it sits in the rainbow, and its light wave, magnified. Choose a question to investigate:</p>
+          <div class="q-questions" id="cl-questions"></div>
+          <p class="fine">You'll need: colourful things around you, and for the last question two highlighters (or felt pens) and white paper. The picture stays on your device.</p>
+          <p class="fine law-line" data-law-line="colour"></p>
+        </div>
+      </div>
+
+      <div class="dock lens-dock" id="cl-dock">
+        <p class="status" id="cl-status" role="status">Choose a question to investigate, or just look.</p>
+        <div class="dock-btns wrap lens-bar">
+          <button class="pill-btn" id="cl-mix" type="button" hidden title="Three spotlights, red, green and blue, that mix where they overlap">💡<span class="lbl"> Mix lights</span></button>
+          <button class="pill-btn" id="cl-method-show" type="button">📋<span class="lbl"> Method</span></button>
+          <button class="pill-btn" id="cl-new" type="button">⟲<span class="lbl"> New question</span></button>
+          <button class="pill-btn open-results" data-open="results" type="button" aria-label="Results"><svg class="ic"><use href="#i-chart"/></svg><span class="lbl"> Results</span> <span class="count" id="cl-count">0</span></button>
+        </div>
+      </div>
+    </div>
+
+    <aside class="panel results" aria-label="Results">
+      <div class="panel-head">
+        <h2>Results</h2>
+        <button class="round-btn flat" data-close type="button" aria-label="Close results"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="panel-body">
+        <div class="headline">
+          <small>Investigations done</small>
+          <strong id="cl-head">0 of 3</strong>
+          <p id="cl-summary"></p>
+        </div>
+        <div class="q-graph-wrap" id="cl-graph-wrap" hidden><canvas id="cl-graph" aria-label="Your colours on a graph"></canvas><small id="cl-graph-key"></small></div>
+        <div class="q-report" id="cl-report" hidden>
+          <h3>Results</h3><p id="cl-rep-result"></p>
+          <h3>Conclusion</h3><p id="cl-rep-concl"></p>
+          <h3>Why</h3><p id="cl-rep-sci"></p>
+          <h3>Is it a fair test?</h3><p id="cl-rep-fair"></p>
+          <button class="pill-btn accent" id="cl-copy" type="button">📄 Copy the lab report</button>
+        </div>
+        <table class="drops found" id="cl-table" aria-label="Every colour" hidden>
+          <thead><tr><th>colour</th><th>name</th><th>result</th></tr></thead>
+          <tbody id="cl-rows"></tbody>
+        </table>
+        <ul class="challenges" id="cl-checks"></ul>
+        <button class="pill-btn" id="cl-clear" type="button"><svg class="ic"><use href="#i-trash"/></svg> Clear results</button>
+        <div class="laws" data-laws="colour"></div>
+      </div>
+    </aside>
+
+    <aside class="panel settings" aria-label="Settings">
+      <div class="panel-head">
+        <h2>Settings</h2>
+        <button class="round-btn flat" data-close type="button" aria-label="Close settings"><svg class="ic"><use href="#i-close"/></svg></button>
+      </div>
+      <div class="panel-body">
+        <label class="row-field toggle">
+          <span>Back camera<small>Point it at things (off: the front camera, mirrored)</small></span>
+          <input id="cl-backcam" type="checkbox" checked>
+        </label>
+        <label class="row-field toggle">
+          <span>Magnified waves<small>Draw a measured colour's light wave, 50,000 × bigger</small></span>
+          <input id="cl-waves" type="checkbox" checked>
+        </label>
+        <p class="fine">A colour is the average of a small patch of the picture. Its place in the rainbow is its dominant wavelength: on the CIE 1931 colour chart, a line from white through the colour to the chart's curved edge, which is the rainbow. Pinks, purples and magentas reach the straight edge instead, so they have no wavelength of their own. Cameras adjust colours to the room's light (white balance), so keep the light the same while you compare. Differences between colours are CIE ΔE (1976): about 2 is just noticeable, under 10 is hard to tell apart.</p>
       </div>
     </aside>
     <div class="scrim" hidden></div>

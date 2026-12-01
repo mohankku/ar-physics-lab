@@ -19,6 +19,7 @@ import { Air } from "./air.js";
 import { Pulse } from "./pulse.js";
 import { Reflex } from "./react.js";
 import { Wave } from "./sound.js";
+import { Hue } from "./colour.js";
 import { Hist } from "./history.js";
 import { Mol } from "./molecule.js";
 import { Logic } from "./logic.js";
@@ -48,7 +49,8 @@ var SCREENS = {
   "history": { el: "screen-history", title: "Your place through time · Physics Lab", exp: Hist },
   "molecule": { el: "screen-molecule", title: "Build a molecule · Physics Lab", exp: Mol },
   "logic": { el: "screen-logic", title: "Build an adder · Physics Lab", exp: Logic },
-  "sound": { el: "screen-sound", title: "See your sound · Physics Lab", exp: Wave }
+  "sound": { el: "screen-sound", title: "See your sound · Physics Lab", exp: Wave },
+  "colour": { el: "screen-colour", title: "Colours of light · Physics Lab", exp: Hue }
 };
 var current = null;
 
@@ -109,10 +111,11 @@ Hist.init();
 Mol.init();
 Logic.init();
 Wave.init();
+Hue.init();
 renderLaws();
 document.querySelectorAll("section.screen.exp").forEach(function(s) { attachChat(s, SPECS[s.id]); });
 initInstall();
 initOffline();
-if (/[?&]test\b/.test(location.search)) { window.__induct = Induction; window.__maze = Maze; window.__lens = Lenses; window.__planets = Planets; window.__zeta = Riemann; window.__tess = Tess; window.__arch = Arch; window.__body = Body; window.__air = Air; window.__pulse = Pulse; window.__react = Reflex; window.__hist = Hist; window.__mol = Mol; window.__logic = Logic; window.__sound = Wave; }   // for the smoke tests
+if (/[?&]test\b/.test(location.search)) { window.__induct = Induction; window.__maze = Maze; window.__lens = Lenses; window.__planets = Planets; window.__zeta = Riemann; window.__tess = Tess; window.__arch = Arch; window.__body = Body; window.__air = Air; window.__pulse = Pulse; window.__react = Reflex; window.__hist = Hist; window.__mol = Mol; window.__logic = Logic; window.__sound = Wave; window.__colour = Hue; }   // for the smoke tests
 window.addEventListener("hashchange", route);
 route();

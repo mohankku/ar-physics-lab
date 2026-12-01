@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Colours of light smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto;z-index:9}#result.hide{display:none}</style></head>
+<body>
+<!-- Plays Colours of light (app/index.html#/colour) with a made-up camera
+     picture: a grid of coloured patches, plain paper, two highlighters and
+     where they cross. Just looking (taps measure colours, the crosshair reads
+     live), the three investigations (the rainbow, mixing with three lights
+     by sliders and on-picture buttons, inks on paper) with the taps that would
+     spoil a fair test not counted, the reports, and the chat. ?headless swaps
+     animation frames for a timer; ?quiet hides this box;
+     ?show=look|mixer|panel stops there for a screenshot. -->
+<iframe id="app"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+import * as C from "../core/colour.js";
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+f.style.width = (q.get("w") || 1180) + "px"; f.style.height = (q.get("h") || 820) + "px";
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+async function until(fn, ms, what) { for (var t = 0; t < ms; t += 50) { if (fn()) return; await wait(50); } throw new Error("timed out: " + what); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var w, d, H;
+var txt = function(id) { return d.getElementById(id).textContent; };
+var hidden = function(id) { return d.getElementById(id).hidden; };
+
+// The made-up picture: 4 × 3 patches, 160 px each, in a 640 × 480 frame (the middle of each is what's tapped).
+var paper = [235, 235, 228], inkY = [236, 226, 70], inkC = [70, 192, 226], inkP = [238, 120, 190];
+var crossYC = C.predictOverlap(inkY, inkC, paper).filters.map(function(v) { return Math.min(255, v + 4); });
+var crossPY = C.predictOverlap(inkP, inkY, paper).filters.map(function(v) { return Math.max(0, v - 3); });
+var cells = { red: [0, 0, [220, 30, 30]], orange: [1, 0, [240, 140, 20]], yellow: [2, 0, [235, 220, 40]], green: [3, 0, [40, 170, 60]],
+  cyan: [0, 1, [30, 190, 210]], blue: [1, 1, [30, 60, 210]], magenta: [2, 1, [220, 40, 200]], grey: [3, 1, [128, 128, 128]],
+  paper: [0, 2, paper], inkY: [1, 2, inkY], inkC: [2, 2, inkC], crossYC: [3, 2, crossYC] };
+var pic = document.createElement("canvas"); pic.width = 640; pic.height = 480;
+var pg = pic.getContext("2d");
+var paint = function() { Object.keys(cells).forEach(function(k) { var c = cells[k]; pg.fillStyle = "rgb(" + c[2].join(",") + ")"; pg.fillRect(c[0] * 160, c[1] * 160, 160, 160); }); };
+paint();
+// Where a patch's middle is on the screen.
+function at(k) { var c = cells[k], L = H.layout(); return { x: L.lay.ox + (c[0] * 160 + 80) * L.lay.k, y: L.lay.oy + (c[1] * 160 + 80) * L.lay.k }; }
+function tap(k) { var p = at(k); return H.down(p.x, p.y); }
+
+f.onload = async function() {
+  w = f.contentWindow; d = f.contentDocument;
+  if (q.has("headless")) {
+    var nextId = 1, timers = {};
+    w.requestAnimationFrame = function(cb) { var id = nextId++; timers[id] = w.setTimeout(function() { delete timers[id]; cb(w.performance.now()); }, 33); return id; };
+    w.cancelAnimationFrame = function(id) { w.clearTimeout(timers[id]); delete timers[id]; };
+  }
+  try {
+    await wait(300);
+    H = w.__colour;
+    if (!H) return done(false, "no test hook");
+    check(!hidden("screen-colour") && !hidden("cl-start") && d.querySelectorAll("#cl-questions .q-question").length === 4, "the start: 3 questions and just looking");
+    check(/Newton/.test(d.querySelector('[data-law-line="colour"]').textContent) && /Wright/.test(d.querySelector('[data-laws="colour"]').textContent), "the scientists: Newton to Wright and Guild");
+    H.useSource(pic);
+
+    // ---- Just looking. ----
+    d.querySelector('#cl-questions [data-inv="look"]').click();
+    await wait(200);
+    check(H.mode === "camera" && H.live && H.live0 && /Tap anything/.test(txt("cl-status")), "looking: the crosshair reads a colour live: " + txt("cl-status").slice(0, 50));
+    var r = tap("red");
+    check(r.sample && r.sample.name === "red" && r.sample.spectral && r.sample.nm > 595 && r.sample.nm < 625 && /red · looks like 6\d\d nm/.test(txt("cl-toast")), "tap the red patch: red, " + Math.round(r.sample.nm) + " nm");
+    tap("magenta");
+    check(H.free.length === 2 && !H.free[1].spectral && /in no rainbow/.test(txt("cl-toast")), "magenta: in no rainbow");
+    tap("grey");
+    check(/no main colour/.test(txt("cl-toast")), "grey: no main colour");
+    tap("orange");
+    if (q.get("show") === "look") { await wait(600); return done(true, "showing"); }
+
+    // ---- Investigation 1: is every colour in the rainbow? ----
+    d.getElementById("cl-new").click();
+    d.querySelector('#cl-questions [data-inv="rainbow"]').click();
+    check(!hidden("cl-plan") && d.querySelectorAll("#cl-predict-opts button").length === 2, "question: predict first");
+    d.querySelector('#cl-predict-opts [data-v="yes"]').click();
+    d.getElementById("cl-predict-next").click();
+    check(/What you keep the same/.test(txt("cl-method-list")), "the method");
+    d.getElementById("cl-method-go").click();
+    await wait(100);
+    check(!hidden("cl-hud") && /0 of 6/.test(txt("cl-hud-how")), "the HUD: tap something colourful (0 of 6)");
+    tap("red"); tap("red");
+    check(H.inv.trials.length === 1 && /a lot like your red/.test(txt("cl-toast")), "the same colour again: not counted");
+    tap("grey");
+    check(H.inv.trials.length === 1 && /no main colour/.test(txt("cl-toast")), "grey: not counted");
+    tap("orange"); tap("yellow");
+    check(/pink, purple or magenta/.test(txt("cl-hud-how")), "after 3 rainbow colours: try something pink or purple");
+    tap("green"); tap("blue"); tap("magenta");
+    await until(function() { return H.inv.stage === "done"; }, 2000, "investigation 1 done");
+    check(/5 of 6 things looked like one rainbow colour/.test(txt("cl-rep-result")) && /magenta/.test(txt("cl-rep-result")) && /don't support/.test(txt("cl-rep-concl")), "5 in the rainbow, magenta not: " + txt("cl-rep-result").slice(0, 80));
+    check(!hidden("cl-graph-wrap") && d.querySelectorAll("#cl-rows tr").length === 6 && /1 of 3/.test(txt("cl-head")), "a graph, 6 rows, 1 of 3 done");
+    d.querySelector("#screen-colour .panel.results [data-close]").click();
+
+    // ---- Investigation 2: three lights. ----
+    d.getElementById("cl-new").click();
+    d.querySelector('#cl-questions [data-inv="mix"]').click();
+    d.querySelector('#cl-predict-opts [data-v="yes"]').click();
+    d.getElementById("cl-predict-next").click(); d.getElementById("cl-method-go").click();
+    await wait(100);
+    check(H.mixer && !hidden("cl-mix"), "💡 the three lights are on");
+    var M = H.mixerGeom(H.layout()), s0 = M.sl[0];
+    H.down(s0.x, s0.top + s0.h * 0.5); H.move(s0.x, s0.top + s0.h * 0.25); H.up();
+    check(Math.abs(H.levels[0] - 0.75) < 0.02, "drag the red slider: 75%");
+    var sp = M.spots[1]; H.down(sp.x, sp.y); H.move(sp.x + 30, sp.y + 10); H.up();
+    check(Math.abs(H.mixerGeom(H.layout()).spots[1].x - sp.x - 30) < 1, "drag the green light: it moves");
+    H.setLevel(0, 1); H.setLevel(1, 1); H.setLevel(2, 0);
+    check(C.colourName(H.mixRgb()) === "yellow", "red + green light, full: yellow");
+    tap("orange");
+    check(H.target && H.target.name === "orange" && /Mix the orange/.test(txt("cl-status")), "tap the orange patch: copy it");
+    H.setLevel(1, 1);
+    var m1 = H.matched();
+    check(m1 && !m1.close && /too much green/.test(txt("cl-toast")) && H.inv.trials.length === 0, "too much green: the camera says so, not counted");
+    var mixTo = function(rgb) { rgb.forEach(function(v, i) { H.setLevel(i, v / 255); }); };
+    mixTo(cells.orange[2]);
+    await wait(80);
+    var ok = H.hits.filter(function(b) { return /^✓/.test(b.label); })[0];
+    check(ok, "a ✓ button on the picture");
+    H.down(ok.x + 5, ok.y + 5);
+    check(H.inv.trials.length === 1 && H.inv.trials[0].matched && !H.target, "matched by sliders, ✓ pressed on the picture");
+    tap("cyan"); mixTo(cells.cyan[2]); H.matched();
+    tap("blue"); mixTo(cells.blue[2]); H.matched();
+    if (q.get("show") === "mixer") { tap("magenta"); H.setLevel(0, 0.8); H.setLevel(1, 0.2); H.setLevel(2, 0.7); await wait(600); return done(true, "showing"); }
+    tap("magenta");
+    await wait(80);
+    var no = H.hits.filter(function(b) { return /Can't/.test(b.label); })[0];
+    H.down(no.x + 5, no.y + 5);
+    await until(function() { return H.inv.stage === "done"; }, 2000, "investigation 2 done: " + H.inv.trials.length + " trials, target " + (H.target && H.target.name) + ", toast " + txt("cl-toast") + ", no " + !!no);
+    check(/You copied 3 of 4 colours/.test(txt("cl-rep-result")) && /don't support/.test(txt("cl-rep-concl")) && /Wright and Guild/.test(txt("cl-rep-fair")), "3 of 4 matched: " + txt("cl-rep-result").slice(0, 60));
+    d.querySelector("#screen-colour .panel.results [data-close]").click();
+
+    // ---- Investigation 3: inks on paper. ----
+    d.getElementById("cl-new").click();
+    d.querySelector('#cl-questions [data-inv="paint"]').click();
+    d.querySelector('#cl-predict-opts [data-v="filters"]').click();
+    d.getElementById("cl-predict-next").click(); d.getElementById("cl-method-go").click();
+    await wait(100);
+    check(!H.mixer && /plain white paper/.test(txt("cl-hud-how")), "inks: tap the paper first");
+    tap("orange");
+    check(/doesn't look like plain paper/.test(txt("cl-toast")), "orange isn't paper: not counted");
+    tap("paper"); tap("paper");
+    check(/looks like the plain paper/.test(txt("cl-toast")), "paper as an ink: not counted");
+    tap("inkY"); tap("inkC"); tap("crossYC");
+    check(H.inv.trials.length === 1 && H.inv.trials[0].closer === "filters" && H.inv.trials[0].both.name === "green", "yellow × cyan crossed: green, as filters predict");
+    // The second pair: pink and yellow (repaint the patches).
+    cells.inkY[2] = inkP; cells.inkC[2] = inkY; cells.crossYC[2] = crossPY; paint();
+    tap("inkY"); tap("inkC"); tap("crossYC");
+    await until(function() { return H.inv.stage === "done"; }, 2000, "investigation 3 done");
+    check(/inks take light away|darker/.test(txt("cl-rep-result")) && /support your prediction/.test(txt("cl-rep-concl")) && /3 of 3/.test(txt("cl-head")), "inks take light away: " + txt("cl-rep-result").slice(0, 70));
+    if (q.get("show") === "panel") { await wait(800); return done(true, "showing"); }
+    d.querySelector("#screen-colour .panel.results [data-close]").click();
+
+    // ---- Chat. ----
+    var panel = d.querySelector("#screen-colour .panel.chat");
+    d.querySelector("#screen-colour .chat-btn").click();
+    await wait(100);
+    var before = panel.querySelectorAll(".chat-msg.bot").length;
+    panel.querySelector(".chat-input").value = "why isn't pink in the rainbow?";
+    panel.querySelector(".chat-form").requestSubmit();
+    await until(function() { return panel.querySelectorAll(".chat-msg.bot").length > before; }, 2000, "a chat answer");
+    var bots = panel.querySelectorAll(".chat-msg.bot");
+    check(/red and blue/.test(bots[bots.length - 1].textContent), "the chat: why pink isn't in the rainbow");
+
+    w.location.hash = "#/";
+    await wait(200);
+    check(!H.live && H.mode === null, "leaving stops it");
+    done(true, log.length + " checks");
+  } catch (e) { done(false, e.message + (e.stack ? " @ " + e.stack.split("\n")[1] : "")); }
+};
+f.src = "../app/index.html?test#/colour";
+</script>
+</body></html>
