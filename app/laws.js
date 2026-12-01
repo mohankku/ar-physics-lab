@@ -357,6 +357,27 @@ export var LAWS = {
         seen: "Every finished molecule's shape and angle, and why water is bent." }
     ]
   },
+  colour: {
+    line: "You'll meet Newton's prism (1672), Young's three colour sensors (1802), Maxwell's first colour photograph (1861) and Wright and Guild's colour matching (1931).",
+    laws: [
+      { name: "White light holds every colour", who: "Isaac Newton", where: "Cambridge, England", year: "1672",
+        text: "Newton split sunlight into a rainbow with a glass prism, then sent one colour through a second prism: it stayed the same colour. So the colours were already in the white light, not made by the glass. He bent the rainbow's two ends round to meet in a circle, adding purple, which isn't in the rainbow.",
+        formula: "white light = every colour, violet (about 400 nm) to red (about 700 nm)",
+        seen: "The rainbow strip along the bottom, and the purples off its end." },
+      { name: "Three colour sensors, and light is a wave", who: "Thomas Young", where: "London, England", year: "1802",
+        text: "Young showed light is a wave and measured its wavelength: under a thousandth of a millimetre, shorter for blue than for red. He guessed the eye has just three kinds of colour sensor, so every colour we see is a mix of three. He was right: the three kinds of cone.",
+        formula: "speed of light = frequency × wavelength; red ≈ 650 nm, green ≈ 530 nm, blue ≈ 450 nm",
+        seen: "The magnified wave from each colour you tap: red's waves are longer than blue's." },
+      { name: "A colour photograph from three", who: "James Clerk Maxwell", where: "London, England", year: "1861",
+        text: "Maxwell had a tartan ribbon photographed three times, through red, green and blue filters, then shone the three pictures on top of each other through the same filters: the first colour photograph. Every screen and camera still works this way.",
+        formula: "any colour ≈ some red + some green + some blue light",
+        seen: "💡 Mix lights: three spotlights copy the colours around you." },
+      { name: "Measuring colour", who: "William Wright and John Guild", where: "London, England", year: "1928–1931",
+        text: "They asked people to match each rainbow colour by mixing red, green and blue lights, and wrote down how much of each. Some colours could only be matched by adding red to the colour instead. Their results became the CIE 1931 colour chart, used to describe colours ever since.",
+        formula: "a colour's place on the chart → the rainbow colour it looks like (its dominant wavelength)",
+        seen: "The nanometres shown for each colour come from this chart." }
+    ]
+  },
   sound: {
     line: "You'll meet Mersenne's vibrations (1636), Newton and Laplace's speed of sound (1687, 1816) and Bernoulli's organ pipes (1762).",
     laws: [

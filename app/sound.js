@@ -702,7 +702,7 @@ export var Wave = {
 function distinct(xs, tol) { var s = xs.slice().sort(function(a, b) { return a - b; }), n = 0, last = -Infinity; s.forEach(function(x) { if (x - last >= tol) { n++; last = x; } }); return n; }
 function txt(g, s, x, y, size, align, color) {
   g.save(); g.font = "700 " + size + "px system-ui"; g.textAlign = align; g.textBaseline = "alphabetic";
-  g.lineWidth = 4; g.strokeStyle = "rgba(2,6,23,0.85)"; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y); g.restore();
+  g.lineWidth = 4; g.lineJoin = "round"; g.strokeStyle = "rgba(2,6,23,0.85)"; g.strokeText(s, x, y); g.fillStyle = color; g.fillText(s, x, y); g.restore();
 }
 function roundRect(g, x, y, w, h, r) { g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r); g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath(); }
 function fit(c) {

@@ -654,6 +654,12 @@ a { color: var(--accent); }
 @media (max-width: 640px) { .lg-hud { max-width: 58vw; padding: 6px 9px; } .lg-hud .mol-needs span { font-size: 11px; padding: 2px 6px; } .lg-hud .mol-next { font-size: 12px; margin-top: 5px; } }
 #lg-table[hidden] { display: none; }
 #lg-table td:nth-child(2), #lg-table td:nth-child(3) { font-family: ui-monospace, monospace; font-size: 12px; }
+.art-colour { background: radial-gradient(ellipse at 60% 40%, #3b0764, #020617); overflow: hidden; }
+.art-colour svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+#cl-video { opacity: 0; }
+#cl-canvas { touch-action: none; }
+.cl-hud { border-left-color: #f472b6; }
+.cl-sw { display: inline-block; width: 14px; height: 14px; border-radius: 4px; margin-right: 6px; vertical-align: -2px; border: 1px solid rgba(0,0,0,0.25); }
 .art-sound { background: radial-gradient(ellipse at 40% 50%, #0c4a6e, #020617); overflow: hidden; }
 .art-sound svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 #sd-video { opacity: 0; }

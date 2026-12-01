@@ -218,6 +218,14 @@ are needed:
   the fit gives your own speed of sound and the end correction). No straws? 🧪 Simulated
   straws: a pan pipe on the screen, cut by dragging and blown by tapping, with the quarter wave
   drawn inside; the report says a simulation can't test the rule it's built on.
+- **Colours of light** (physics; camera). A crosshair reads the colour under it live; tap
+  anything to measure its colour: its dominant wavelength from the CIE 1931 chart
+  (core/colour.js), its light wave drawn 50,000 times bigger from the spot, and its place on a
+  rainbow strip (pinks, purples and magentas go off the end: no wavelength). 💡 Mix lights:
+  red, green and blue spotlights that add where they overlap, with brightness sliders on the
+  picture. Three investigations: is every colour in the rainbow? (6 things); can red, green
+  and blue light make any colour? (match 4 things by eye, the camera checks); does mixing inks
+  work like mixing light? (highlighters crossed on paper: the 'take light away' rule wins).
 - **Reaction time: an investigation** (biology; tap, or pinch on the camera). A virtual
   metre ruler hangs with its 0 cm mark between your finger and thumb; after a random wait
   it drops (d = ½gt²) and you catch it: where gives the reaction time (core/reaction.js).
@@ -343,6 +351,7 @@ app/                the app (PWA): open app/
   molecule.js         Build a molecule (core molecule.js): the bench, pinching atoms, shapes, investigations
   logic.js            Build an adder (core logic.js): the bench, pinching gates and wires, truth tables, investigations
   sound.js            See your sound (core sound.js): microphone, mouth tracking, life-size rings, investigations
+  colour.js           Colours of light (core colour.js): live colour, tap to measure, magnified waves, three lights, investigations
   react.js            Reaction time investigation (core reaction.js): question, prediction, method, ABBA trials, report
   pulse.js            Your heart and breath (core vitals.js): pulse from skin colour, breathing, star jumps
   air.js              See the invisible air (core schlieren.js): aiming checklist, camera, glowing air, results
@@ -395,6 +404,7 @@ core/               AR engine (ES modules, no dependencies)
   molecule.js         atoms and valence, joining and breaking bonds, formulas and names, VSEPR shapes, 3D layout
   logic.js            gates, wires (no loops), one gate delay per tick, formulas, truth tables, ripple adders
   sound.js            pitch (McLeod), loudness, held notes, wavelength, tubes → speed of sound
+  colour.js           sRGB → CIE xy, dominant wavelength, ΔE, colour names, light vs filter mixing
   reaction.js         ruler-drop timing (½gt²), pinch timing, stats, fair comparison (2 SE), ABBA order, time breakdown
   vitals.js           heart rate from skin colour (POS + spectrum), breathing from chest movement, star jumps
   schlieren.js        background-oriented schlieren: dot patterns, block shifts, noise thresholds, air physics
@@ -558,6 +568,12 @@ finger (and once through the pinch gate, as the camera would): water atom by ato
 oxygen refusing a third hydrogen, pulling an atom off and putting it back, turning, O=O by
 pinching the bond, the three investigations with their reports, and the chat building urea.
 `?show=build|done|panel` stops there for a screenshot.
+
+**Colours of light smoke test (browser).** `tests/colour-smoke.html?headless` uses a made-up
+camera picture of coloured patches, paper, two highlighters and their crossing: taps measuring
+red (about 610 nm), magenta (no rainbow) and grey, the three investigations with repeats,
+greys and non-paper taps not counted, the sliders, lights and on-picture ✓/✗ buttons, the
+reports and the chat. `?show=look|mixer|panel` stops there for a screenshot.
 
 **See your sound smoke test (browser).** `tests/sound-smoke.html?headless` plays made-up
 notes instead of the microphone and a made-up face: just listening (a held 440 Hz note
