@@ -38,7 +38,7 @@ function saveTrial(id, trial) {
 
 /* The lab's side: {prefix: "s" (the screen's id prefix), applyTrial(values),
  * matches(values): is the pendulum (or ball…) still set up as this trial needs?,
- * toast(msg, kind), status(msg, cls)}. A run reported to run(): {hand: the
+ * toast(msg, kind), status(msg, cls), setUpNow: set up for trial 1 at once}. A run reported to run(): {hand: the
  * value the child set by hand (pull in °, height in m), outputs: {period: …}}. */
 export function makeInvestigation(desc, lab) {
   var part = PARTS[desc.part], inp = part.inputs[desc.change.key], out = part.outputs[desc.measure];
@@ -176,5 +176,9 @@ export function makeInvestigation(desc, lab) {
   /* What the lab should show now: this trial's values (to draw a target), or null. */
   function target() { return S.phase === "trials" ? { values: values(S.i), hand: part.hand, tol: part.handTol } : null; }
 
+  // A lab whose world can't be changed mid-way (the planet's gravity) is set up
+  // for trial 1 straight away, so a swing tried before starting is on the right
+  // planet, not the last one used.
+  if (lab.setUpNow) lab.applyTrial(values(0));
   return { run: run, close: close, state: S, target: target, expected: function(i) { return expected(desc, values(i)); } };
 }

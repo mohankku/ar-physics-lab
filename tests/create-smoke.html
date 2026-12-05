@@ -133,6 +133,15 @@ f.onload = async function() {
     check($("#mk-card").classList.contains("bad") && /Not ready yet/.test(text(".make-verdict")) && /at least 3/.test(text(".make-verdict")), "taking it down to 2 values fails the fair test: " + text(".make-verdict span"));
     if (stop("remix")) return done(true, "stopped at remix");
 
+    // On another planet, the lab is there from the start: a swing tried before
+    // trial 1 must not be timed under Earth's gravity.
+    $("#mk-prompt").value = "Does a longer string swing slower on Mars?";
+    $("#mk-go").click(); await wait(300);
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    check(Math.abs(swing.params().g - 3.71) < 1e-9 && /Mars/.test(text("#s-world")), "a Mars experiment puts the swing on Mars before trial 1: " + text("#s-world"));
+    swing.stopInvestigation();
+    w.location.hash = "#/create"; await wait(300);
+
     // The second part: a falling ball, run in Catch & drop.
     $("#mk-prompt").value = "Does a heavier ball fall faster?";
     $("#mk-go").click(); await wait(300);

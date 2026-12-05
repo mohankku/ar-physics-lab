@@ -494,6 +494,7 @@ export var Ramp = {
     if (self.inv) self.inv.close();
     self.inv = makeInvestigation(desc, {
       prefix: "r",
+      setUpNow: true,
       applyTrial: function(v) { self.applyTrial(v); },
       matches: function(v) { return self.matches(v); },
       toast: function(m, k) { self.toast(m, k); },

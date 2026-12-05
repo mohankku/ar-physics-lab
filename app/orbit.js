@@ -538,6 +538,7 @@ export var Orbit = {
     if (self.inv) self.inv.close();
     self.inv = makeInvestigation(desc, {
       prefix: "o",
+      setUpNow: true,
       applyTrial: function(v) { self.applyTrial(v); },
       matches: function(v) { return self.settings.planet === v.gravity; },
       toast: function(m, k) { self.toast(m, k); },
