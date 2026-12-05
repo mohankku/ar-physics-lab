@@ -1676,8 +1676,14 @@
           <button class="pill-btn" id="a-guess-x" type="button" aria-label="Close">✕</button>
         </div>
 
+        <div class="inv" id="a-inv" aria-label="Your experiment" hidden>
+          <div class="inv-head"><b id="a-inv-q"></b><button class="inv-x" id="a-inv-x" type="button" aria-label="Stop this experiment"><svg class="ic"><use href="#i-close"/></svg></button></div>
+          <div id="a-inv-body"></div>
+        </div>
+
         <div class="start-card" id="a-start">
           <h2>Archimedes' tombstone</h2>
+          <p class="start-inv" id="a-start-inv" hidden></p>
           <ol class="steps">
             <li><span>🍦</span>Guess, then pour: how many cones of water fill the cylinder?</li>
             <li><span>🔮</span>And how many spheres?</li>

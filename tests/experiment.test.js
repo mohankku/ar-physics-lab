@@ -587,3 +587,20 @@ test("heart: the pulse and breathing readers are checked on made-up faces and ch
   assert(r.change.key === "wait" && r.keep.jumps === 20 && r.change.values.join() === "0,30,60,120" && checkExperiment(r).ok);
   assert(fromPrompt("Does exercise make you breathe faster?").desc.measure === "br");
 });
+
+/* ---------- the thirteenth part: Archimedes' cone, sphere and cylinder ---------- */
+import { simulateFill } from "../core/experiment.js";
+test("fill: sliced and poured, a cone fills its cylinder in 3 and a sphere in 1½, at any size; volume grows as r³", () => {
+  for (const r of [0.04, 0.05, 0.06]) {
+    near(simulateFill({ shape: "cone", r }).pours, 3, 1e-9, "cones at r=" + r);
+    near(simulateFill({ shape: "sphere", r }).pours, 1.5, 1e-9, "spheres at r=" + r);
+  }
+  near(simulateFill({ shape: "sphere", r: 0.06 }).volume / simulateFill({ shape: "sphere", r: 0.04 }).volume, 27 / 8, 1e-9, "r³");
+  const d = fromPrompt("Does a bigger cone take more pours to fill its cylinder?").desc;
+  const c = checkExperiment(d);
+  assert(d.part === "fill" && d.change.key === "size" && d.measure === "pours" && c.ok && c.checks.some((x) => x.id === "visible" && /won't change at all/.test(x.say)));
+  const s = fromPrompt("How many cones of water fill a cylinder?").desc;
+  assert(s.change.key === "shape" && s.predict.choices.join() === "the cone,the sphere,the same for both" && checkExperiment(s).ok);
+  const v = fromPrompt("How much water does a sphere hold as it gets bigger?").desc;
+  assert(v.measure === "volume" && v.keep.shape === "sphere" && /bigger sphere/.test(v.question) && checkExperiment(v).ok, v.question);
+});

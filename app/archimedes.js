@@ -13,6 +13,7 @@ import * as AR from "../core/index.js";
 import { Sounds } from "../lab/sounds.js";
 import { store, $, keepAwake } from "./util.js";
 import { makePanels } from "./panels.js";
+import { makeInvestigation } from "./investigate.js";
 
 export var SIZES = { S: 0.04, M: 0.05, L: 0.06 };   // radius (m)
 var GAP = 0.05, TAP_UP = 0.075, PUDDLE_DEPTH = 0.008;
@@ -42,6 +43,7 @@ export var Arch = {
   V: null, ball: null, anim: null, stream: null, spill: 0, spillT: 0, tomb: false,
   poured: { cones: 0, sphere: 0 }, guess: {}, tries: [], done: {}, step: 0, _ui: {}, lastT: 0,
   answers: {}, calc: {}, calcMsg: "", hints: false,
+  made: null,            // a made experiment (investigate.js): pour until the cylinder is full, counted by the lab
 
   loadSettings: function() {
     var s = store.get("arch", {});
@@ -113,7 +115,7 @@ export var Arch = {
   pourIn: function() {
     var v = this.vessel(), part = this.settings.part;
     if (this.busy()) return;
-    if (this.guess[part] == null) { this.askGuess(); return; }
+    if (this.guess[part] == null && !this.made) { this.askGuess(); return; }
     if (v.vol < v.cap * 0.01) { this.toast("It's empty: fill it at the tap first 🚰", "warn"); return; }
     if (this.V.cylinder.vol >= this.V.cylinder.cap * 0.999) { this.toast("The cylinder is full! Press ↺ to empty it.", "info"); return; }
     this.startPour(v, this.V.cylinder);
@@ -213,6 +215,12 @@ export var Arch = {
       return;
     }
     this.poured[part] += a.moved / src.cap;
+    if (full && this.made && this.made.target()) {
+      Sounds.grab();
+      this.madeSaid = performance.now();
+      this.made.run({ hand: null, outputs: { pours: this.poured[part], volume: AR.mL(src.cap) } });
+      return;
+    }
     if (full) {
       var n = this.poured[part], g = this.guess[part], name = part === "cones" ? "cones" : "spheres";
       this.tries.push({ part: part, guess: g, took: n });
@@ -302,6 +310,13 @@ export var Arch = {
     }
     var b = $("a-step");
     if (b) b.disabled = this.busy();
+    if (this.made && performance.now() - (this.madeSaid || -1e9) < 3000) return;
+    var mt = this.made && this.made.target();
+    if (mt && this.mode && !this.busy()) {
+      var vs = this.vessel(), nm = this.settings.part === "sphere" ? "sphere" : "cone";
+      this.status(vs.vol < vs.cap * 0.01 ? "Fill the " + nm + " at its tap 🚰, then pour it into the cylinder. Poured so far: " + AR.fmtPours(this.poured[this.settings.part]) + "."
+        : "Pour it into the cylinder 🫗 (poured so far: " + AR.fmtPours(this.poured[this.settings.part]) + ")", "");
+    }
   },
   renderControls: function() {
     var s = this.settings, self = this;
@@ -320,7 +335,7 @@ export var Arch = {
     if (p !== "splash") this.poured[p] = 0;
     $("a-guess").hidden = true;
     this.renderControls();
-    if (this.mode && GUESSES[p] && this.guess[p] == null) this.askGuess();
+    if (this.mode && GUESSES[p] && this.guess[p] == null && !this.made) this.askGuess();
   },
   setSize: function(k) { if (!SIZES[k] || this.busy()) return; this.settings.size = k; this.saveSettings(); this.layout(); this.resetCalc(); this.renderControls(); this.renderResults(); },
   renderResults: function() {
@@ -387,16 +402,44 @@ export var Arch = {
       $("a-wrap").classList.add("touch-play");
       keepAwake(true);
       self.renderControls();
-      if (how !== "room") { self.toast("Drag to look round. Pinch to zoom.", "info"); if (GUESSES[self.settings.part] && self.guess[self.settings.part] == null) self.askGuess(); }
+      if (how !== "room") { self.toast("Drag to look round. Pinch to zoom.", "info"); if (GUESSES[self.settings.part] && self.guess[self.settings.part] == null && !self.made) self.askGuess(); }
     }).catch(function(err) {
       $("a-ar-note").textContent = (how === "room" ? "AR" : "The 3D view") + " couldn't start: " + ((err && err.message) || err) + ".";
     }).then(function() { btn.disabled = false; });
+  },
+  /* ---------- a made experiment ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.made) self.made.close();
+    self.made = makeInvestigation(desc, {
+      prefix: "a",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function(v) { return Math.abs(self.r() - v.size) < 1e-9 && self.settings.part === (v.shape === "sphere" ? "sphere" : "cones"); },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    var note = $("a-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+  },
+  stopInvestigation: function() {
+    if (this.made) this.made.close();
+    this.made = null;
+    $("a-start-inv").hidden = true;
+  },
+  /* Set up one trial: the solids at this size, the cone or sphere to pour, all empty. */
+  applyTrial: function(v) {
+    var key = Object.keys(SIZES).filter(function(k) { return Math.abs(SIZES[k] - v.size) < 1e-9; })[0];
+    this.anim = null;
+    if (key && key !== this.settings.size) { this.settings.size = key; this.saveSettings(); this.layout(); this.resetCalc(); }
+    this.setPart(v.shape === "sphere" ? "sphere" : "cones");
+    this.renderControls(); this.renderResults();
   },
   landed: function() {
     this.placed = true; this.placing = false;
     Sounds.grab();
     this.toast("They're on your table. Walk round them!", "ok");
-    if (GUESSES[this.settings.part] && this.guess[this.settings.part] == null) this.askGuess();
+    if (GUESSES[this.settings.part] && this.guess[this.settings.part] == null && !this.made) this.askGuess();
   },
   viewEnded: function() {
     this.view = null; this.mode = null; this.anim = null;
@@ -433,6 +476,7 @@ export var Arch = {
     $("a-step").addEventListener("click", function() { self.splashStep(); });
     $("a-move").addEventListener("click", function() { self.placing = true; self.toast("Tap a table to move them there", "info"); });
     $("a-guess-x").addEventListener("click", function() { $("a-guess").hidden = true; });
+    $("a-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     $("a-clear").addEventListener("click", function() { self.done = {}; self.tries = []; self.guess = {}; self.hints = false; self.resetCalc(); self.renderResults(); });
     $("a-calc").addEventListener("click", function() { self.checkCalc(); });
     $("a-hint-btn").addEventListener("click", function() { self.hints = true; self.renderResults(); });

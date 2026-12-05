@@ -34,6 +34,7 @@ import { PLANETS } from "./orbit.js";
 import { InductionRig, MAGNETS, COIL, MU0, geometryFactor } from "./induction.js";
 import { traceRay } from "./lens.js";
 import { heartRate, breathRate } from "./vitals.js";
+import { surfaceRadius, pour as pourWater } from "./archimedes.js";
 
 export const FORMAT = "physics-lab/experiment@1";
 
@@ -42,7 +43,7 @@ export const FORMAT = "physics-lab/experiment@1";
 const DIM = {
   length: { m: 1 }, mass: { kg: 1 }, time: { s: 1 }, accel: { m: 1, s: -2 },
   speed: { m: 1, s: -1 }, gm: { m: 3, s: -2 },
-  moment: { A: 1, m: 2 }, area: { m: 2 }, freq: { s: -1 }, temp: { K: 1 }, volt: { kg: 1, m: 2, s: -3, A: -1 }, weber: { kg: 1, m: 2, s: -2, A: -1 }, none: {}
+  moment: { A: 1, m: 2 }, area: { m: 2 }, volume: { m: 3 }, freq: { s: -1 }, temp: { K: 1 }, volt: { kg: 1, m: 2, s: -3, A: -1 }, weber: { kg: 1, m: 2, s: -2, A: -1 }, none: {}
 };
 function dimMul(a, b, k = 1) {
   const out = {};
@@ -530,6 +531,34 @@ export const PARTS = {
     },
     materials: ["ruler", "metre ruler", "meter stick", "phone", "tablet", "laptop", "table", "chair"]
   },
+  fill: {
+    name: "Cone, sphere and cylinder", noun: "glass solids",
+    about: "A glass cone, sphere and cylinder, all as wide as each other and as tall as they are wide. Fill the cone or the sphere at the tap and pour it into the cylinder until it's full: Archimedes' tombstone.",
+    area: "maths",
+    minGrade: 4,
+    lab: "archimedes",
+    hand: null, handTol: 0,
+    action: "Fill it at the tap and pour it into the cylinder, again and again, until the cylinder is full.",
+    inputs: {
+      shape: { label: "shape poured", dim: "none", kind: "pick", def: "cone", options: ["cone", "sphere"], values: ["cone", "sphere"], prep: "with",
+        sub: { k: { dim: "none", of: (x) => ({ cone: 2 / 3 * Math.PI, sphere: 4 / 3 * Math.PI })[x] } }, show: (v) => "the " + v },
+      size: { label: "radius", dim: "length", unit: "m", kind: "set", set: [0.04, 0.05, 0.06], def: 0.05, show: (v) => Math.round(v * 100) + " cm" }
+    },
+    outputs: {
+      pours: { label: "number of pours to fill the cylinder", ask: "how many pours fill the cylinder", smallest: "fills the cylinder in the fewest pours", dim: "none", unit: "pours",
+        law: ["div", ["num", 2 * Math.PI], "shape.k"],
+        lawText: "cylinder ÷ cone = 3, cylinder ÷ sphere = 1½", lawBy: "Archimedes (about 225 BC), so proud of it he asked for a sphere in a cylinder on his tombstone",
+        more: "got bigger", less: "got smaller", minGrade: 7 },
+      volume: { label: "water it holds", ask: "how much water it holds", smallest: "holds the least water", dim: "volume", unit: "mL",
+        law: ["mul", ["num", 1e6], ["mul", "shape.k", ["mul", "size", ["mul", "size", "size"]]]],
+        lawText: "cone = ⅔πr³, sphere = ⁴⁄₃πr³", lawBy: "Archimedes (about 225 BC): the cone and the sphere are a third and two thirds of their cylinder",
+        more: "got bigger", less: "got smaller", minGrade: 8 }
+    },
+    energyLead: "Water is kept",
+    energyText: "every drop poured out of the solid arrives in the cylinder.",
+    materials: ["cup", "jug", "water", "measuring jug", "paper cone", "ball", "tin can", "funnel", "sand", "rice", "ruler", "phone", "tablet"],
+    simulate: (v, raw) => simulateFill({ shape: raw.shape, r: raw.size })
+  },
   heart: {
     name: "Heart and breath", noun: "pulse reader", human: true,
     about: "The camera reads your pulse from the tiny flicker of colour in your face as each heartbeat pushes blood into your skin, and your breathing from your chest. Do star jumps first, or rest after them, and see what your heart does.",
@@ -697,7 +726,7 @@ export function predictFor(part, key, measure, values) {
   if (i.kind === "pick" || i.compare === "pick") {
     const opts = values && values.length ? values : i.values || i.options || Object.keys(WORLDS);
     return { ask: "Which " + i.label + " " + (o.smallest || "gives the smallest " + o.label) + "?",
-      choices: [...opts.map((x) => i.kind === "world" ? WORLDS[x].name.replace(/^the /, "") : i.show(x)), "the same on all"],
+      choices: [...opts.map((x) => i.kind === "world" ? WORLDS[x].name.replace(/^the /, "") : i.show(x)), opts.length === 2 ? "the same for both" : "the same on all"],
       claims: [...opts.map((x) => "least:" + x), "same"] };
   }
   const will = (t) => t.replace(/^got /, "gets ");
@@ -846,6 +875,30 @@ export function tracePrism({ angle, nm, material }) {
   return { dev, inside: f1.t, out: f2.t, drift: Math.abs(f1.R + f1.T - 1) + Math.abs(f2.R + f2.T - 1), R: 1 - f1.T * f2.T };
 }
 export function simulatePrism(o) { const r = tracePrism(o); return { dev: r.dev, drift: r.drift, energyRose: 0 }; }
+
+/* ---------- the solids, sliced and poured ---------- */
+/* Each vessel's volume from 400 thin slices of its own shape (the lab's
+ * water-surface radius at each height, Simpson's rule), then poured, full
+ * each time, into the cylinder until it's full, counting the last part pour. */
+export function simulateFill({ shape, r }) {
+  const slices = (kind) => {
+    const N = 400, H = 2 * r, h = H / N;
+    let sum = 0;
+    for (let i = 0; i <= N; i++) {
+      const a = Math.PI * Math.pow(surfaceRadius(kind, r, i * h), 2);
+      sum += a * (i === 0 || i === N ? 1 : i % 2 ? 4 : 2);
+    }
+    return sum * h / 3;
+  };
+  const cup = slices(shape), cap = slices("cylinder");
+  let inCyl = 0, pours = 0, moved = 0;
+  while (pours < 20) {
+    const p = pourWater(cup, inCyl, cap);
+    inCyl = p.to; moved += p.moved; pours += p.moved / cup;
+    if (p.full) break;
+  }
+  return { pours, volume: cup * 1e6, drift: Math.abs(moved - inCyl) / cap + Math.abs(inCyl - cap) / cap, energyRose: 0 };
+}
 
 /* ---------- the air in a straw, simulated ---------- */
 /* The air column cut into 120 slices: each pushes the next (sound waves,

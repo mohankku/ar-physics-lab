@@ -288,9 +288,24 @@ WORDS.heart = {
   hand: (key, keep) => key === "wait" ? "Do " + keep.jumps + " star jumps, then rest for the time shown and sit still facing the camera."
     : "Do the star jumps shown, then sit still facing the camera straight away."
 };
+WORDS.fill = {
+  match: /\b(archimedes|cones?|spheres?|cylinders?|volumes?|pour\w*|how much water|holds? (more|less|the most)|capacity|tombstone)\b/i,
+  prefix: "fill", main: "pours",
+  measureOf: (t) => /\b(how much water|holds?|capacity|volumes?|millilit\w*|ml)\b/i.test(t) && !/\bhow many\b/i.test(t) ? "volume" : "pours",
+  timing: "The lab counts the pours.",
+  compare: { size: /\b(bigger|smaller|size|radius|wider|larger|twice|double)\b/i, shape: /\b(which shape|shapes?|or (a|the) (cone|sphere))\b/i },
+  cues: {},
+  first: "shape",
+  keep: { shape: "cone", size: 0.05 },
+  wording: {},
+  wordFor: (key, measure, keep) => key === "size"
+    ? (measure === "volume" ? { q: "How much more water does a bigger " + keep.shape + " hold", t: "Bigger " + keep.shape + "s" } : { q: "Does a bigger " + keep.shape + " take more pours to fill its cylinder", t: "Bigger " + keep.shape + "s, bigger cylinders" })
+    : (measure === "volume" ? { q: "Which holds more water: the cone or the sphere", t: "Cone or sphere" } : { q: "How many cones, and how many spheres, fill the cylinder", t: "Archimedes' tombstone" }),
+  hand: () => "Fill it at the tap and pour it into the cylinder until the cylinder is full."
+};
 /* Which part's words are looked for first: the most particular first
  * ("a satellite is always falling" is an orbit, not a drop). */
-const ORDER = ["reaction", "orbit", "coil", "heart", "lens", "tube", "prism", "light", "ramp", "projectile", "drop", "pendulum"];
+const ORDER = ["reaction", "orbit", "coil", "heart", "lens", "tube", "fill", "prism", "light", "ramp", "projectile", "drop", "pendulum"];
 const OTHER = [
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];
@@ -356,8 +371,8 @@ export function fromPrompt(text, opts = {}) {
   const surfaces = part.inputs.surface ? Object.keys(SURF).filter((k) => SURF[k].test(text)) : [];
   // Materials and colours named in the words, from the part's own choices.
   const named = (k) => part.inputs[k] ? part.inputs[k].options.filter((o) => new RegExp("\\b" + o + "s?\\b", "i").test(text)) : [];
-  const mats = named("material"), cols = named("colour");
-  let key = worlds.length >= 2 ? "gravity" : surfaces.length >= 2 ? "surface" : mats.length >= 2 ? "material" : cols.length >= 2 ? "colour" : null;
+  const mats = named("material"), cols = named("colour"), shapes = named("shape");
+  let key = worlds.length >= 2 ? "gravity" : surfaces.length >= 2 ? "surface" : mats.length >= 2 ? "material" : cols.length >= 2 ? "colour" : shapes.length >= 2 ? "shape" : null;
   for (const k of Object.keys(W.compare)) if (!key && W.compare[k].test(text)) key = k;
   for (const k of Object.keys(W.cues)) if (!key && W.cues[k].test(text)) key = k;
   if (!key) key = W.first;
@@ -408,6 +423,7 @@ export function fromPrompt(text, opts = {}) {
   if (key === "material" && mats.length >= 3) values = mats;
   if (part.inputs.colour && cols.length === 1 && key !== "colour") keep.colour = cols[0];
   if (key === "colour" && cols.length >= 3) values = cols;
+  if (part.inputs.shape && shapes.length === 1 && key !== "shape") keep.shape = shapes[0];
   if (part.inputs.side && /\b(inside|out of (the )?(water|glass|diamond)|from (in )?(the )?(water|glass|diamond)|trapped|escape\w*|fib(er|re)s?|under ?water)\b/i.test(text)) keep.side = "inside";
   if (keep.material === "mirror") keep.side = "air";
   if (part.inputs.surface && surfaces.length === 1) keep.surface = surfaces[0];

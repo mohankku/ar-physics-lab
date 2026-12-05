@@ -324,7 +324,7 @@ wrapped for the app stores (e.g. Capacitor) without a rewrite. The classic page
 Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 <https://mohankku.github.io/physics>.
 
-## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens, straw pipe, prism, reaction time, heart and breath)
+## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens, straw pipe, prism, reaction time, heart and breath, Archimedes)
 
 The lab is becoming a platform: **teachers make experiments from a sentence, the lab
 checks them, students remix them, and the class's results pool.** Two pages, with tabs
@@ -378,7 +378,12 @@ while the camera reads a fresh pulse; changed: how many star jumps, or how long 
 Its instrument check feeds made-up faces flickering 60 to 180 times a minute (with noise and
 changing light) and made-up breathing chests through the lab's own readers; a body varies by
 about 6 beats a minute anyway, so smaller differences count as none, and there's no "law says"
-column. Star jumps carry a care note (a clear space; stop if dizzy). A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
+column. Star jumps carry a care note (a clear space; stop if dizzy). And Archimedes' cone, sphere and
+cylinder (runs in Archimedes' tombstone: fill and pour until the cylinder is full, the lab
+counting the pours; changed: the shape poured or the size; measured: the pours, or the water it
+holds). Checked by slicing each vessel's own shape into 400 layers (Simpson's rule) and pouring
+the result: 3 cones and 1½ spheres at every size, while the water grows as r³; every drop poured
+must arrive. "Does a bigger cone take more pours?" is flagged as a surprise: the law says no change. A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
 input the child sets by hand and how precisely, and which lab runs it; the checker, the
 prompt reader, Claude's tool and the investigation card all work from that.
 
@@ -418,7 +423,7 @@ prompt reader, Claude's tool and the investigation card all work from that.
 - **Students remix values, never words** (the planet, what changes, which values); the remix
   remembers what it came from and is checked again.
 - **Not yet:** pooling across devices needs a class server (trials are kept per device now);
-  Archimedes is the next part; nothing has been tried with a real class.
+  the molecule is the next part; nothing has been tried with a real class.
 
 ## Layout
 

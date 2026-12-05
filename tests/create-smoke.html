@@ -6,7 +6,7 @@
      no server), its checks on the card, running it in the Swing lab
      (app/investigate.js) with a prediction, fair and unfair runs, two groups
      pooled, the conclusion, and a student's remix. ?quiet hides this box;
-     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone|lens|lensdone|straw|strawdone|prism|prismdone|heart stops there for a screenshot. -->
+     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone|lens|lensdone|straw|strawdone|prism|prismdone|heart|fill stops there for a screenshot. -->
 <iframe id="app" style="width:1180px;height:860px"></iframe>
 <pre id="result">running…</pre>
 <script type="module">
@@ -441,6 +441,29 @@ f.onload = async function() {
     check(/got faster: 104 → 138 a minute/.test(text("#p-inv-body .inv-answer")) && /you were right/.test(text("#p-inv-body .inv-verdict")) && !/law says/.test(text("#p-inv-body")),
       "the answer, with no 'law says' column for a body: " + text("#p-inv-body .inv-answer"));
     if (stop("heart")) return done(true, "stopped at heart");
+
+    // The thirteenth part: Archimedes' cones and spheres.
+    w.location.hash = "#/create"; await wait(200);
+    $("#mk-prompt").value = "Does a bigger cone take more pours to fill its cylinder?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Cone, sphere and cylinder/.test(text(".make-tag")) && /Water is kept/.test(text("#mk-card")) && /won't change at all/.test(text("#mk-card")),
+      "“a bigger cone, more pours?” passes; water is kept, and the law says no change (a surprise): " + text(".make-facts dd"));
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var Ar = w.__arch;
+    check(!$("#screen-arch").hidden && /bigger cone/.test(text("#a-start-inv")), "Run it opens Archimedes' tombstone, naming the experiment");
+    Array.prototype.filter.call(d.querySelectorAll("#a-inv-body .inv-choices button"), function(b) { return /bigger/.test(b.textContent); })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#a-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    check(Ar.settings.size === "S" && Ar.settings.part === "cones" && Ar.V.cylinder.vol === 0, "trial 1: the 4 cm solids, pouring cones, all empty");
+    Ar.mode = "plan"; Ar.speed = 30;
+    var at = 1000, run = function() { for (var k = 0; k < 400 && Ar.anim; k++) { at += 50; Ar.tick(at); } };
+    for (var pass = 0; pass < 6 && Ar.made.state.i === 0; pass++) { Ar.fill(); run(); Ar.pourIn(); run(); }
+    check(Ar.made.state.i === 1 && Math.abs(Ar.made.state.mine[0].measured - 3) < 1e-6 && Ar.settings.size === "M", "poured until full: exactly 3 cones counted; trial 2 at 5 cm");
+    check(!$("#a-guess").hidden === false, "no guessing pop-up in an experiment: the prediction was made on the card");
+    check(Ar.made.run({ hand: null, outputs: { pours: 3 } }), "5 cm: counts");
+    check(Ar.made.run({ hand: null, outputs: { pours: 3 } }), "6 cm: counts");
+    check(/stayed the same/.test(text("#a-inv-body .inv-answer")) && /disagreed/.test(text("#a-inv-body .inv-verdict")), "the answer: " + text("#a-inv-body .inv-answer"));
+    Ar.speed = 1;
+    if (stop("fill")) return done(true, "stopped at fill");
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");
