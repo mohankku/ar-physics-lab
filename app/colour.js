@@ -14,6 +14,8 @@ import * as C from "../core/colour.js";
 import { store, $, keepAwake } from "./util.js";
 import { makePanels } from "./panels.js";
 import { startCamera, stopCamera, cameraError } from "./camera.js";
+import { makeInvestigation } from "./investigate.js";
+import { tracePrism, LIGHT_COLOURS, PRISM_APEX } from "../core/experiment.js";
 
 var MAG = 50000;                          // waves drawn 50,000 times bigger
 var PATCH = 9;                            // a measurement averages 9 × 9 camera pixels
@@ -62,6 +64,8 @@ function says(s) {
 
 export var Hue = {
   settings: null, panels: null, mode: null, live: false, raf: 0, testing: false, testSource: null,
+  made: null,            // a made experiment being run (investigate.js): a prism; this.inv is the lab's own investigations
+  prism: { angle: 30, colour: "green", material: "crown" },
   live0: null, mark: null, free: [], inv: null, reports: [], hits: [], drag: null,
   mixer: false, levels: [0.6, 0.4, 0.2], spots: null, target: null, _ui: {}, _patch: null,
 
@@ -332,6 +336,7 @@ export var Hue = {
     this.draw(now);
   },
   renderHud: function() {
+    if (this.made) return this.prismHud();
     var inv = this.inv, measuring = !!(inv && inv.stage === "measure"), msg, cls = "";
     $("cl-hud").hidden = !measuring || !this.mode;
     if (measuring) { this.setText("cl-hud-n", inv.def.icon + " " + inv.def.q); this.setText("cl-hud-how", this.nextStep()); }
@@ -356,6 +361,7 @@ export var Hue = {
     if (L.src && L.lay) { g.save(); if (this.mirrored()) { g.translate(W, 0); g.scale(-1, 1); } g.drawImage(L.src.el, L.lay.ox, L.lay.oy, L.lay.w, L.lay.h); g.restore(); }
     if (!this.mode) return;
     this.hits = [];
+    if (this.made) return this.drawPrism(g, L);
     // The crosshair, with the live colour.
     var R = L.reticle, lv = this.live0;
     if (L.src) {
@@ -468,6 +474,11 @@ export var Hue = {
   down: function(x, y) {
     if (!this.mode) return null;
     for (var i = 0; i < this.hits.length; i++) { var b = this.hits[i]; if (x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h) { b.fn(); return { button: b.label }; } }
+    if (this.made) {
+      var T = this.prismGeom(this.layout()).torch;
+      if (Math.hypot(x - T.x, y - T.y) < 48) { this.drag = { torch: true }; this.move(x, y); return { spot: "torch" }; }
+      return null;
+    }
     if (this.mixer) {
       var M = this.mixerGeom(this.layout());
       for (var k = 0; k < 3; k++) { var s = M.sl[k]; if (Math.abs(x - s.x) < 20 && y > s.top - 14 && y < s.top + s.h + 14) { this.drag = { slider: k }; this.move(x, y); return { slider: k }; } }
@@ -478,11 +489,127 @@ export var Hue = {
   move: function(x, y) {
     var dr = this.drag;
     if (!dr) return;
+    if (dr.torch) return this.aimTorch(x, y);
     var M = this.mixerGeom(this.layout());
     if (dr.slider != null) { var s = M.sl[dr.slider]; this.setLevel(dr.slider, 1 - (y - s.top) / s.h); }
     else { this.spots[dr.spot] = [(x + dr.dx - M.cx) / M.r, (y + dr.dy - M.cy) / M.r].map(function(v) { return clamp(v, -1.6, 1.6); }); }
   },
   up: function() { this.drag = null; },
+
+  /* ---------- a made experiment: the prism ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.made) self.made.close();
+    self.made = makeInvestigation(desc, {
+      prefix: "cl",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function(v) { return self.prism.colour === v.colour && self.prism.material === v.material; },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    this.setMixer(false, true);
+    var note = $("cl-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+  },
+  stopInvestigation: function() {
+    if (this.made) this.made.close();
+    this.made = null;
+    $("cl-start-inv").hidden = true;
+    this.renderHud();
+  },
+  /* Set up one trial: its colour and prism, the torch away from the line. */
+  applyTrial: function(v) {
+    this.prism.colour = v.colour; this.prism.material = v.material;
+    this.prism.angle = v.angle > 60 ? v.angle - 14 : v.angle + 14;
+    if (!this.mode) this.begin(); else this.renderHud();
+  },
+  /* The prism on the picture: point up, a little right of the middle; light goes in the left face. */
+  prismGeom: function(L) {
+    var side = Math.min(L.W * 0.34, L.stripY * 0.6), h = side * Math.cos(PRISM_APEX / 2 * Math.PI / 180);
+    var cx = L.W * 0.6, cy = L.stripY * 0.52;
+    var A = { x: cx, y: cy - h * 2 / 3 }, BL = { x: cx - side / 2, y: cy + h / 3 }, BR = { x: cx + side / 2, y: cy + h / 3 };
+    var P = { x: (A.x + BL.x) / 2, y: (A.y + BL.y) / 2 }, a = (this.prism.angle - PRISM_APEX / 2) * Math.PI / 180, R = side * 0.95;
+    return { side: side, A: A, BL: BL, BR: BR, P: P, R: R, a: a, torch: { x: P.x - Math.cos(a) * R, y: P.y + Math.sin(a) * R } };
+  },
+  /* Drag the torch round the spot where the light goes in: that sets the angle. */
+  aimTorch: function(x, y) {
+    var G = this.prismGeom(this.layout()), mx = x - G.P.x, my = -(y - G.P.y);
+    var deg = Math.atan2(-my, -mx) * 180 / Math.PI + PRISM_APEX / 2;
+    deg = clamp(deg, 0, 88);
+    var t = this.made && this.made.target();
+    if (t && Math.abs(deg - t.values.angle) < 1) deg = t.values.angle;   // clicks onto the line
+    this.prism.angle = Math.round(deg * 10) / 10;
+  },
+  measurePrism: function() {
+    var p = this.prism, r = tracePrism({ angle: p.angle, nm: LIGHT_COLOURS[p.colour], material: p.material });
+    this.made.run({ hand: p.angle, outputs: { dev: r.dev } });
+    this.madeSaid = performance.now();
+  },
+  prismHud: function() {
+    $("cl-hud").hidden = true; $("cl-mix").hidden = true;
+    if (performance.now() - (this.madeSaid || -1e9) < 3000) return;
+    var t = this.made.target();
+    if (!t) { this.status("Done: the answer is on the card.", "ok"); return; }
+    var on = Math.abs(this.prism.angle - t.values.angle) < 0.05;
+    this.status(on ? "On the line: the light goes in at " + Math.round(t.values.angle) + "°. Press 📐 Measure." :
+      "Drag the torch to the dashed line (" + Math.round(t.values.angle) + "°). Now it's " + Math.round(this.prism.angle) + "°.", on ? "ok" : "");
+  },
+  drawPrism: function(g, L) {
+    var G = this.prismGeom(L), p = this.prism, self = this, rad = Math.PI / 180;
+    var r = tracePrism({ angle: p.angle, nm: LIGHT_COLOURS[p.colour], material: p.material });
+    var rgb = C.spectrumRgb(LIGHT_COLOURS[p.colour]), col = "rgb(" + rgb.join(",") + ")";
+    g.fillStyle = "rgba(2,6,23,0.6)"; g.fillRect(0, 0, L.W, L.H);
+    // The dashed line where the torch goes, for this trial.
+    var t = this.made.target();
+    if (t) {
+      var ta = (t.values.angle - PRISM_APEX / 2) * rad, tx = G.P.x - Math.cos(ta) * G.R * 1.15, ty = G.P.y + Math.sin(ta) * G.R * 1.15;
+      g.strokeStyle = "rgba(111,227,165,0.95)"; g.lineWidth = 2; g.setLineDash([8, 6]);
+      g.beginPath(); g.moveTo(G.P.x, G.P.y); g.lineTo(tx, ty); g.stroke(); g.setLineDash([]);
+      txt(g, "torch here: " + Math.round(t.values.angle) + "°", tx - 6, ty + 18, 13, "left", "#6fe3a5");
+    }
+    // The face's normal, dotted, and the angle in.
+    var nx = Math.cos(PRISM_APEX / 2 * rad), ny = Math.sin(PRISM_APEX / 2 * rad);   // inward normal, canvas
+    g.strokeStyle = "rgba(226,232,240,0.5)"; g.lineWidth = 1; g.setLineDash([3, 4]);
+    g.beginPath(); g.moveTo(G.P.x - nx * 70, G.P.y - ny * 70); g.lineTo(G.P.x + nx * 50, G.P.y + ny * 50); g.stroke(); g.setLineDash([]);
+    // The prism.
+    var tint = { crown: "rgba(186,230,253,0.18)", flint: "rgba(254,240,138,0.2)", water: "rgba(56,189,248,0.25)" }[p.material];
+    g.fillStyle = tint; g.strokeStyle = "rgba(226,232,240,0.9)"; g.lineWidth = 2;
+    g.beginPath(); g.moveTo(G.A.x, G.A.y); g.lineTo(G.BL.x, G.BL.y); g.lineTo(G.BR.x, G.BR.y); g.closePath(); g.fill(); g.stroke();
+    txt(g, { crown: "crown glass", flint: "flint glass", water: "water" }[p.material], (G.BL.x + G.BR.x) / 2, G.BL.y + 22, 13, "center", "#e2e8f0");
+    // The light: in, through, out.
+    g.lineCap = "round";
+    g.strokeStyle = col; g.lineWidth = 4; g.shadowColor = col; g.shadowBlur = 10;
+    g.beginPath(); g.moveTo(G.torch.x, G.torch.y); g.lineTo(G.P.x, G.P.y); g.stroke();
+    if (r.inside) {
+      // Where the ray inside meets the right face.
+      var d = { x: r.inside[0], y: -r.inside[1] }, ex = G.BR.x - G.A.x, ey = G.BR.y - G.A.y;
+      var den = d.x * ey - d.y * ex, s = ((G.A.x - G.P.x) * ey - (G.A.y - G.P.y) * ex) / den, Q = { x: G.P.x + d.x * s, y: G.P.y + d.y * s };
+      var u = ((G.A.x - G.P.x) * d.y - (G.A.y - G.P.y) * d.x) / den;
+      if (s > 0 && u >= 0 && u <= 1) {   // it reaches the right face: Q = A + u·(BR − A)
+        g.beginPath(); g.moveTo(G.P.x, G.P.y); g.lineTo(Q.x, Q.y); g.stroke();
+        if (r.out) {
+          var o = { x: r.out[0], y: -r.out[1] }, far = L.W + L.H;
+          g.beginPath(); g.moveTo(Q.x, Q.y); g.lineTo(Q.x + o.x * far, Q.y + o.y * far); g.stroke();
+          g.shadowBlur = 0;
+          // Where it would have gone, dashed, and how much it turned.
+          var di = { x: Math.cos(G.a), y: -Math.sin(G.a) };
+          g.strokeStyle = "rgba(226,232,240,0.55)"; g.lineWidth = 1.5; g.setLineDash([6, 6]);
+          g.beginPath(); g.moveTo(G.P.x, G.P.y); g.lineTo(G.P.x + di.x * G.side * 1.6, G.P.y + di.y * G.side * 1.6); g.stroke(); g.setLineDash([]);
+          txt(g, "turned " + r.dev.toFixed(1) + "°", Q.x + o.x * 90 + 8, Q.y + o.y * 90 + 4, 15, "left", "#fde68a");
+        } else txt(g, "trapped: it reflects inside", Q.x + 10, Q.y, 14, "left", "#fca5a5");
+      }
+    }
+    g.shadowBlur = 0;
+    // The torch: drag it.
+    g.save(); g.translate(G.torch.x, G.torch.y); g.rotate(-G.a);
+    g.fillStyle = this.drag && this.drag.torch ? "#fbbf24" : "#cbd5e1"; roundRect(g, -34, -9, 34, 18, 4); g.fill();
+    g.fillStyle = col; g.fillRect(-4, -9, 4, 18);
+    g.restore();
+    txt(g, p.colour + " light · " + Math.round(p.angle) + "° in", G.torch.x, G.torch.y - 18, 13, "center", "#fff");
+    // Measure.
+    if (t) this.button(g, L.W / 2 - 60, L.stripY + L.stripH - 34, "📐 Measure", "#2563eb", function() { self.measurePrism(); });
+  },
 
   /* ---- results panel ---- */
   renderResults: function() {
@@ -553,6 +680,7 @@ export var Hue = {
     $("cl-clear").addEventListener("click", function() { self.reports = []; self.free = []; self.newQuestion(); });
     $("cl-mix").addEventListener("click", function() { self.setMixer(!self.mixer); });
     var cv = $("cl-canvas"), at = function(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
+    $("cl-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     cv.addEventListener("pointerdown", function(e) { var p = at(e), r = self.down(p.x, p.y); if (r && (r.slider != null || r.spot != null)) { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} } });
     cv.addEventListener("pointermove", function(e) { if (self.drag) { var p = at(e); self.move(p.x, p.y); } });
     cv.addEventListener("pointerup", function() { self.up(); });

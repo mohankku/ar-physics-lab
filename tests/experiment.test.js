@@ -518,3 +518,35 @@ test("straw: warm air, waves, widths; a tiny effect is called tiny, not none", (
   assert(k.trend === "same" && /hardly changed.*1\.6%/.test(k.say), k.say);
   assert(!checkExperiment(fromPrompt("pan pipes at 2, 10, 30 and 40 cm").desc).ok);
 });
+
+/* ---------- the tenth part: a prism ---------- */
+import { tracePrism, PRISM_GLASS } from "../core/experiment.js";
+test("prism: the vector ray trace agrees with Snell at both faces; Fresnel adds up; violet turns most", () => {
+  const n = (m, nm) => PRISM_GLASS[m].A + PRISM_GLASS[m].B / Math.pow(nm * 1e-9, 2);
+  for (const [m, nm, a] of [["crown", 650, 50], ["flint", 410, 70], ["water", 530, 40]]) {
+    const r = tracePrism({ angle: a, nm, material: m }), k = n(m, nm), RAD = Math.PI / 180;
+    const r1 = Math.asin(Math.sin(a * RAD) / k), out = Math.asin(k * Math.sin(60 * RAD - r1)) / RAD;
+    near(r.dev, a + out - 60, 1e-9, m + " " + nm + " nm at " + a + "°");
+    assert(r.drift < 1e-12, "R + T = 1");
+  }
+  // Minimum deviation: the ray goes through parallel to the base, n = sin((A + δ)/2) / sin(A/2).
+  const k = n("crown", 530), amin = Math.asin(k * 0.5) * 180 / Math.PI, dmin = tracePrism({ angle: amin, nm: 530, material: "crown" });
+  near(Math.sin((60 + dmin.dev) / 2 * Math.PI / 180) / 0.5, k, 1e-9, "Newton's minimum-deviation formula");
+  const d = fromPrompt("Which colour of light bends most in a prism?").desc;
+  assert(d.part === "prism" && d.change.key === "colour" && checkExperiment(d).ok);
+  const c = conclude(d, poolTrials(d, d.change.values.map((v) => ({ group: "A", value: v, measured: expected(d, trialValues(d, v)) }))));
+  assert(c.trend === "least:red" && /biggest for violet/.test(c.say), c.say);
+});
+test("prism: the angle in has a least turn in the middle; trapped light is turned down; water, crown, flint", () => {
+  const a = fromPrompt("Does the angle the light goes into a prism change how much it bends?").desc;
+  assert(a.change.key === "angle" && a.predict.claims.join() === "up,dip,down" && checkExperiment(a).ok);
+  const c = conclude(a, poolTrials(a, a.change.values.map((v) => ({ group: "A", value: v, measured: expected(a, trialValues(a, v)) }))));
+  assert(c.trend === "dip" && claimOf(a, "somewhere in between") === "dip", c.say);
+  const low = Object.assign({}, a, { change: { key: "angle", values: [20, 50, 70] } });
+  assert(!checkExperiment(low).ok, "20° is off the lab's range (and would be trapped)");
+  assert(/trapped inside the prism/.test(PARTS.prism.reach({ angle: 30, "material.A": 1.5994, "material.B": 7.57e-15, "colour.wl": 410e-9 })));
+  const m = fromPrompt("a rainbow with a water prism").desc;
+  assert(m.keep.material === "water" && m.change.key === "colour" && checkExperiment(m).ok);
+  const g = fromPrompt("Does a flint glass prism bend light more than a water prism or a crown one?").desc;
+  assert(g.change.key === "material" && g.change.values.length === 3 && checkExperiment(g).ok);
+});

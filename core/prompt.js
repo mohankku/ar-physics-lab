@@ -218,9 +218,27 @@ WORDS.tube = {
   hand: (key, keep) => key === "length" ? "Cut the straw to the dashed line, and tap it to blow across the top."
     : "Cut the straw to " + Math.round(keep.length * 100) + " cm (the dashed line), and tap it to blow across the top."
 };
+WORDS.prism = {
+  match: /\b(prisms?|rainbows?|spectrum|spectra|dispers\w*|split\w* (white )?light|colou?rs? of light|white light|newton'?s? (prism|experiment))\b/i,
+  prefix: "prism", main: "dev",
+  measureOf: () => "dev",
+  timing: "The lab measures how much the light turns.",
+  compare: { colour: /\b(colou?rs?|red|orange|yellow|green|blue|violet|purple|wavelengths?|which colou?r)\b/i,
+    material: /\b(materials?|flint|crown|kinds? of glass|which prism|different prisms?)\b/i,
+    angle: /\b(angles?|steep\w*|tilt\w*|aim\w*|slant\w*)\b/i },
+  cues: {},
+  first: "colour",
+  keep: { angle: 50, colour: "green", material: "crown" },
+  wording: {},
+  wordFor: (key) => key === "colour" ? { q: "Which colour of light does a prism turn most", t: "Splitting white light" }
+    : key === "material" ? { q: "Do some prisms turn light more than others", t: "Water, crown glass and flint glass" }
+    : { q: "Does the angle the light goes in at change how much a prism turns it", t: "The angle into a prism" },
+  hand: (key, keep) => key === "angle" ? "Drag the torch to the dashed line, then press 📐 Measure."
+    : "Drag the torch to " + keep.angle + "° (the dashed line), then press 📐 Measure."
+};
 /* Which part's words are looked for first: the most particular first
  * ("a satellite is always falling" is an orbit, not a drop). */
-const ORDER = ["orbit", "coil", "lens", "tube", "light", "ramp", "projectile", "drop", "pendulum"];
+const ORDER = ["orbit", "coil", "lens", "tube", "prism", "light", "ramp", "projectile", "drop", "pendulum"];
 const OTHER = [
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];
@@ -284,9 +302,10 @@ export function fromPrompt(text, opts = {}) {
   // What's changed: what's compared, else what's mentioned, else the part's usual one.
   const SURF = { ice: /\b(ice|icy)\b/i, wood: /\bwood\w*/i, carpet: /\bcarpet\w*/i };
   const surfaces = part.inputs.surface ? Object.keys(SURF).filter((k) => SURF[k].test(text)) : [];
-  const MAT = { mirror: /\bmirrors?\b/i, water: /\bwater\b/i, glass: /\bglass\b/i, diamond: /\bdiamonds?\b/i };
-  const mats = part.inputs.material ? Object.keys(MAT).filter((k) => MAT[k].test(text)) : [];
-  let key = worlds.length >= 2 ? "gravity" : surfaces.length >= 2 ? "surface" : mats.length >= 2 ? "material" : null;
+  // Materials and colours named in the words, from the part's own choices.
+  const named = (k) => part.inputs[k] ? part.inputs[k].options.filter((o) => new RegExp("\\b" + o + "s?\\b", "i").test(text)) : [];
+  const mats = named("material"), cols = named("colour");
+  let key = worlds.length >= 2 ? "gravity" : surfaces.length >= 2 ? "surface" : mats.length >= 2 ? "material" : cols.length >= 2 ? "colour" : null;
   for (const k of Object.keys(W.compare)) if (!key && W.compare[k].test(text)) key = k;
   for (const k of Object.keys(W.cues)) if (!key && W.cues[k].test(text)) key = k;
   if (!key) key = W.first;
@@ -333,6 +352,8 @@ export function fromPrompt(text, opts = {}) {
   // Two surfaces named still compares all three: a fair test needs 3 values.
   if (part.inputs.material && mats.length === 1 && key !== "material") keep.material = mats[0];
   if (key === "material" && mats.length >= 3) values = mats;
+  if (part.inputs.colour && cols.length === 1 && key !== "colour") keep.colour = cols[0];
+  if (key === "colour" && cols.length >= 3) values = cols;
   if (part.inputs.side && /\b(inside|out of (the )?(water|glass|diamond)|from (in )?(the )?(water|glass|diamond)|trapped|escape\w*|fib(er|re)s?|under ?water)\b/i.test(text)) keep.side = "inside";
   if (keep.material === "mirror") keep.side = "air";
   if (part.inputs.surface && surfaces.length === 1) keep.surface = surfaces[0];

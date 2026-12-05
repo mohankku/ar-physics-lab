@@ -324,7 +324,7 @@ wrapped for the app stores (e.g. Capacitor) without a rewrite. The classic page
 Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 <https://mohankku.github.io/physics>.
 
-## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens, straw pipe)
+## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens, straw pipe, prism)
 
 The lab is becoming a platform: **teachers make experiments from a sentence, the lab
 checks them, students remix them, and the class's results pool.** Two pages, with tabs
@@ -362,7 +362,12 @@ plug of air at the top, against f = v ÷ 4(L + 0.3 × width), units down to hert
 temperature's own unit; the energy in squeezed and moving air must be kept). Numbers are
 always read smallest first, whatever order the trials ran in. When the law says something
 changes by less than the lab can tell apart (a wider straw: 1.6%), the answer says so,
-instead of "it doesn't depend on it". A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
+instead of "it doesn't depend on it". And the prism (runs in Colours of light: a 60° prism on the picture
+and a torch of one colour; drag the torch to the dashed line and press 📐 Measure; changed: the
+colour, the prism (water, crown or flint glass, by Cauchy's n = A + B/λ²) or the angle in, which
+turns light least in the middle, Newton's minimum deviation. Checked by tracing the ray as
+vectors through both faces against Snell's law written as angles, with Fresnel's shares at each
+face adding up to all the light). A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
 input the child sets by hand and how precisely, and which lab runs it; the checker, the
 prompt reader, Claude's tool and the investigation card all work from that.
 
@@ -402,7 +407,7 @@ prompt reader, Claude's tool and the investigation card all work from that.
 - **Students remix values, never words** (the planet, what changes, which values); the remix
   remembers what it came from and is checked again.
 - **Not yet:** pooling across devices needs a class server (trials are kept per device now);
-  colour is the next part; nothing has been tried with a real class.
+  reaction time is the next part; nothing has been tried with a real class.
 
 ## Layout
 

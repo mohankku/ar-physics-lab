@@ -41,7 +41,7 @@ export const FORMAT = "physics-lab/experiment@1";
 const DIM = {
   length: { m: 1 }, mass: { kg: 1 }, time: { s: 1 }, accel: { m: 1, s: -2 },
   speed: { m: 1, s: -1 }, gm: { m: 3, s: -2 },
-  moment: { A: 1, m: 2 }, freq: { s: -1 }, temp: { K: 1 }, volt: { kg: 1, m: 2, s: -3, A: -1 }, weber: { kg: 1, m: 2, s: -2, A: -1 }, none: {}
+  moment: { A: 1, m: 2 }, area: { m: 2 }, freq: { s: -1 }, temp: { K: 1 }, volt: { kg: 1, m: 2, s: -3, A: -1 }, weber: { kg: 1, m: 2, s: -2, A: -1 }, none: {}
 };
 function dimMul(a, b, k = 1) {
   const out = {};
@@ -100,9 +100,15 @@ export function evalLaw(expr, values, inputs) {
   throw new Error("unknown law op " + op);
 }
 const RAD = Math.PI / 180;
+/* A prism's glass: Cauchy's n = A + B/λ² (λ in metres), and the colours of light (nm). */
+export const PRISM_GLASS = {
+  crown: { A: 1.5046, B: 4.20e-15 }, flint: { A: 1.5994, B: 7.57e-15 }, water: { A: 1.3246, B: 2.94e-15 }
+};
+export const LIGHT_COLOURS = { red: 650, orange: 600, yellow: 580, green: 530, blue: 470, violet: 410 };
+export const PRISM_APEX = 60;
 const LAW_FNS = {
   periodFactor: (deg) => periodFactor(deg * RAD),
-  sin: (deg) => Math.sin(deg * RAD), sin2: (deg) => Math.sin(2 * deg * RAD), sinSq: (deg) => Math.pow(Math.sin(deg * RAD), 2),
+  sin: (deg) => Math.sin(deg * RAD), asin: (x) => Math.abs(x) <= 1 ? Math.asin(x) / RAD : NaN, sin2: (deg) => Math.sin(2 * deg * RAD), sinSq: (deg) => Math.pow(Math.sin(deg * RAD), 2),
   // The share of g a ball gets down a slope of this surface: 5/7·(sinθ − k·cosθ) rolling, sinθ − μ·cosθ sliding.
   rampShare: (deg, surface) => rampAccel(1, deg, SURFACES[surface]).a,
   // Light at a surface: the angle it leaves at (a mirror bounces it back at the same angle), and the share bounced back.
@@ -477,6 +483,48 @@ export const PARTS = {
     materials: ["lens", "magnifying glass", "ruler", "tape measure", "paper", "screen", "torch", "flashlight", "candle", "toy", "book", "phone", "tablet", "laptop", "table"],
     simulate: (v, raw) => simulateLens({ u: raw.u, f: raw.f })
   },
+  prism: {
+    name: "Prism", noun: "prism",
+    about: "A glass prism on the picture, and a torch shining one colour of light into it. The light turns as it goes in and again as it comes out; how much depends on its colour, the glass and the angle it goes in at.",
+    area: "light",
+    minGrade: 6,
+    lab: "colour",
+    hand: "angle", handTol: 2,
+    action: "Drag the torch to the dashed line, then press 📐 Measure.",
+    inputs: {
+      angle: { label: "angle the light goes in at", dim: "none", unit: "°", min: 40, max: 80, def: 50, kind: "range", values: [40, 50, 60, 70, 80],
+        choices: [40, 45, 50, 55, 60, 65, 70, 75, 80], show: (v) => Math.round(v) + "°" },
+      colour: { label: "colour of light", dim: "none", kind: "pick", def: "green", options: Object.keys(LIGHT_COLOURS), values: ["red", "yellow", "green", "blue", "violet"],
+        prep: "for", sub: { wl: { dim: "length", of: (c) => LIGHT_COLOURS[c] * 1e-9 } }, show: (v) => v + " light" },
+      material: { label: "prism", dim: "none", kind: "pick", def: "crown", options: Object.keys(PRISM_GLASS), values: ["water", "crown", "flint"],
+        prep: "in", sub: { A: { dim: "none", of: (m) => PRISM_GLASS[m].A }, B: { dim: "area", of: (m) => PRISM_GLASS[m].B } },
+        show: (v) => ({ crown: "crown glass", flint: "flint glass", water: "water" })[v] }
+    },
+    outputs: {
+      dev: { label: "how much the light turns", ask: "how much the light turns", smallest: "turns least", dim: "none", unit: "°",
+        law: (() => {
+          const n = ["add", "material.A", ["div", "material.B", ["mul", "colour.wl", "colour.wl"]]];
+          const r1 = ["fn", "asin", ["div", ["fn", "sin", "angle"], n]];
+          const out = ["fn", "asin", ["mul", n, ["fn", "sin", ["sub", ["num", PRISM_APEX], r1]]]];
+          return ["sub", ["add", "angle", out], ["num", PRISM_APEX]];
+        })(),
+        lawText: "Snell's law at both faces, n = A + B/λ²",
+        lawBy: "Snell (1621) for each face; Newton (1666) split white light with a prism; Cauchy (1836): glass slows violet light more than red",
+        more: "got bigger", less: "got smaller", minGrade: 10 }
+    },
+    predict: (key, measure) => key === "angle"
+      ? { ask: "At which angle in does the light turn least?", choices: ["a small angle", "somewhere in between", "a big angle"], claims: ["up", "dip", "down"] } : null,
+    /* The light must get out of the second face. */
+    reach: (v) => {
+      const n = v["material.A"] + v["material.B"] / (v["colour.wl"] * v["colour.wl"]);
+      const r1 = Math.asin(Math.sin(v.angle * RAD) / n) / RAD, s2 = n * Math.sin((PRISM_APEX - r1) * RAD);
+      return s2 > 1 ? "at " + Math.round(v.angle) + "° the light is trapped inside the prism (it reflects off the second face): use a bigger angle" : null;
+    },
+    energyLead: "Light is kept",
+    energyText: "at each face, what's reflected and what goes through add up to all of it (Fresnel).",
+    materials: ["prism", "glass", "torch", "flashlight", "paper", "white card", "ruler", "protractor", "water", "phone", "tablet"],
+    simulate: (v, raw) => simulatePrism({ angle: raw.angle, nm: LIGHT_COLOURS[raw.colour], material: raw.material })
+  },
   tube: {
     name: "Straw pipe", noun: "air in the straw",
     about: "A straw taped shut at the bottom: blow across the top and the air inside rings with a note. Cut it shorter or longer, wider or thinner, on a warm day or a cold one.",
@@ -536,6 +584,8 @@ function lawValues(part, v) {
 export function predictFor(part, key, measure, values) {
   const o = part.outputs[measure], i = part.inputs[key];
   const ask = "When the " + i.label + " goes up, " + theLabel(o.label) + "…";
+  const own = part.predict && part.predict(key, measure);
+  if (own) return own;
   if (part === PARTS.projectile && key === "angle" && measure === "range")
     return { ask: "Which launch angle sends the ball farthest?", choices: ["a low angle", "45°, halfway", "a steep angle"], claims: ["down", "peak", "up"] };
   if (i.kind === "world" && i.compare !== "pick") {
@@ -662,6 +712,37 @@ export function simulateLens({ u, f }) {
   const yf = at(foot)[1] + foot.u * t, Hi = yi * foot.u - yf * r1.u;
   return { v: t, mag: Math.abs(yi / h), drift: Math.abs(Hi - H0) / Math.abs(H0), energyRose: 0 };
 }
+
+/* ---------- a prism, by tracing a ray as vectors ---------- */
+/* A 60° prism, point up. The ray goes into the left face and out of the
+ * right one; at each it's turned by the vector form of Snell's law (no angles
+ * taken: t = η·d + (η·cosi − cosr)·n). How much it turned is the angle
+ * between the ray going in and coming out. Fresnel's s and p shares at each
+ * face, as power through the face, must add up to 1. */
+export function tracePrism({ angle, nm, material }) {
+  const g = PRISM_GLASS[material], n = g.A + g.B / Math.pow(nm * 1e-9, 2), h = PRISM_APEX / 2 * RAD;
+  const N1 = [-Math.cos(h), Math.sin(h)], N2 = [Math.cos(h), Math.sin(h)];   // outward normals of the faces
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1];
+  const turn = (d, nrm, eta) => {   // nrm points back against d
+    const ci = -dot(nrm, d), k = 1 - eta * eta * (1 - ci * ci);
+    if (k < 0) return null;
+    const ct = Math.sqrt(k), t = [eta * d[0] + (eta * ci - ct) * nrm[0], eta * d[1] + (eta * ci - ct) * nrm[1]];
+    const n1 = 1, n2 = 1 / eta;   // relative
+    const rs = (n1 * ci - n2 * ct) / (n1 * ci + n2 * ct), rp = (n2 * ci - n1 * ct) / (n2 * ci + n1 * ct);
+    const ts = 2 * n1 * ci / (n1 * ci + n2 * ct), tp = 2 * n1 * ci / (n2 * ci + n1 * ct);
+    const flux = n2 * ct / (n1 * ci);
+    const R = (rs * rs + rp * rp) / 2, T = flux * (ts * ts + tp * tp) / 2;
+    return { t, R, T };
+  };
+  const a = (angle - PRISM_APEX / 2) * RAD, d0 = [Math.cos(a), Math.sin(a)];   // heading up and right, angle° from the left face's normal
+  const f1 = turn(d0, N1, 1 / n);
+  if (!f1) return { dev: NaN, inside: null, out: null, drift: 0, R: 1 };
+  const f2 = turn(f1.t, [-N2[0], -N2[1]], n);
+  if (!f2) return { dev: NaN, inside: f1.t, out: null, drift: Math.abs(f1.R + f1.T - 1), R: 1 };
+  const dev = Math.acos(Math.max(-1, Math.min(1, dot(d0, f2.t)))) / RAD;
+  return { dev, inside: f1.t, out: f2.t, drift: Math.abs(f1.R + f1.T - 1) + Math.abs(f2.R + f2.T - 1), R: 1 - f1.T * f2.T };
+}
+export function simulatePrism(o) { const r = tracePrism(o); return { dev: r.dev, drift: r.drift, energyRose: 0 }; }
 
 /* ---------- the air in a straw, simulated ---------- */
 /* The air column cut into 120 slices: each pushes the next (sound waves,

@@ -6,7 +6,7 @@
      no server), its checks on the card, running it in the Swing lab
      (app/investigate.js) with a prediction, fair and unfair runs, two groups
      pooled, the conclusion, and a student's remix. ?quiet hides this box;
-     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone|lens|lensdone|straw|strawdone stops there for a screenshot. -->
+     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone|lens|lensdone|straw|strawdone|prism|prismdone stops there for a screenshot. -->
 <iframe id="app" style="width:1180px;height:860px"></iframe>
 <pre id="result">running…</pre>
 <script type="module">
@@ -373,6 +373,38 @@ f.onload = async function() {
     [0.12, 0.18, 0.24].forEach(function(L) { var f = 343.42 / (4 * (L + 0.0018)); check(Ws.made.run({ hand: L, outputs: { f: f, wavelength: 343.42 / f } }), L * 100 + " cm: counts"); });
     check(/got lower/.test(text("#sd-inv-body .inv-answer")) && /you were right/.test(text("#sd-inv-body .inv-verdict")), "the answer: " + text("#sd-inv-body .inv-answer"));
     if (stop("strawdone")) { steps(2); return done(true, "stopped at strawdone"); }
+
+    // The tenth part: a prism, in Colours of light.
+    w.location.hash = "#/create"; await wait(200);
+    $("#mk-prompt").value = "Does a prism bend red, green and violet light differently?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Prism/.test(text(".make-tag")) && /Fresnel/.test(text("#mk-card")),
+      "“red, green and violet through a prism” passes, and light is kept (Fresnel): " + text(".make-facts dd"));
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var Hc = w.__colour;
+    check(!$("#screen-colour").hidden && /Which colour/.test(text("#cl-start-inv")), "Run it opens Colours of light, naming the experiment");
+    var room = d.createElement("canvas"); room.width = 640; room.height = 480; var rx = room.getContext("2d"); rx.fillStyle = "#64748b"; rx.fillRect(0, 0, 640, 480);
+    Hc.useSource(room);
+    Array.prototype.filter.call(d.querySelectorAll("#cl-inv-body .inv-choices button"), function(b) { return /^red/.test(b.textContent); })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#cl-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    check(Hc.prism.colour === "red" && Hc.prism.material === "crown" && Hc.prism.angle === 64, "trial 1: red light, a crown glass prism, the torch at 64° (away from the 50° line)");
+    Hc.draw(w.performance.now()); Hc.renderHud();
+    check(/dashed line \(50°\)/.test(text("#cl-status")), "it says where the torch goes: " + text("#cl-status"));
+    // Drag the torch round to the line, as a finger would.
+    var cvc = d.getElementById("cl-canvas"), rc = cvc.getBoundingClientRect(), PG = Hc.prismGeom(Hc.layout()), aim = (50.6 - 30) * Math.PI / 180;
+    var ptc = function(type, x, y) { cvc.dispatchEvent(new w.PointerEvent(type, { clientX: rc.left + x, clientY: rc.top + y, pointerId: 3, bubbles: true })); };
+    ptc("pointerdown", PG.torch.x, PG.torch.y); ptc("pointermove", PG.P.x - Math.cos(aim) * PG.R, PG.P.y + Math.sin(aim) * PG.R); ptc("pointerup", 0, 0);
+    check(Hc.prism.angle === 50, "dragged to about 50°, the torch clicks onto the line");
+    if (stop("prism")) { Hc.draw(w.performance.now()); return done(true, "stopped at prism"); }
+    Hc.draw(w.performance.now());
+    var mb = Hc.hits.filter(function(h) { return /Measure/.test(h.label); })[0];
+    ptc("pointerdown", mb.x + 10, mb.y + 10); await wait(30);
+    check(Hc.made.state.i === 1 && Math.abs(Hc.made.state.mine[0].measured - 38.46) < 0.01 && Hc.prism.colour === "green", "📐 Measure counts: red turned " + Hc.made.state.mine[0].measured.toFixed(2) + "°; trial 2 is green");
+    ptc("pointerdown", mb.x + 10, mb.y + 10); await wait(30);
+    check(Hc.made.state.i === 1 && /needs about 50°/.test(text("#cl-status")), "measured with the torch off the line: doesn't count: " + text("#cl-status"));
+    check(Hc.made.run({ hand: 50, outputs: { dev: 38.89 } }) && Hc.made.run({ hand: 50, outputs: { dev: 39.78 } }), "green and violet: count");
+    check(/smallest for red light/.test(text("#cl-inv-body .inv-answer")) && /you were right/.test(text("#cl-inv-body .inv-verdict")), "the answer: " + text("#cl-inv-body .inv-answer"));
+    if (stop("prismdone")) { Hc.draw(w.performance.now()); return done(true, "stopped at prismdone"); }
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");

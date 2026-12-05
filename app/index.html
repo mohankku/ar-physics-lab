@@ -1900,8 +1900,14 @@
           <button class="pill-btn" id="cl-plan-x" type="button">✕ Close</button>
         </div>
 
+        <div class="inv" id="cl-inv" aria-label="Your experiment" hidden>
+          <div class="inv-head"><b id="cl-inv-q"></b><button class="inv-x" id="cl-inv-x" type="button" aria-label="Stop this experiment"><svg class="ic"><use href="#i-close"/></svg></button></div>
+          <div id="cl-inv-body"></div>
+        </div>
+
         <div class="start-card" id="cl-start">
           <h2>Colours of light</h2>
+          <p class="start-inv" id="cl-start-inv" hidden></p>
           <p class="lead">Point the camera at anything: the colour, where it sits in the rainbow, and its light wave, magnified. Choose a question to investigate:</p>
           <div class="q-questions" id="cl-questions"></div>
           <p class="fine">You'll need: colourful things around you, and for the last question two highlighters (or felt pens) and white paper. The picture stays on your device.</p>
