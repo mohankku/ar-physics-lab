@@ -2,7 +2,7 @@
  * three.js: glass cone, sphere and cylinder with water at its true level,
  * taps, the pouring stream, the solid ball, the spill and its puddle, and
  * at the end the tombstone with the sphere-in-cylinder carved on it.
- * On the screen (drag to look round, pinch or ctrl + scroll to zoom) or in AR on a real
+ * On the screen (drag to look round, scroll to zoom) or in AR on a real
  * table (WebXR immersive-ar, Chrome on Android). Metres: x right, y up,
  * z toward you. */
 import { $ } from "./util.js";
@@ -224,8 +224,7 @@ ScreenView.prototype.start = function() {
   this.onDown = function(e) { self.drag = { x: e.clientX, y: e.clientY }; try { c.setPointerCapture(e.pointerId); } catch (err) {} };
   this.onMove = function(e) { if (!self.drag) return; self.az -= (e.clientX - self.drag.x) * 0.008; self.el = Math.max(0.05, Math.min(1.4, self.el + (e.clientY - self.drag.y) * 0.006)); self.drag = { x: e.clientX, y: e.clientY }; };
   this.onUp = function() { self.drag = null; };
-  // Zoom is a pinch (ctrl + wheel); a plain scroll moves to the next experiment (reels.js).
-  this.onWheel = function(e) { if (!e.ctrlKey) return; e.preventDefault(); self.dist = Math.max(0.3, Math.min(1.4, self.dist * Math.exp(Math.max(-0.1, Math.min(0.1, e.deltaY * 0.01))))); };
+  this.onWheel = function(e) { e.preventDefault(); self.dist = Math.max(0.3, Math.min(1.4, self.dist * (e.deltaY > 0 ? 1.08 : 0.93))); };
   c.addEventListener("pointerdown", this.onDown); c.addEventListener("pointermove", this.onMove);
   c.addEventListener("pointerup", this.onUp); c.addEventListener("pointercancel", this.onUp);
   c.addEventListener("wheel", this.onWheel, { passive: false });

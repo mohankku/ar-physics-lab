@@ -20,9 +20,7 @@ with air drag (landing time, impact speed and energy, terminal speed, CSV export
 measured data to fit, measured-vs-simulated overlays and what-if sweeps come next.
 
 **The app (`app/`, in progress).** The school experiments are moving into an
-installable, touch-first app: a home screen of experiment cards (by subject, each subject a
-row you swipe sideways; or all of them in one list; or one subject; and inside an experiment,
-a trackpad or mouse-wheel scroll moves to the next or previous one in that list, like reels), the camera filling
+installable, touch-first app: a home screen of experiment cards, the camera filling
 the screen, big buttons, and results in a side column (tablets, laptops) or a bottom
 sheet (phones). All three experiments use a **virtual ball you control with your
 hand** (camera hand tracking, or a finger/mouse: press and hold = fist), so no props
@@ -330,8 +328,6 @@ Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 app/                the app (PWA): open app/
   index.html          home screen + the three experiment screens
   app.js              routing (#/, #/catch, #/throw, #/swing), install button, service worker
-  reels.js            scroll between experiments like reels: one swipe = one experiment, through the home list
-  home.js             the home screen's subjects: "By subject" rows (swipe, trackpad, arrows or mouse drag), "All", one subject
   catch.js            Catch & drop (core CatchBall)
   throw.js            Throw (core ThrowBall): flight arrows, distance, angle graph
   swing.js            Swing (core SwingBall): timed swings, runs table, T²-vs-L graph
@@ -572,22 +568,6 @@ finger (and once through the pinch gate, as the camera would): water atom by ato
 oxygen refusing a third hydrogen, pulling an atom off and putting it back, turning, O=O by
 pinching the bond, the three investigations with their reports, and the chat building urea.
 `?show=build|done|panel` stops there for a screenshot.
-
-**Home screen smoke test (browser).** `tests/home-smoke.html` checks that every experiment card is
-in exactly one subject (app/home.js), the "By subject" rows scroll sideways with their arrows
-and a mouse drag (a drag doesn't open a card),
-"All" lists all of them in order with no subjects, each subject shows just its own, "See all",
-and the view is remembered after a reload. Headless Chrome needs `--force-prefers-reduced-motion`
-(it doesn't run smooth scrolls). `?w=390&h=844` for a phone; `?show=subjects|all|maths` stops
-there for a screenshot.
-
-**Reels smoke test (browser).** `tests/reels-smoke.html` scrolls between experiments with
-made-up trackpad swipes (app/reels.js): one swipe moves exactly one experiment, up for the next
-and down for the one before, through All or one subject; a light brush, a pinch, the results
-column and the ends of the list don't move; Back still goes home. The 3D views (tesseract,
-Archimedes) zoom with a pinch, so a plain scroll over them moves on too. Headless Chrome needs
-`--virtual-time-budget`; the tesseract and Archimedes smoke tests also need WebGL
-(`--use-angle=swiftshader --enable-unsafe-swiftshader`, not `--disable-gpu`).
 
 **Colours of light smoke test (browser).** `tests/colour-smoke.html?headless` uses a made-up
 camera picture of coloured patches, paper, two highlighters and their crossing: taps measuring
