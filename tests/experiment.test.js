@@ -212,9 +212,10 @@ test("server: Claude's description goes through the same checks", async () => {
   assert(sanitizeExperiment({}).error && sanitizeExperiment({ prompt: "  " }).error);
   const req = sanitizeExperiment({ prompt: "Do longer strings swing slower?", grade: [7, 8] });
   const input = {
+    part: "pendulum",
     title: "Longer strings", question: "Do longer strings swing slower?", grade: [6, 9],
     change: { key: "length", numbers: [0.25, 0.5, 1.0], worlds: [] },
-    keep: { length: 0.8, mass: 0.057, pull: 10, gravity: "earth", air: true },
+    keep: { length: 0.8, height: null, mass: 0.057, pull: 10, gravity: "earth", air: true },
     measure: "period", predict: { ask: "A longer string swings…", choices: ["slower", "the same", "faster"] },
     steps: ["Predict.", "Swing each string.", "Compare."]
   };
@@ -232,4 +233,62 @@ test("server: Claude's description goes through the same checks", async () => {
   const no = await makeExperiment(fakeClient([{ type: "tool_use", name: "cannot_make", input: { kind: "unsafe", reason: "That's not safe.", instead: "a pendulum on the Moon" } }]), req);
   assert(/not safe/.test(no.notYet) && /Moon/.test(no.notYet));
   assert((await makeExperiment(fakeClient([], "refusal"), req)).notYet);
+  // The falling ball through the same tool: nulls for what it doesn't have.
+  const drop = { part: "drop", title: "Heavy and light", question: "Does a heavier ball fall faster?", grade: [5, 7],
+    change: { key: "mass", numbers: [0.057, 0.62, 7], worlds: [] },
+    keep: { length: null, height: 1.2, mass: null, pull: null, gravity: "mars", air: null }, measure: "time",
+    predict: { ask: "A heavier ball falls…", choices: ["faster", "the same", "slower"] }, steps: ["Predict.", "Drop each ball.", "Compare."] };
+  const dr = await makeExperiment(fakeClient([{ type: "tool_use", name: "make_experiment", input: drop }]), sanitizeExperiment({ prompt: "Does a heavier ball fall faster?" }));
+  assert(dr.ok && dr.desc.part === "drop" && JSON.stringify(dr.desc.keep) === '{"height":1.2,"gravity":"mars"}', JSON.stringify(dr.desc.keep));
+  const tool = fakeClient.last.tools[0];
+  assert(tool.input_schema.properties.part.enum.join() === "pendulum,drop" && /falling ball|ball held still/i.test(fakeClient.last.system), "the tool lists every part");
+});
+
+/* ---------- the second part: a falling ball ---------- */
+import { simulateDrop } from "../core/experiment.js";
+test("drop: the simulated fall keeps t = √(2h/g) and v = √(2gh)", () => {
+  for (const [h, g] of [[1, 9.81], [0.2, 24.79], [1.8, 1.62], [1.234, 3.71]]) {
+    const s = simulateDrop({ h, g });
+    near(s.time / Math.sqrt(2 * h / g), 1, 1e-9, "time at h=" + h + " g=" + g);
+    near(s.speed / Math.sqrt(2 * g * h), 1, 1e-9, "speed");
+    assert(s.drift < 1e-9, "energy kept: " + s.drift);
+  }
+});
+test("drop prompts: heavier, higher, planets; all pass the same checks", () => {
+  let d = fromPrompt("Does a heavier ball fall faster?").desc;
+  assert(d.part === "drop" && d.change.key === "mass" && d.measure === "time", JSON.stringify([d.part, d.change, d.measure]));
+  let r = checkExperiment(d);
+  assert(r.ok, fails(r).map((c) => c.say).join(" | "));
+  assert(/won't change at all/.test(find(r, "fair", "visible").say), "Galileo's surprise");
+  assert(/time to fall/.test(find(r, "fair", "measure").say));
+  assert(/drop height/.test(find(r, "physics", "edges").say), find(r, "physics", "edges").say);
+  assert(/gains in speed/.test(find(r, "physics", "energy").say), "no air in the drop: " + find(r, "physics", "energy").say);
+  d = fromPrompt("drop a ball from 0.5, 1 and 1.5 m on the Moon, grade 7").desc;
+  assert(d.change.key === "height" && d.change.values.join() === "0.5,1,1.5" && d.keep.gravity === "moon" && d.grade[0] === 7, JSON.stringify(d.change) + d.keep.gravity);
+  assert(checkExperiment(d).ok);
+  d = fromPrompt("how fast does a dropped ball hit the ground from higher up").desc;
+  assert(d.measure === "speed" && d.change.key === "height" && checkExperiment(d).ok, JSON.stringify([d.measure, d.change]));
+  d = fromPrompt("does a ball fall slower on the Moon and Mars").desc;
+  assert(d.change.key === "gravity" && checkExperiment(d).ok);
+  d = fromPrompt("drop a brick off the balcony").desc;
+  const bad = checkExperiment(d);
+  assert(!bad.ok && fails(bad).some((c) => c.id === "height") && fails(bad).some((c) => c.id === "hard"), fails(bad).map((c) => c.id).join());
+  assert(/virtual falling ball/.test(fails(bad)[0].say));
+});
+test("drop: values out of reach are caught; a remix swaps what changes", () => {
+  const d = fromPrompt("Does a ball dropped from higher take longer to fall?").desc;
+  const tooHigh = remix(d, { change: { values: [0.5, 1, 3] } });
+  assert(/outside what the lab can show/.test(fails(checkExperiment(tooHigh))[0].say));
+  const swap = remix(d, { change: { key: "gravity" } });
+  assert(swap.change.key === "gravity" && swap.keep.height === 0.4 && checkExperiment(swap).ok, JSON.stringify(swap.keep));
+});
+
+test("conclude: differences within the hand's precision are no difference", () => {
+  const d = fromPrompt("Does a heavier ball fall faster?").desc;
+  // Drop heights a child might really manage: 0.96, 1.00, 1.04 m (within the ±5 cm band).
+  const trials = BALLS.map((b, i) => ({ group: "A", value: b.mass, measured: Math.sqrt(2 * (0.96 + 0.04 * i) / 9.81) }));
+  assert(conclude(d, poolTrials(d, trials)).trend === "same", conclude(d, poolTrials(d, trials)).say);
+  const h = fromPrompt("Does a ball dropped from higher take longer to fall?").desc;
+  const ht = h.change.values.map((x) => ({ group: "A", value: x, measured: Math.sqrt(2 * (x + 0.04) / 9.81) }));
+  assert(conclude(h, poolTrials(h, ht)).trend === "up", "a real height effect still shows");
 });

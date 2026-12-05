@@ -40,7 +40,10 @@
         </div>
       </div>
       <div class="home-actions">
-        <a class="make-btn" href="#/create">✏️ Make an experiment</a>
+        <nav class="top-tabs" aria-label="Pages">
+          <a href="#/" aria-current="page">🔬 Experiments</a>
+          <a href="#/create">✏️ Make</a>
+        </nav>
         <button class="install-btn" id="btn-install" type="button" hidden>Install app</button>
       </div>
     </header>
@@ -477,12 +480,16 @@
   <section class="screen home make" id="screen-create" aria-label="Make an experiment" hidden>
     <header class="home-head">
       <div class="brand">
-        <a class="round-btn flat" href="#/" aria-label="Back to experiments"><svg class="ic"><use href="#i-back"/></svg></a>
+        <img src="icon.svg" alt="" width="40" height="40">
         <div>
           <h1>Make an experiment</h1>
           <p>Teachers describe it. The lab checks it before anyone runs it. Students remix it.</p>
         </div>
       </div>
+      <nav class="top-tabs" aria-label="Pages">
+        <a href="#/">🔬 Experiments</a>
+        <a href="#/create" aria-current="page">✏️ Make</a>
+      </nav>
     </header>
     <main class="make-main">
       <form class="make-form" id="mk-form">
@@ -494,7 +501,7 @@
         </div>
         <div class="make-try" id="mk-try"><span>Try:</span></div>
         <p class="make-fine" id="mk-source"></p>
-        <p class="make-fine">For now: mechanics, with the pendulum. Ramps, throws and drops come next.</p>
+        <p class="make-fine">For now: mechanics, with pendulums and falling balls. Throws and ramps come next.</p>
       </form>
       <p class="make-msg" id="mk-msg" role="status" hidden></p>
       <article class="make-card" id="mk-card" aria-live="polite" hidden></article>
@@ -520,8 +527,14 @@
 
         <div class="toast" id="c-toast" aria-live="polite"></div>
 
+        <div class="inv" id="c-inv" aria-label="Your experiment" hidden>
+          <div class="inv-head"><b id="c-inv-q"></b><button class="inv-x" id="c-inv-x" type="button" aria-label="Stop this experiment"><svg class="ic"><use href="#i-close"/></svg></button></div>
+          <div id="c-inv-body"></div>
+        </div>
+
         <div class="start-card" id="c-start">
           <h2>Catch &amp; drop</h2>
+          <p class="start-inv" id="c-start-inv" hidden></p>
           <ol class="steps">
             <li><span>✋</span>Show an open hand</li>
             <li><span>✊</span>Make a fist on the ball to catch it</li>

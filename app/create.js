@@ -14,6 +14,7 @@ import { PARTS, WORLDS, checkExperiment, remix, defaultValues } from "../core/ex
 import { fromPrompt } from "../core/prompt.js";
 import { ChatConfig } from "./chat.js";
 import { Swing } from "./swing.js";
+import { Catch } from "./catch.js";
 import { classTrials } from "./investigate.js";
 import { store, $ } from "./util.js";
 
@@ -26,7 +27,9 @@ var AREAS = [
   { id: "shape", name: "It's complete", icon: "🧩" }
 ];
 var MARK = { pass: "✓", warn: "!", fail: "✗" };
-var TRIES = ["Does a longer string swing slower?", "A pendulum on Mars with a heavier bob", "Swing a rock from the ceiling fan"];
+var TRIES = ["Does a longer string swing slower?", "A pendulum on Mars with a heavier bob", "Does a heavier ball fall faster?", "Swing a rock from the ceiling fan"];
+/* Where each part runs: its lab screen and that lab's module. */
+var LABS = { swing: Swing, catch: Catch };
 
 function el(tag, cls, text) {
   var e = document.createElement(tag);
@@ -224,7 +227,7 @@ export var Create = {
       box.appendChild(planets);
     }
     var what = el("div", "seg");
-    ["length", "mass", "pull", "gravity"].forEach(function(k) {
+    Object.keys(part.inputs).filter(function(k) { return part.inputs[k].kind !== "toggle"; }).forEach(function(k) {
       var b = button(part.inputs[k].label.replace(/^\w/, function(c) { return c.toUpperCase(); }), "", function() {
         if (k === cur.change.key) return;
         redo({ change: { key: k, values: defaultValues(part, k) }, keep: k === "gravity" ? {} : { gravity: cur.keep.gravity || "earth" } });
@@ -240,6 +243,7 @@ export var Create = {
     var options = defaultValues(part, key);
     if (key === "length") options = [0.2, 0.3, 0.4, 0.6, 0.8, 0.9, 1.0, 1.2, 1.5];
     if (key === "pull") options = [5, 10, 15, 20, 30, 45, 60];
+    if (key === "height") options = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8];
     cur.change.values.forEach(function(v) { if (options.indexOf(v) < 0) options.push(v); });
     options.sort(function(a, b) { return typeof a === "number" ? a - b : 0; });
     var vals = el("div", "seg make-vals");
@@ -260,9 +264,10 @@ export var Create = {
   },
 
   run: function(desc) {
+    var lab = PARTS[desc.part].lab;
     this.save(desc);
-    location.hash = "#/swing";
-    setTimeout(function() { Swing.investigate(desc); }, 0);
+    location.hash = "#/" + lab;
+    setTimeout(function() { LABS[lab].investigate(desc); }, 0);
   },
 
   renderLibrary: function() {

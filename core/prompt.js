@@ -1,7 +1,10 @@
 /* A teacher's words → an experiment description, on the device.
  *
- * This reads the common ways of asking for a pendulum experiment ("does a
- * longer string swing slower?", "a pendulum on Mars with a heavier bob"). It
+ * This reads the common ways of asking for an experiment with one of the
+ * lab's checked parts ("does a longer string swing slower?", "a pendulum on
+ * Mars with a heavier bob", "does a heavier ball fall faster?"). Each part
+ * has its own words below: what picks the part, what marks the thing being
+ * compared, and how its question, prediction and steps are worded. It
  * never decides what's safe or right: it only fills in a description, and
  * checkExperiment (experiment.js) decides. So an unsafe idea still becomes a
  * description, keeping the teacher's own words in `prompt`, and the checks
@@ -12,29 +15,56 @@
  */
 import { FORMAT, PARTS, WORLDS, BALLS, defaultValues } from "./experiment.js";
 
-const PENDULUM = /\b(pendulum\w*|swing\w*|bobs?|strings?)\b/i;
-const OTHER_MECHANICS = [
+const WORLD_RE = { earth: /\bearth\b/i, moon: /\bmoon\b/i, mars: /\bmars\b/i, jupiter: /\bjupiter\b/i };
+const NO_AIR = /\b(no air|without air|vacuum)\b/i;
+const MASS_CMP = /\b(heavier|lighter|heaviest|lightest|mass|weight)\b/i;
+const MASS_CUE = /\b(heav\w*|light(er|est)?|mass\w*|weigh\w*|bob)\b/i;
+const GRAV_CMP = /\b(planets|gravity|worlds)\b/i;
+const GRAV_CUE = /\b(planets?|gravity|worlds?)\b/i;
+const CHOICES = ["more time", "the same time", "less time"];
+const SPEED = { ask: "the ball's speed is…", choices: ["higher", "the same", "lower"] };
+
+/* Each part's words. compare: words marking the thing compared (in order of
+ * priority); cues: words that just mention it; first: the default. */
+const WORDS = {
+  pendulum: {
+    match: /\b(pendulum\w*|swing\w*|bobs?|strings?)\b/i,
+    prefix: "pend", time: "period", timing: "The lab times five swings.",
+    compare: { mass: MASS_CMP, length: /\b(longer|shorter|longest|shortest|length)\b/i, pull: /\b(further|farther|wider|bigger|higher|amplitude|angle)\b/i,
+      air: /\b(air resistance|without air|no air|vacuum|does (the )?air)\b/i, gravity: GRAV_CMP },
+    cues: { mass: MASS_CUE, length: /\b(long\w*|short\w*|length\w*)\b/i, pull: /\b(pull\w*|further|farther|wider|amplitude|angle|how far|bigger swing|higher)\b/i, gravity: GRAV_CUE },
+    first: "length",
+    keep: { gravity: "earth", mass: BALLS[0].mass, pull: 10, air: true, length: 0.8 },
+    wording: {
+      length: { q: "Does a longer string swing slower", t: "Long string, short string", ask: "With a longer string, one swing takes…" },
+      mass: { q: "Does a heavier ball swing slower", t: "Heavy ball, light ball", ask: "With a heavier ball, one swing takes…" },
+      pull: { q: "Does pulling the ball further change how long a swing takes", t: "Big swing, small swing", ask: "If you pull it further before letting go, one swing takes…" },
+      gravity: { q: "Does a pendulum swing slower where gravity is weaker", t: "Pendulums on other planets", ask: "Where gravity is weaker, one swing takes…" },
+      air: { q: "Does air change how long a swing takes", t: "Swinging with and without air", ask: "With no air, one swing takes…" }
+    },
+    hand: (key, keep) => key === "pull" ? "Pull the ball out to the angle shown, and let go." : "Pull the ball about " + keep.pull + "° to the side, and let go."
+  },
+  drop: {
+    match: /\b(drop\w*|fall\w*|catch\w*|free ?fall|hits? the (ground|floor))\b/i,
+    prefix: "drop", time: "time", timing: "The lab times the fall.",
+    compare: { mass: MASS_CMP, height: /\b(higher|lower|height|taller|from higher|further up)\b/i, gravity: GRAV_CMP },
+    cues: { mass: MASS_CUE, height: /\b(high\w*|low\w*|tall\w*|height)\b/i, gravity: GRAV_CUE },
+    first: "height",
+    keep: { gravity: "earth", mass: BALLS[0].mass, height: 1.0 },
+    wording: {
+      height: { q: "Does a ball dropped from higher take longer to fall", t: "High drop, low drop", ask: "Dropped from higher, the ball takes…" },
+      mass: { q: "Does a heavier ball fall faster", t: "Heavy ball, light ball", ask: "A heavier ball takes…" },
+      gravity: { q: "Does a ball fall slower where gravity is weaker", t: "Falling on other planets", ask: "Where gravity is weaker, the fall takes…" }
+    },
+    hand: (key, keep) => key === "height" ? "Lift the ball to the height shown, and let go." : "Lift the ball to " + keep.height + " m (the line shows where), and let go."
+  }
+};
+const OTHER = [
   { re: /\b(ramp|slope|incline|roll\w*)\b/i, name: "a ramp" },
   { re: /\b(throw\w*|projectile|launch\w*|catapult)\b/i, name: "throwing" },
-  { re: /\b(drop\w*|fall\w*|free ?fall)\b/i, name: "dropping" },
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];
-const CUES = {
-  gravity: /\b(planets?|gravity|worlds?)\b/i,
-  mass: /\b(heav\w*|light(er|est)?|mass\w*|weigh\w*|bob)\b/i,
-  length: /\b(long\w*|short\w*|length\w*)\b/i,
-  pull: /\b(pull\w*|further|farther|wider|amplitude|angle|how far|bigger swing|higher)\b/i,
-  air: /\b(air|vacuum)\b/i
-};
-const WORLD_RE = { earth: /\bearth\b/i, moon: /\bmoon\b/i, mars: /\bmars\b/i, jupiter: /\bjupiter\b/i };
-/* Words that mark the thing being compared. */
-const COMPARE = {
-  mass: /\b(heavier|lighter|heaviest|lightest|mass|weight)\b/i,
-  length: /\b(longer|shorter|longest|shortest|length)\b/i,
-  pull: /\b(further|farther|wider|bigger|higher|amplitude|angle)\b/i,
-  gravity: /\b(planets|gravity|worlds)\b/i,
-  air: /\b(air resistance|without air|no air|vacuum|does (the )?air)\b/i
-};
+const MADE = "pendulums and falling balls";
 
 function gradeFrom(text, opt) {
   if (Array.isArray(opt)) return opt;
@@ -64,62 +94,58 @@ function anglesIn(text) {
   return out;
 }
 
-const WORDING = {
-  length: { q: "Does a longer string swing slower", t: "Long string, short string", ask: "With a longer string, one swing takes…", choices: ["more time", "the same time", "less time"] },
-  mass: { q: "Does a heavier ball swing slower", t: "Heavy ball, light ball", ask: "With a heavier ball, one swing takes…", choices: ["more time", "the same time", "less time"] },
-  pull: { q: "Does pulling the ball further change how long a swing takes", t: "Big swing, small swing", ask: "If you pull it further before letting go, one swing takes…", choices: ["more time", "the same time", "less time"] },
-  gravity: { q: "Does a pendulum swing slower where gravity is weaker", t: "Pendulums on other planets", ask: "Where gravity is weaker, one swing takes…", choices: ["more time", "the same time", "less time"] },
-  air: { q: "Does air change how long a swing takes", t: "Swinging with and without air", ask: "With no air, one swing takes…", choices: ["more time", "the same time", "less time"] }
-};
-const SPEED_WORDING = { ask: "the ball's fastest speed is…", choices: ["higher", "the same", "lower"] };
 
 export function fromPrompt(text, opts = {}) {
   text = String(text || "").trim().slice(0, 600);
   if (!text) return { notYet: "Type what you'd like to find out, like “does a longer string swing slower?”" };
-  if (!PENDULUM.test(text)) {
-    const other = OTHER_MECHANICS.find((o) => o.re.test(text));
+  const partId = Object.keys(WORDS).find((id) => WORDS[id].match.test(text));
+  if (!partId) {
+    const other = OTHER.find((o) => o.re.test(text));
     return { notYet: other
-      ? "Experiments about " + other.name + " are coming next. For now the lab can make pendulum experiments: try “does a heavier ball swing slower?”"
-      : "For now the lab makes mechanics experiments with a pendulum. Try “does a longer string swing slower?” or “a pendulum on Mars with a heavier bob”." };
+      ? "Experiments about " + other.name + " are coming next. For now the lab can make " + MADE + ": try “does a heavier ball fall faster?”"
+      : "For now the lab makes mechanics experiments with " + MADE + ". Try “does a longer string swing slower?” or “does a heavier ball fall faster?”" };
   }
-  const part = PARTS.pendulum;
+  const part = PARTS[partId], W = WORDS[partId];
   const worlds = Object.keys(WORLD_RE).filter((w) => WORLD_RE[w].test(text));
 
-  // What's changed: what's compared, else what's mentioned, else the string's length.
-  let key = null;
-  if (worlds.length >= 2) key = "gravity";
-  for (const k of ["mass", "length", "pull", "air", "gravity"]) if (!key && COMPARE[k].test(text)) key = k;
-  for (const k of ["mass", "length", "pull", "gravity"]) if (!key && CUES[k].test(text)) key = k;
-  if (!key) key = "length";
+  // What's changed: what's compared, else what's mentioned, else the part's usual one.
+  let key = worlds.length >= 2 ? "gravity" : null;
+  for (const k of Object.keys(W.compare)) if (!key && W.compare[k].test(text)) key = k;
+  for (const k of Object.keys(W.cues)) if (!key && W.cues[k].test(text)) key = k;
+  if (!key) key = W.first;
 
-  const keep = { gravity: worlds.length === 1 ? worlds[0] : "earth", mass: BALLS[0].mass, pull: 10, air: !/\b(no air|without air|vacuum)\b/i.test(text), length: 0.8 };
+  const keep = Object.assign({}, W.keep, { gravity: worlds.length === 1 ? worlds[0] : "earth" });
+  if ("air" in keep) keep.air = !NO_AIR.test(text);
   const lengths = lengthsIn(text), angles = anglesIn(text);
+  const lengthKey = part.inputs.length ? "length" : "height";
   let values = defaultValues(part, key);
   if (key === "gravity") {
     values = worlds.length >= 2 ? worlds.slice() : ["earth", "moon", "mars", "jupiter"];
     for (const w of Object.keys(WORLDS)) if (values.length < 3 && !values.includes(w)) values.push(w);
   }
-  if (key === "length" && lengths.length >= 2) values = lengths;
-  else if (lengths.length === 1) keep.length = lengths[0];
-  if (key === "pull" && angles.length >= 2) values = angles;
-  else if (angles.length === 1) keep.pull = angles[0];
+  if (key === lengthKey && lengths.length >= 2) values = lengths;
+  else if (lengths.length === 1) keep[lengthKey] = lengths[0];
+  if (part.inputs.pull) {
+    if (key === "pull" && angles.length >= 2) values = angles;
+    else if (angles.length === 1) keep.pull = angles[0];
+  }
   if (key === "air") values = [true, false];
   delete keep[key];
 
-  const measure = /\b(speed|how fast|fastest)\b/i.test(text) ? "speed" : "period";
-  const w = WORDING[key];
+  const measure = /\b(speed|how fast|fastest|hits? the (ground|floor) (fast|hard))\b/i.test(text) ? "speed" : W.time;
+  const w = W.wording[key];
   const where = key !== "gravity" && keep.gravity !== "earth" ? " on " + WORLDS[keep.gravity].name : "";
-  const question = measure === "speed"
-    ? "Does the " + part.inputs[key].label + " change how fast the ball goes" + where + "?"
-    : w.q + where + "?";
   const label = part.inputs[key].label;
+  const question = measure === "speed"
+    ? "Does the " + label + " change how fast the ball goes" + where + "?"
+    : w.q + where + "?";
   const desc = {
     format: FORMAT,
-    id: "pend-" + key + (where ? "-" + keep.gravity : "") + "-" + Date.now().toString(36).slice(-4),
-    title: w.t + (where ? where : ""),
+    id: W.prefix + "-" + key + (where ? "-" + keep.gravity : "") + "-" + Date.now().toString(36).slice(-4),
+    title: w.t + where,
     question,
     prompt: text,
-    part: "pendulum",
+    part: partId,
     grade: gradeFrom(text, opts.grade),
     made: { by: "teacher" },
     remixOf: null,
@@ -127,13 +153,13 @@ export function fromPrompt(text, opts = {}) {
     keep,
     measure,
     predict: measure === "speed"
-      ? { ask: "When the " + label + " changes, " + SPEED_WORDING.ask, choices: SPEED_WORDING.choices }
-      : { ask: w.ask, choices: w.choices },
+      ? { ask: "When the " + label + " changes, " + SPEED.ask, choices: SPEED.choices }
+      : { ask: w.ask, choices: CHOICES },
     steps: [
       "Predict first, and say why.",
       "Set the " + label + " to the first value.",
-      key === "pull" ? "Pull the ball out to the angle shown, and let go." : "Pull the ball about " + keep.pull + "° to the side, and let go.",
-      "The lab times five swings.",
+      W.hand(key, keep),
+      W.timing,
       "Do the same for every value.",
       "Was your prediction right?"
     ],

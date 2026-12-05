@@ -15,7 +15,7 @@ import { makeHandInput } from "./handinput.js";
 import { makeWorld } from "./worlds.js";
 import { Place } from "./place.js";
 import { makeInvestigation } from "./investigate.js";
-import { ballFor } from "../core/experiment.js";
+import { ballFor, WORLDS } from "../core/experiment.js";
 
 var R = AR.render;
 var MAX_RUNS = 30;
@@ -212,7 +212,7 @@ export var Swing = {
       (this.world.mystery() ? ", so g ≈ " + run.g.toFixed(2) + " m/s²." : ". The formula says " + theory.toFixed(3) + " s.") +
       " Now try a different string, or a bigger or smaller pull!", "ok");
     this.renderResults();
-    if (this.inv) this.inv.run({ T: T, L: p.L, g: p.g, ball: this.settings.ball, air: this.settings.air, deg: run.deg, vmax: this.vmax });
+    if (this.inv) this.inv.run({ hand: run.deg, outputs: { period: T, speed: this.vmax } });
   },
 
   /* ---------- running a made experiment ---------- */
@@ -220,7 +220,9 @@ export var Swing = {
     var self = this;
     if (self.inv) self.inv.close();
     self.inv = makeInvestigation(desc, {
+      prefix: "s",
       applyTrial: function(v) { self.applyTrial(v); },
+      matches: function(v) { return self.matches(v); },
       toast: function(m, k) { self.toast(m, k); },
       status: function(m, c) { self.status(m, c); }
     });
@@ -233,6 +235,12 @@ export var Swing = {
     if (this.inv) this.inv.close();
     this.inv = null;
     $("s-start-inv").hidden = true;
+  },
+  /* Is the pendulum still set up as this trial needs? */
+  matches: function(v) {
+    var p = this.params(), want = WORLDS[v.gravity].g;
+    return Math.abs(p.L - v.length) < 0.006 && (v.gravity === "earth" ? Math.abs(p.g - want) < 0.1 : Math.abs(p.g - want) < 0.01) &&
+      this.settings.ball === ballFor(v.mass).key && this.settings.air === !!v.air;
   },
   /* Set the pendulum up for one trial: every input's value (core/experiment.js). */
   applyTrial: function(v) {

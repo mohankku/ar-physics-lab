@@ -1,4 +1,4 @@
-/* Running a made experiment in the Swing lab: a card on the camera picture
+/* Running a made experiment in its lab (Swing, Catch & drop…): a card on the camera picture
  * that takes the class through it. Predict first (and say which group you
  * are), then one trial per value: the lab sets the pendulum up, the child
  * swings it by hand, and the run counts only if it was a fair one (the
@@ -9,7 +9,7 @@
  * Trials are kept on this device per experiment (store "classTrials"), so
  * groups taking turns on one tablet pool together. Pooling across devices
  * needs a class server: the next step. */
-import { PARTS, WORLDS, ballFor, trialValues, expected, poolTrials, conclude } from "../core/experiment.js";
+import { PARTS, trialValues, expected, poolTrials, conclude } from "../core/experiment.js";
 import { store, $ } from "./util.js";
 
 var GROUPS = ["A", "B", "C", "D", "E", "F"];
@@ -38,22 +38,26 @@ function saveTrial(id, trial) {
   store.set("classTrials", all);
 }
 
-/* lab: {applyTrial(values), toast(msg, kind), status(msg, cls)} */
+/* The lab's side: {prefix: "s" (the screen's id prefix), applyTrial(values),
+ * matches(values): is the pendulum (or ball…) still set up as this trial needs?,
+ * toast(msg, kind), status(msg, cls)}. A run reported to run(): {hand: the
+ * value the child set by hand (pull in °, height in m), outputs: {period: …}}. */
 export function makeInvestigation(desc, lab) {
   var part = PARTS[desc.part], inp = part.inputs[desc.change.key], out = part.outputs[desc.measure];
-  var box = $("s-inv"), body = $("s-inv-body");
+  var handInp = part.inputs[part.hand];
+  var box = $(lab.prefix + "-inv"), body = $(lab.prefix + "-inv-body");
   var S = { desc: desc, phase: "predict", predicted: null, group: store.get("invGroup", "A"), i: 0, mine: [] };
 
   function values(i) { return trialValues(desc, desc.change.values[i]); }
   function trialText(i) {
     var v = values(i), bits = [inp.show(desc.change.values[i])];
-    if (desc.change.key !== "pull") bits.push("pull about " + Math.round(v.pull) + "°");
+    if (desc.change.key !== part.hand) bits.push(handInp.label + " about " + handInp.show(v[part.hand]));
     return "Trial " + (i + 1) + " of " + desc.change.values.length + ": " + bits.join(" · ");
   }
 
   function render() {
     box.hidden = false;
-    $("s-inv-q").textContent = desc.question;
+    $(lab.prefix + "-inv-q").textContent = desc.question;
     body.textContent = "";
     if (S.phase === "predict") {
       body.appendChild(el("p", "inv-ask", desc.predict.ask));
@@ -125,23 +129,21 @@ export function makeInvestigation(desc, lab) {
       if (S.phase === "predict") lab.status("Make your prediction first (on the card), then start trial 1.", "err");
       return false;
     }
-    var v = values(S.i), want = WORLDS[v.gravity].g;
-    var ok = Math.abs(r.L - v.length) < 0.006 && (v.gravity === "earth" ? Math.abs(r.g - want) < 0.1 : Math.abs(r.g - want) < 0.01) &&
-      r.ball === ballFor(v.mass).key && r.air === !!v.air;
-    if (!ok) {
+    var v = values(S.i);
+    if (!lab.matches(v)) {
       lab.applyTrial(v);
       lab.toast("Didn't count", "warn");
       lab.status("The settings were changed, so that wasn't a fair test. I've put them back: " + trialText(S.i) + ".", "err");
       return false;
     }
-    var aim = v.pull, tol = desc.change.key === "pull" ? 4 : 5;
-    if (Math.abs(r.deg - aim) > tol) {
+    var aim = v[part.hand], tol = part.handTol * (desc.change.key === part.hand ? 0.8 : 1);
+    if (Math.abs(r.hand - aim) > tol) {
       lab.toast("Didn't count", "warn");
-      lab.status("You pulled it " + Math.round(r.deg) + "°, but this trial needs about " + Math.round(aim) + "° (" +
-        (desc.change.key === "pull" ? "that's what you're changing" : "kept the same, so it's a fair test") + "). Swing again.", "err");
+      lab.status("That was " + handInp.show(r.hand) + ", but this trial needs about " + handInp.show(aim) + " (" +
+        (desc.change.key === part.hand ? "that's what you're changing" : "kept the same, so it's a fair test") + "). Try again.", "err");
       return false;
     }
-    var measured = desc.measure === "speed" ? r.vmax : r.T;
+    var measured = r.outputs[desc.measure];
     var trial = { group: S.group, value: desc.change.values[S.i], measured: measured, at: Date.now() };
     S.mine[S.i] = trial;
     saveTrial(desc.id, trial);
@@ -162,5 +164,8 @@ export function makeInvestigation(desc, lab) {
   function close() { box.hidden = true; body.textContent = ""; }
 
   render();
-  return { run: run, close: close, state: S, expected: function(i) { return expected(desc, values(i)); } };
+  /* What the lab should show now: this trial's values (to draw a target), or null. */
+  function target() { return S.phase === "trials" ? { values: values(S.i), hand: part.hand, tol: part.handTol } : null; }
+
+  return { run: run, close: close, state: S, target: target, expected: function(i) { return expected(desc, values(i)); } };
 }

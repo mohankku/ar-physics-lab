@@ -23,9 +23,9 @@ var stop = function(name) { return q.get("show") === name; };
 
 /* A run as the lab would report it, with the pendulum as it's set up now. */
 function fakeRun(swing, deg, nudge) {
-  var p = swing.params(), s = swing.settings;
+  var p = swing.params();
   var T = 2 * Math.PI * Math.sqrt(p.L / p.g) * (1 + (nudge || 0));
-  return { T: T, L: p.L, g: p.g, ball: s.ball, air: s.air, deg: deg, vmax: Math.sqrt(2 * p.g * p.L * (1 - Math.cos(deg * Math.PI / 180))) };
+  return { hand: deg, outputs: { period: T, speed: Math.sqrt(2 * p.g * p.L * (1 - Math.cos(deg * Math.PI / 180))) } };
 }
 
 f.onload = async function() {
@@ -35,7 +35,9 @@ f.onload = async function() {
     check($('#screen-home a[href="#/create"]'), "the home screen has Make an experiment");
     $('#screen-home a[href="#/create"]').click(); await wait(200);
     check(!$("#screen-create").hidden && $("#screen-home").hidden, "it opens the Make screen");
-    check(d.querySelectorAll("#mk-try button").length === 3, "three prompts to try");
+    check(d.querySelectorAll("#mk-try button").length === 4, "four prompts to try");
+    check($('#screen-create .top-tabs a[aria-current="page"]').getAttribute("href") === "#/create" && $('#screen-home .top-tabs a[aria-current="page"]').getAttribute("href") === "#/",
+      "Experiments and Make are two separate pages, with tabs between them");
 
     // 1. A fair test of length.
     $("#mk-prompt").value = "Does a longer string swing slower?";
@@ -123,6 +125,28 @@ f.onload = async function() {
     for (var k = 0; k < vals.length - 2; k++) { Array.prototype.filter.call(d.querySelectorAll(".make-vals button[aria-checked=true]"), function() { return true; })[0].click(); await wait(150); }
     check($("#mk-card").classList.contains("bad") && /Not ready yet/.test(text(".make-verdict")) && /at least 3/.test(text(".make-verdict")), "taking it down to 2 values fails the fair test: " + text(".make-verdict span"));
     if (stop("remix")) return done(true, "stopped at remix");
+
+    // The second part: a falling ball, run in Catch & drop.
+    $("#mk-prompt").value = "Does a heavier ball fall faster?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Falling ball/.test(text(".make-tag")) && /ball's mass/.test(text(".make-facts")), "“Does a heavier ball fall faster?” is a falling-ball experiment and passes");
+    check(/t = √\(2h\/g\)/.test(text("#mk-card")) && /won't change at all/.test(text("#mk-card")), "checked against t = √(2h/g); the mass won't change it");
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var ct = w.__catch;
+    check(!$("#screen-catch").hidden && /heavier ball fall/.test(text("#c-start-inv")), "Run it opens Catch & drop, naming the experiment");
+    $("#c-touch").click(); await wait(100);
+    Array.prototype.filter.call(d.querySelectorAll("#c-inv-body .inv-choices button"), function(b) { return b.textContent === "the same time"; })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#c-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    var tg = ct.inv.target();
+    check(tg && Math.abs(tg.values.height - 1) < 1e-9 && ct.settings.ball === "tennis", "trial 1: a tennis ball, dropped from the 1 m line");
+    if (stop("drop")) return done(true, "stopped at drop");
+    var fall = function(h) { var g = ct.params().g, t = Math.sqrt(2 * h / g); return { hand: h, outputs: { time: t, speed: g * t } }; };
+    check(!ct.inv.run(fall(1.2)), "dropped from 1.2 m instead of about 1 m: doesn't count (the height is kept the same)");
+    var balls = [];
+    for (var b = 0; b < 3; b++) { balls.push(ct.settings.ball); check(ct.inv.run(fall(1.0 + (b - 1) * 0.04)), "drop " + (b + 1) + " with the " + ct.settings.ball + " counts"); await wait(20); }
+    check(balls.join() === "tennis,basketball,bowling", "the lab swapped the ball each time: " + balls.join(", "));
+    check(/stayed the same/.test(text("#c-inv-body .inv-answer")) && /you were right/.test(text("#c-inv-body .inv-verdict")), "Galileo's answer: " + text("#c-inv-body .inv-answer"));
+
     check(d.querySelectorAll("#mk-list li").length >= 1 && /2 groups ran it/.test(text("#mk-list")), "the class's experiments list it, with 2 groups: " + text("#mk-list small"));
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });

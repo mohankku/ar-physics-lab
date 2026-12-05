@@ -13,6 +13,8 @@ import { makeHandInput } from "./handinput.js";
 import { makeWorld } from "./worlds.js";
 import { makePanels } from "./panels.js";
 import { Place } from "./place.js";
+import { makeInvestigation } from "./investigate.js";
+import { ballFor, WORLDS } from "../core/experiment.js";
 
 var R = AR.render;
 var MAX_TRIALS = 50;
@@ -26,6 +28,7 @@ export var Catch = {
   trail: [], drop: null, trials: [],
   settings: null,
   skin: null,
+  inv: null,            // a made experiment being run (investigate.js)
 
   /* ---------- settings ---------- */
   loadSettings: function() {
@@ -163,6 +166,10 @@ export var Catch = {
       var bounced = ev.bounceHeight > 0.01
         ? " It bounced back up to " + ev.bounceHeight.toFixed(2) + " m (" + Math.round(ev.bounceHeight / ev.h0 * 100) + "% of the drop)."
         : "";
+      if (this.inv) {   // the experiment's card says what's next
+        this.inv.run({ hand: ev.h0, outputs: { time: ev.exactT, speed: this.params().g * ev.exactT } });
+        return;
+      }
       this.status("Drop " + this.trials.length + " saved." + bounced + (this.trials.length < 3
         ? " Catch it and drop it from a different height."
         : " Open Results to see your graph."), "ok");
@@ -217,8 +224,27 @@ export var Catch = {
     drawCatchScene(cv.getContext("2d"), R.fitCanvas(cv), {
       p: p, ball: this.ball, hand: this.hand, drop: this.drop, trail: this.trail, skin: this.skin
     });
+    this.drawTarget(p);
   },
   drawIdle: function() { this.draw(this.params()); },
+  /* A made experiment's trial: a dashed line at the height to drop from, with its band. */
+  drawTarget: function(p) {
+    var t = this.inv && this.inv.target();
+    if (!t) return;
+    var cv = $("c-canvas"), ctx = cv.getContext("2d"), dims = R.fitCanvas(cv), d = dims.dpr, W = dims.w, H = dims.h;
+    var y = function(h) { return (1 - h / p.h) * H; };
+    var h = t.values.height;
+    ctx.fillStyle = "rgba(111, 227, 165, 0.12)";
+    ctx.fillRect(0, y(h + t.tol), W, y(h - t.tol) - y(h + t.tol));
+    ctx.strokeStyle = "rgba(111, 227, 165, 0.95)"; ctx.lineWidth = 2 * d;
+    ctx.setLineDash([10 * d, 8 * d]);
+    ctx.beginPath(); ctx.moveTo(0, y(h)); ctx.lineTo(W, y(h)); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "700 " + (14 * d) + "px system-ui, sans-serif";
+    ctx.fillStyle = "#6fe3a5"; ctx.textAlign = "right";
+    ctx.fillText("drop from here: " + (Math.round(h * 100) / 100) + " m", W - 14 * d, y(h) - 8 * d);
+    ctx.textAlign = "left";
+  },
   readouts: function(p) {
     var b = this.ball;
     $("c-hand").textContent = !this.hand ? "—" : b.gate.closed ? "✊" : "✋";
@@ -363,6 +389,7 @@ export var Catch = {
       self.status("Ball is back in the middle.", "");
     });
     $("c-clear").addEventListener("click", function() { self.trials = []; self.renderResults(); });
+    $("c-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     $("c-reveal").addEventListener("click", function() { self.world.reveal(); self.renderResults(); });
     self.panels = makePanels($("screen-catch"), "catch", function() { self.renderResults(); });
     document.addEventListener("keydown", function(e) {
@@ -377,6 +404,49 @@ export var Catch = {
       self.plot(NaN);
     });
     self.renderResults();
+  },
+  /* ---------- running a made experiment ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.inv) self.inv.close();
+    self.inv = makeInvestigation(desc, {
+      prefix: "c",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function(v) { return self.matches(v); },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    var note = $("c-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+    if (!self.live) self.drawIdle();
+  },
+  stopInvestigation: function() {
+    if (this.inv) this.inv.close();
+    this.inv = null;
+    $("c-start-inv").hidden = true;
+    if (!this.live) this.drawIdle();
+  },
+  /* Is the ball still set up as this trial needs (planet, ball)? */
+  matches: function(v) {
+    var g = this.params().g, want = WORLDS[v.gravity].g;
+    return (v.gravity === "earth" ? !this.mystery() && Math.abs(g - want) < 0.1 : Math.abs(g - want) < 0.01) &&
+      this.settings.ball === ballFor(v.mass).key;
+  },
+  /* Set up one trial: the planet and the ball; the screen tall enough for the height. */
+  applyTrial: function(v) {
+    var s = this.settings, worlds = { earth: "earth", moon: "1.62", mars: "3.71", jupiter: "24.79" };
+    s.gravity = worlds[v.gravity] || "earth";
+    this.world.set(s.gravity);
+    s.ball = ballFor(v.mass).key;
+    this.skin = R.makeBall(s.ball);
+    if (v.height + 0.2 > s.view) { s.view = Math.ceil((v.height + 0.25) * 10) / 10; var vw = $("c-view"); if (vw) vw.value = s.view; }
+    [["c-gravity", s.gravity], ["c-ball", s.ball]].forEach(function(m) {
+      $(m[0]).querySelectorAll("button").forEach(function(b) { b.setAttribute("aria-checked", b.getAttribute("data-v") === m[1] ? "true" : "false"); });
+    });
+    this.saveSettings();
+    this.showWorld();
+    if (!this.live) this.drawIdle();
   },
   /* Called when the screen is shown. */
   enter: function() {

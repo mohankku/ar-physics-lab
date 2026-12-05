@@ -324,11 +324,16 @@ wrapped for the app stores (e.g. Capacitor) without a rewrite. The classic page
 Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 <https://mohankku.github.io/physics>.
 
-## Making experiments (in progress: mechanics, the pendulum)
+## Making experiments (in progress: mechanics, the pendulum and the falling ball)
 
 The lab is becoming a platform: **teachers make experiments from a sentence, the lab
-checks them, students remix them, and the class's results pool.** ✏️ *Make an experiment*
-on the home screen (`#/create`).
+checks them, students remix them, and the class's results pool.** Two pages, with tabs
+between them: 🔬 *Experiments* (the home screen, `#/`) and ✏️ *Make* (`#/create`). Every
+experiment is being converted into a checked *part*, one at a time: so far the pendulum
+(runs in Swing) and the falling ball (runs in Catch & drop, with a "drop from here" line on
+the picture). A part declares its inputs, its laws as expression trees, its simulation, the
+input the child sets by hand and how precisely, and which lab runs it; the checker, the
+prompt reader, Claude's tool and the investigation card all work from that.
 
 - **A description, not code.** A teacher's words become an experiment *description*
   (`core/experiment.js`): plain data naming one checked *part* (for now the pendulum), the one
@@ -357,13 +362,14 @@ on the home screen (`#/create`).
   safely.
 - **Run it in the lab.** Swing takes the class through it on the camera picture
   (`app/investigate.js`): predict first and pick a group (A–F), then one trial per value;
-  the lab sets the pendulum up each time, and a run counts only if it was fair (settings
-  untouched, the pull kept the same). Then the answer, the prediction against it, and every
-  group's runs pooled per value beside what the law says.
+  the lab sets it up each time, and a run counts only if it was fair (settings untouched,
+  the pull or drop height kept the same). Then the answer, the prediction against it, and
+  every group's runs pooled per value beside what the law says. A difference smaller than
+  what a hand can set precisely (worked out from the law) counts as no difference.
 - **Students remix values, never words** (the planet, what changes, which values); the remix
   remembers what it came from and is checked again.
 - **Not yet:** pooling across devices needs a class server (trials are kept per device now);
-  ramps, throws and drops are the next parts; nothing has been tried with a real class.
+  throws and ramps are the next parts; nothing has been tried with a real class.
 
 ## Layout
 
@@ -373,7 +379,7 @@ app/                the app (PWA): open app/
   app.js              routing (#/, #/catch, #/throw, #/swing), install button, service worker
   reels.js            scroll between experiments like reels: one swipe = one experiment, through the home list
   create.js           Make an experiment (#/create): a teacher's words → checked description → run, save, remix
-  investigate.js      a made experiment running in Swing: predict, fair trials, the class's pooled results
+  investigate.js      a made experiment running in its lab (Swing, Catch & drop): predict, fair trials, pooled results
   home.js             the home screen's subjects: "By subject" rows (swipe, trackpad, arrows or mouse drag), "All", one subject
   catch.js            Catch & drop (core CatchBall)
   throw.js            Throw (core ThrowBall): flight arrows, distance, angle graph
@@ -541,9 +547,10 @@ mapping, frame buffer, calibration, and the test bench's scenes. The camera test
 need a browser: with the local server running, open <http://localhost:8000/tests/>
 to run everything.
 
-**Make an experiment smoke test (browser).** `tests/create-smoke.html` makes the three
-proof experiments on the device (a fair test of length; a heavier ball on Mars; a rock
-from a ceiling fan, turned down with its reasons), runs the first in Swing (no trial before
+**Make an experiment smoke test (browser).** `tests/create-smoke.html` makes the proof
+experiments on the device (a fair test of length; a heavier ball on Mars; a rock from a
+ceiling fan, turned down with its reasons; a heavier ball dropped, run in Catch & drop with
+the height kept the same), runs the first in Swing (no trial before
 a prediction; a wrong pull or a changed string doesn't count; one trial through the lab's own
 run-saving), pools two groups, and remixes it onto the Moon (checked again; 2 values fail).
 The unit tests (`tests/experiment.test.js`) cover the checker, the prompt reader, remixing,

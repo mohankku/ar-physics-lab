@@ -3,7 +3,7 @@
  *
  * A teacher's prompt (or Claude, or the on-device parser in prompt.js) turns
  * into a DESCRIPTION: plain data, never code. It names one checked PART (for
- * now, mechanics: the pendulum), what changes, what stays the same, what is
+ * now, mechanics: the pendulum and the falling ball), what changes, what stays the same, what is
  * measured, a prediction to make first, and steps. The part holds the
  * physics; a description can only choose its values. That is what makes the
  * checks honest: they test the part's simulation against its law, and the
@@ -105,10 +105,12 @@ export function ballFor(mass) {
  * ("range") or only one of a set ("set"). */
 export const PARTS = {
   pendulum: {
-    name: "Pendulum",
+    name: "Pendulum", noun: "pendulum",
     about: "A ball on a string, pulled aside and let go. It swings back and forth.",
     area: "mechanics",
     minGrade: 3,
+    lab: "swing",                 // the app screen that runs it
+    hand: "pull", handTol: 5,     // the input the child sets by hand, and how close counts (its unit)
     inputs: {
       length: { label: "string length", dim: "length", unit: "m", min: 0.1, max: 1.5, def: 0.8, kind: "range",
         show: (v) => Math.round(v * 100) + " cm" },
@@ -133,7 +135,43 @@ export const PARTS = {
     },
     /* Real things a pendulum experiment may use: nothing else without a teacher's OK. */
     materials: ["string", "thread", "ruler", "tape measure", "tape", "stopwatch", "timer", "phone", "tablet", "laptop", "protractor",
-      "small soft ball", "paper clip", "washer", "eraser", "blu-tack", "pencil", "books", "table"]
+      "small soft ball", "paper clip", "washer", "eraser", "blu-tack", "pencil", "books", "table"],
+    simulate: (v, values, opts) => {
+      const s = simulatePendulum({ L: v.length, g: v.gravity, pullDeg: v.pull, Q: opts.air ? ballFor(v.mass).Q : Infinity, swings: opts.swings || 5 });
+      return { period: s.period, speed: s.speed, drift: s.drift, energyRose: s.energyRose };
+    }
+  },
+  drop: {
+    name: "Falling ball", noun: "falling ball",
+    about: "A ball held still at some height, then let go. It falls to the floor.",
+    area: "mechanics",
+    minGrade: 3,
+    lab: "catch",
+    hand: "height", handTol: 0.05,
+    inputs: {
+      height: { label: "drop height", dim: "length", unit: "m", min: 0.2, max: 1.8, def: 1.0, kind: "range",
+        show: (v) => (Math.round(v * 100) / 100) + " m" },
+      mass: { label: "ball's mass", dim: "mass", unit: "kg", min: 0.05, max: 7, def: 0.057, kind: "set",
+        set: BALLS.map((b) => b.mass), show: (v) => ballFor(v).name + " (" + (v < 1 ? Math.round(v * 1000) + " g" : v + " kg") + ")" },
+      gravity: { label: "planet (its gravity)", dim: "accel", unit: "m/s²", kind: "world", def: "earth",
+        show: (v) => WORLDS[v].name + " (g = " + WORLDS[v].g + " m/s²)" }
+    },
+    outputs: {
+      time: { label: "time to fall", dim: "time", unit: "s",
+        // h = ½gt², so t = √(2h/g).
+        law: ["sqrt", ["div", ["mul", ["num", 2], "height"], "gravity"]],
+        lawText: "t = √(2h/g)", lawBy: "Galileo (1638): every falling thing speeds up the same way", more: "got longer", less: "got shorter",
+        minGrade: 8 },
+      speed: { label: "speed when it hits the floor", dim: "speed", unit: "m/s",
+        law: ["sqrt", ["mul", ["mul", ["num", 2], "gravity"], "height"]],
+        lawText: "v = √(2gh)", lawBy: "conservation of energy (Leibniz, Joule)", more: "got faster", less: "got slower", minGrade: 9 }
+    },
+    materials: ["ruler", "tape measure", "tape", "stopwatch", "timer", "phone", "tablet", "laptop", "small soft ball", "sponge ball",
+      "beanbag", "paper", "cushion", "eraser", "pencil", "books", "table"],
+    simulate: (v) => {
+      const s = simulateDrop({ h: v.height, g: v.gravity });
+      return { time: s.time, speed: s.speed, drift: s.drift, energyRose: 0 };
+    }
   }
 };
 LAW_FNS.oneMinusCos = (deg) => 1 - Math.cos(deg * Math.PI / 180);
@@ -191,12 +229,34 @@ export function simulatePendulum({ L, g, pullDeg, Q = Infinity, swings = 5, step
   return { period: n > 0 ? (cross[2 * n] - cross[0]) / n : NaN, speed: vmax, drift: maxDrift, energyRose: rose, swings: n };
 }
 
+/* ---------- the falling ball, simulated ---------- */
+/* From rest at height h, RK4 at 0.5 ms (exact for constant g, which is the
+ * point: the check is that the stepping and the timing of the landing are
+ * right). Returns the time to the floor (interpolated), the speed there, and
+ * the energy drift. */
+export function simulateDrop({ h, g, step = 5e-4 }) {
+  let y = h, vy = 0, t = 0, drift = 0;
+  const E0 = g * h;
+  while (y > 0 && t < 60) {
+    const k1y = vy, k1v = -g, k2y = vy + step / 2 * k1v, k3y = vy + step / 2 * k1v, k4y = vy + step * k1v;
+    const y2 = y + step / 6 * (k1y + 2 * k2y + 2 * k3y + k4y), v2 = vy - g * step;
+    if (y2 <= 0) {
+      // Land between steps: solve y + vy·s − ½g·s² = 0 for the fraction s of this step.
+      const s = (vy + Math.sqrt(vy * vy + 2 * g * y)) / g;
+      t += s; vy -= g * s; y = 0;
+      break;
+    }
+    y = y2; vy = v2; t += step;
+    drift = Math.max(drift, Math.abs(0.5 * vy * vy + g * y - E0) / E0);
+  }
+  return { time: t, speed: Math.abs(vy), drift };
+}
+
 /* One trial, as the lab would run it. */
 export function simulateTrial(desc, values, opts = {}) {
   const part = PARTS[desc.part], v = lawValues(part, values);
-  const air = opts.air !== undefined ? opts.air : values.air;
-  const s = simulatePendulum({ L: v.length, g: v.gravity, pullDeg: v.pull, Q: air ? ballFor(v.mass).Q : Infinity, swings: opts.swings || 5 });
-  return { period: s.period, speed: s.speed, drift: s.drift, energyRose: s.energyRose };
+  const air = opts.air !== undefined ? opts.air : !!values.air;
+  return part.simulate(v, values, { air, swings: opts.swings });
 }
 
 /* ---------- checking ---------- */
@@ -212,7 +272,7 @@ function allText(desc) {
 /* Is a value one the part allows? Returns null, or what's wrong (for a person). */
 function badValue(part, key, v) {
   const inp = part.inputs[key];
-  if (!inp) return "the pendulum has no “" + key + "”";
+  if (!inp) return "the " + part.noun + " has no “" + key + "”";
   if (inp.kind === "world") return WORLDS[v] ? null : "“" + v + "” isn't a planet the lab has (Earth, the Moon, Mars, Jupiter)";
   if (inp.kind === "toggle") return typeof v === "boolean" ? null : inp.label + " must be on or off";
   if (typeof v !== "number" || !isFinite(v)) return inp.label + " must be a number";
@@ -272,8 +332,9 @@ function checkPhysics(desc, out) {
   const v0 = trialValues(desc, desc.change.values[0]);
   const free = simulateTrial(desc, v0, { air: false });
   const damped = simulateTrial(desc, v0, { air: true });
+  const hasAir = !!part.inputs.air;
   if (free.drift < 1e-6 && damped.energyRose === 0)
-    check(out, "physics", "energy", "pass", "Energy is kept with no air (drift " + free.drift.toExponential(0) + "), and air only ever takes it away.");
+    check(out, "physics", "energy", "pass", "Energy is kept" + (hasAir ? " with no air" : "") + " (drift " + free.drift.toExponential(0) + ")" + (hasAir ? ", and air only ever takes it away." : ": what it loses in height it gains in speed."));
   else check(out, "physics", "energy", "fail", "Energy isn't behaving: drift " + free.drift.toExponential(1) + " with no air" + (damped.energyRose ? ", and it grew with air on" : "") + ".");
 
   // Edges: every corner of the ranges still gives a sensible answer.
@@ -296,7 +357,8 @@ function checkPhysics(desc, out) {
       if (!(isFinite(sim) && sim > 0 && Math.abs(sim - law) / law < 0.005)) { edgeBad = v; break; }
     }
   }
-  if (!edgeBad) check(out, "physics", "edges", "pass", "Still right at the extremes (" + edges + " corner cases: shortest and longest string, lightest and heaviest ball, widest pull, weakest and strongest gravity).");
+  if (!edgeBad) check(out, "physics", "edges", "pass", "Still right at the extremes (" + edges + " corner cases: the smallest and biggest " +
+    ranged.map((k) => part.inputs[k].label).join(", ") + ", on the weakest and strongest gravity).");
   else check(out, "physics", "edges", "fail", "Breaks at an extreme: " + Object.keys(edgeBad).map((k) => part.inputs[k].show(edgeBad[k])).join(", ") + ".");
 }
 
@@ -305,7 +367,7 @@ function checkPhysics(desc, out) {
 function checkFair(desc, out) {
   const part = PARTS[desc.part], key = desc.change.key, inp = part.inputs[key];
   if (!inp && part.outputs[key]) { check(out, "fair", "one", "fail", "You can't set the " + part.outputs[key].label + ": it's what you measure."); return false; }
-  if (!inp) { check(out, "fair", "one", "fail", "“" + key + "” isn't something you can change on the pendulum."); return false; }
+  if (!inp) { check(out, "fair", "one", "fail", "“" + key + "” isn't something you can change on the " + part.noun + "."); return false; }
   if (desc.keep[key] !== undefined) check(out, "fair", "one", "fail", "“" + inp.label + "” is both changed and kept the same.");
   else check(out, "fair", "one", "pass", "One thing changes: the " + inp.label + ".");
 
@@ -318,7 +380,7 @@ function checkFair(desc, out) {
   const unknownKeep = Object.keys(desc.keep).filter((k) => !part.inputs[k]);
   const badKeep = Object.keys(desc.keep).filter((k) => part.inputs[k] && k !== key).map((k) => badValue(part, k, desc.keep[k])).filter(Boolean);
   const kept = Object.keys(part.inputs).filter((k) => k !== key);
-  if (unknownKeep.length) check(out, "fair", "same", "fail", "The pendulum has nothing called " + unknownKeep.map((k) => "“" + k + "”").join(", ") + ".");
+  if (unknownKeep.length) check(out, "fair", "same", "fail", "The " + part.noun + " has nothing called " + unknownKeep.map((k) => "“" + k + "”").join(", ") + ".");
   else if (badKeep.length) check(out, "fair", "same", "fail", badKeep[0]);
   else {
     const v = trialValues(desc);
@@ -369,12 +431,13 @@ export function dangersIn(text) {
 }
 function checkSafety(desc, out) {
   const found = dangersIn(allText(desc));
-  if (found.length) found.forEach((d) => check(out, "safety", d.id, "fail", d.say + " The lab won't run this; ask for the same physics with the virtual pendulum."));
+  const noun = PARTS[desc.part].noun;
+  if (found.length) found.forEach((d) => check(out, "safety", d.id, "fail", d.say + " The lab won't run this; ask for the same physics with the virtual " + noun + "."));
   else check(out, "safety", "words", "pass", "Nothing in it asks for climbing, heights, hard or sharp things, cords near necks, fire, chemicals or mains power.");
 
   const part = PARTS[desc.part], mats = Array.isArray(desc.materials) ? desc.materials : [];
   const unknown = mats.filter((m) => !part.materials.some((ok) => String(m).toLowerCase().includes(ok)));
-  if (!mats.length) check(out, "safety", "materials", "pass", "Nothing real is needed: the pendulum is virtual, swung by hand in the camera.");
+  if (!mats.length) check(out, "safety", "materials", "pass", "Nothing real is needed: the " + part.noun + " is virtual, moved by hand in the camera.");
   else if (unknown.length) check(out, "safety", "materials", "warn", "A teacher should check these real things first: " + unknown.join(", ") + ".");
   else check(out, "safety", "materials", "pass", "Real things used are all on the safe list: " + mats.join(", ") + ".");
 }
@@ -398,8 +461,8 @@ export function readingGrade(text) {
 }
 function checkAge(desc, out) {
   const part = PARTS[desc.part], o = part.outputs[desc.measure], [lo, hi] = desc.grade;
-  if (lo < part.minGrade) check(out, "age", "part", "fail", "The pendulum suits grade " + part.minGrade + " and up, not grade " + lo + ".");
-  else check(out, "age", "part", "pass", "The pendulum suits grades " + lo + "–" + hi + ".");
+  if (lo < part.minGrade) check(out, "age", "part", "fail", "The " + part.noun + " suits grade " + part.minGrade + " and up, not grade " + lo + ".");
+  else check(out, "age", "part", "pass", "The " + part.noun + " suits grades " + lo + "–" + hi + ".");
 
   if (lo >= o.minGrade) check(out, "age", "maths", "pass", "The maths (" + o.lawText + ") is right for grade " + lo + ".");
   else check(out, "age", "maths", "warn", "The formula " + o.lawText + " is grade " + o.minGrade + " maths, so younger students see the pattern instead of the formula.");
@@ -443,7 +506,7 @@ export function remix(desc, changes, by = { by: "student" }) {
   const part = PARTS[desc.part];
   if (changes.keep) {
     for (const k of Object.keys(changes.keep)) {
-      if (!part.inputs[k]) throw new Error("Can't keep “" + k + "”: the pendulum has no such thing.");
+      if (!part.inputs[k]) throw new Error("Can't keep “" + k + "”: the " + part.noun + " has no such thing.");
       next.keep[k] = changes.keep[k];
     }
   }
@@ -478,6 +541,7 @@ export function defaultValues(part, key) {
   if (inp.kind === "toggle") return [true, false];
   if (key === "length") return [0.3, 0.6, 0.9, 1.2];
   if (key === "pull") return [5, 15, 30, 45];
+  if (key === "height") return [0.4, 0.8, 1.2, 1.6];
   const n = 4, out = [];
   for (let i = 0; i < n; i++) out.push(+(inp.min + (inp.max - inp.min) * (i + 0.5) / n).toPrecision(2));
   return out;
@@ -513,7 +577,15 @@ export function conclude(desc, pooled) {
   const rows = pooled.rows.filter((r) => r.n > 0);
   if (rows.length < 2) return { trend: null, say: "Try more values to see a pattern." };
   const ys = rows.map((r) => r.mean), lo = Math.min(...ys), hi = Math.max(...ys);
-  const noise = Math.max(0.01 * lo, ...rows.map((r) => r.sd));
+  // How precisely a child sets the hand value (the drop height, the pull) limits
+  // what can be told apart: a difference smaller than that is no difference.
+  const hand = part.hand, tol = part.handTol || 0;
+  const handNoise = Math.max(0, ...rows.map((r) => {
+    const v = trialValues(desc, r.value), y0 = expected(desc, v);
+    const up = Object.assign({}, v, { [hand]: v[hand] + tol }), down = Object.assign({}, v, { [hand]: Math.max(1e-6, v[hand] - tol) });
+    return Math.max(Math.abs(expected(desc, up) - y0), Math.abs(expected(desc, down) - y0));
+  }));
+  const noise = Math.max(0.01 * lo, handNoise, ...rows.map((r) => r.sd));
   if (hi - lo <= 2 * noise) return { trend: "same", say: "The " + o.label + " stayed the same whatever the " + inp.label + ": it doesn't depend on it." };
   const first = rows[0].mean, last = rows[rows.length - 1].mean;
   const trend = last > first ? "up" : "down";
