@@ -23,6 +23,7 @@ import { Induction } from "./induction.js";
 import { Lenses } from "./lens.js";
 import { Wave } from "./sound.js";
 import { Hue } from "./colour.js";
+import { Reflex } from "./react.js";
 import { classTrials } from "./investigate.js";
 import { store, $ } from "./util.js";
 
@@ -37,7 +38,7 @@ var AREAS = [
 var MARK = { pass: "✓", warn: "!", fail: "✗" };
 var TRIES = ["Does a longer string swing slower?", "A pendulum on Mars with a heavier bob", "Does a heavier ball fall faster?", "Swing a rock from the ceiling fan"];
 /* Where each part runs: its lab screen and that lab's module. */
-var LABS = { swing: Swing, catch: Catch, throw: Throw, ramp: Ramp, light: Light, orbit: Orbit, induct: Induction, lens: Lenses, sound: Wave, colour: Hue };
+var LABS = { swing: Swing, catch: Catch, throw: Throw, ramp: Ramp, light: Light, orbit: Orbit, induct: Induction, lens: Lenses, sound: Wave, colour: Hue, react: Reflex };
 
 function el(tag, cls, text) {
   var e = document.createElement(tag);
@@ -222,7 +223,8 @@ export var Create = {
     };
     var cur = now;
     // The choices kept the same (the planet, the surface, the material…): one row each.
-    var choiceKeys = Object.keys(part.inputs).filter(function(k) { var kd = part.inputs[k].kind; return kd === "world" || kd === "pick"; });
+    // (A human part keeps the rest as usual, so it has no rows: only which thing is compared.)
+    var choiceKeys = part.human ? [] : Object.keys(part.inputs).filter(function(k) { var kd = part.inputs[k].kind; return kd === "world" || kd === "pick"; });
     var keptChoices = function(except) {
       var o = {};
       choiceKeys.forEach(function(k) { if (k !== except && k !== cur.change.key) o[k] = cur.keep[k] !== undefined ? cur.keep[k] : part.inputs[k].def; });
@@ -282,6 +284,7 @@ export var Create = {
       b.setAttribute("aria-checked", on ? "true" : "false");
       vals.appendChild(b);
     });
+    if (part.human) return box;   // both ways are always compared
     box.appendChild(el("b", "make-sub", "Values to try"));
     box.appendChild(vals);
     return box;

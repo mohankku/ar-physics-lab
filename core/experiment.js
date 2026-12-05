@@ -483,6 +483,47 @@ export const PARTS = {
     materials: ["lens", "magnifying glass", "ruler", "tape measure", "paper", "screen", "torch", "flashlight", "candle", "toy", "book", "phone", "tablet", "laptop", "table"],
     simulate: (v, raw) => simulateLens({ u: raw.u, f: raw.f })
   },
+  /* A human part: your own body is what's measured, so no law predicts the
+   * answer. What's checked is the instrument (here a dropped ruler as a
+   * timer) and the fair test; the lab runs its own trials (A B B A). */
+  reaction: {
+    name: "Reaction time", noun: "reaction test", human: true,
+    about: "A ruler drops at a random moment and you catch it; how far it fell gives your reaction time. Compare two ways of reacting: seeing or hearing, choosing or not, your usual hand or the other, busy or not.",
+    area: "body",
+    minGrade: 3,
+    lab: "react",
+    hand: null, handTol: 0,
+    action: "Catch the ruler as soon as it drops.",
+    inputs: {
+      cue: { label: "way you notice the drop", dim: "none", kind: "pick", def: "see", options: ["see", "hear"], lab: "hearsee",
+        show: (v) => ({ see: "seeing it", hear: "hearing it" })[v] },
+      decide: { label: "choice", dim: "none", kind: "pick", def: "every", options: ["every", "green"], lab: "choice",
+        show: (v) => ({ every: "catching every drop", green: "catching only green ones" })[v] },
+      hand: { label: "hand", dim: "none", kind: "pick", def: "usual", options: ["usual", "other"], lab: "hands",
+        show: (v) => ({ usual: "your usual hand", other: "your other hand" })[v] },
+      busy: { label: "distraction", dim: "none", kind: "pick", def: "focus", options: ["focus", "busy"], lab: "distract",
+        show: (v) => ({ focus: "just watching", busy: "counting backwards" })[v] }
+    },
+    outputs: {
+      time: { label: "reaction time", ask: "your reaction time", dim: "time", unit: "s", law: null,
+        lawText: "t = √(2d/g), the ruler's fall as a timer", lawBy: "Galileo (1638): a falling thing covers distance as the square of the time",
+        more: "got longer", less: "got shorter", minGrade: 8 }
+    },
+    predict: (key) => {
+      const i = PARTS.reaction.inputs[key], [a, b] = i.options;
+      return { ask: "Which is quicker?", choices: [i.show(a) + " is quicker", i.show(b) + " is quicker", "about the same"], claims: ["least:" + a, "least:" + b, "same"] };
+    },
+    /* The instrument: a dropped ruler, simulated, against t = √(2d/g). */
+    instrument: () => {
+      let worst = 0, drift = 0;
+      for (const d of [0.05, 0.15, 0.3, 0.6]) {
+        const s = simulateDrop({ h: d, g: 9.81 }), law = Math.sqrt(2 * d / 9.81);
+        worst = Math.max(worst, Math.abs(s.time - law) / law); drift = Math.max(drift, s.drift);
+      }
+      return { worst, drift };
+    },
+    materials: ["ruler", "metre ruler", "meter stick", "phone", "tablet", "laptop", "table", "chair"]
+  },
   prism: {
     name: "Prism", noun: "prism",
     about: "A glass prism on the picture, and a torch shining one colour of light into it. The light turns as it goes in and again as it comes out; how much depends on its colour, the glass and the angle it goes in at.",
@@ -1014,6 +1055,17 @@ function checkPhysics(desc, out) {
   else check(out, "physics", "edges", "fail", "Breaks at an extreme: " + Object.keys(edgeBad).map((k) => part.inputs[k].show(edgeBad[k])).join(", ") + ".");
 }
 
+/* 1b. A human part: no law predicts a body, so the instrument is checked instead. */
+function checkInstrument(desc, out) {
+  const part = PARTS[desc.part], o = part.outputs[desc.measure], r = part.instrument();
+  check(out, "physics", "units", "pass", "Units balance: " + o.lawText + " comes out in " + dimText(DIM[o.dim]) + ".");
+  if (r.worst < 0.002) check(out, "physics", "law", "pass", "The instrument is right: " + o.lawText + " matches a simulated fall within " + Math.max(0.01, r.worst * 100).toFixed(2) + "%.");
+  else check(out, "physics", "law", "fail", "The instrument is " + (r.worst * 100).toFixed(1) + "% off " + o.lawText + ".");
+  if (r.drift < 1e-6) check(out, "physics", "energy", "pass", "Energy is kept in the simulated fall (drift " + r.drift.toExponential(0) + ").");
+  else check(out, "physics", "energy", "fail", "Energy isn't behaving in the simulated fall: drift " + r.drift.toExponential(1) + ".");
+  check(out, "physics", "body", "pass", "Your body is the answer: no law predicts it, so the class's own trials decide.");
+}
+
 /* 2. It's a fair test: one thing changed across 3+ values the lab can show,
  * everything else kept the same, something measured, a prediction first. */
 function checkFair(desc, out) {
@@ -1039,6 +1091,9 @@ function checkFair(desc, out) {
   const kept = Object.keys(part.inputs).filter((k) => k !== key);
   if (unknownKeep.length) check(out, "fair", "same", "fail", "The " + part.noun + " has nothing called " + unknownKeep.map((k) => "“" + k + "”").join(", ") + ".");
   else if (badKeep.length) check(out, "fair", "same", "fail", badKeep[0]);
+  else if (part.human && kept.some((k) => desc.keep[k] !== undefined && desc.keep[k] !== part.inputs[k].def))
+    check(out, "fair", "same", "fail", "The " + part.noun + " changes one thing at a time and keeps everything else as usual (" +
+      kept.map((k) => part.inputs[k].show(part.inputs[k].def)).join(", ") + ").");
   else {
     const v = trialValues(desc);
     check(out, "fair", "same", "pass", "Kept the same: " + kept.map((k) => part.inputs[k].show(v[k])).join(", ") + ".");
@@ -1054,14 +1109,15 @@ function checkFair(desc, out) {
 
   // Will the answer be visible? Big enough differences, or a clean "no change".
   const usable = !bad.length && !far.length && !unknownKeep.length && !badKeep.length;
-  if (usable && distinct >= 2) {
+  if (usable && distinct >= 2 && part.human) check(out, "fair", "visible", "pass", "Many trials of each, taken in turns (A B B A) after a random wait, so practice, tiredness and guessing affect both alike.");
+  else if (usable && distinct >= 2) {
     const ys = vals.map((x) => expected(desc, trialValues(desc, x)));
     const spread = (Math.max(...ys) - Math.min(...ys)) / Math.min(...ys);
     if (spread < 1e-6) check(out, "fair", "visible", "pass", "The law says the " + o.label + " won't change at all: a great surprise to test.");
     else if (spread < 0.03) check(out, "fair", "visible", "warn", "The " + o.label + " changes by only " + (spread * 100).toFixed(1) + "%: hard to see. Spread the values out more.");
     else check(out, "fair", "visible", "pass", "The " + o.label + " should change by " + Math.round(spread * 100) + "% across the trials: easy to see.");
   }
-  return usable && distinct >= 3 && desc.keep[key] === undefined;
+  return usable && distinct >= Math.min(3, optionCount(inp)) && desc.keep[key] === undefined;
 }
 
 /* 3. Real-world safety. The pendulum on screen is virtual, but the words of an
@@ -1146,7 +1202,7 @@ export function checkExperiment(desc) {
     return { ok: false, checks };
   }
   // The physics is checked on the trials themselves, so only once they make sense.
-  if (checkFair(desc, checks)) checkPhysics(desc, checks);
+  if (checkFair(desc, checks)) (PARTS[desc.part].human ? checkInstrument : checkPhysics)(desc, checks);
   checkSafety(desc, checks);
   checkAge(desc, checks);
   return { ok: !checks.some((c) => c.level === "fail"), checks };

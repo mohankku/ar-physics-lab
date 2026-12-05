@@ -236,9 +236,30 @@ WORDS.prism = {
   hand: (key, keep) => key === "angle" ? "Drag the torch to the dashed line, then press 📐 Measure."
     : "Drag the torch to " + keep.angle + "° (the dashed line), then press 📐 Measure."
 };
+WORDS.reaction = {
+  match: /\b(reaction\w*|react\w*|reflex\w*|ruler drop|catch\w* (a|the) ruler|how (quick|fast) (can|do|are) (you|i|we|people))\b/i,
+  prefix: "react", main: "time",
+  measureOf: () => "time",
+  timing: "The ruler's fall gives the time.",
+  compare: { cue: /\b(hear\w*|sounds?|click|ears?|see|seeing|sight|eyes?|look\w*)\b/i,
+    decide: /\b(choos\w*|choice|decid\w*|green|colou?rs?)\b/i,
+    busy: /\b(distract\w*|busy|count\w*|thinking|multitask\w*|phones?|talk\w*|something else)\b/i,
+    hand: /\b(hands?|left|right|writing|dominant)\b/i },
+  cues: {},
+  first: "cue",
+  keep: { cue: "see", decide: "every", hand: "usual", busy: "focus" },
+  wording: {},
+  wordFor: (key) => ({
+    cue: { q: "Is hearing faster than seeing", t: "Hearing or seeing" },
+    decide: { q: "Does choosing slow you down", t: "Catch it, or choose first" },
+    hand: { q: "Is your usual hand faster", t: "Usual hand, other hand" },
+    busy: { q: "Does thinking about something else slow you down", t: "Busy brain, free brain" }
+  })[key],
+  hand: () => "Catch the ruler as soon as it drops: many times each way, taking turns."
+};
 /* Which part's words are looked for first: the most particular first
  * ("a satellite is always falling" is an orbit, not a drop). */
-const ORDER = ["orbit", "coil", "lens", "tube", "prism", "light", "ramp", "projectile", "drop", "pendulum"];
+const ORDER = ["reaction", "orbit", "coil", "lens", "tube", "prism", "light", "ramp", "projectile", "drop", "pendulum"];
 const OTHER = [
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];

@@ -10,6 +10,7 @@
  * conclusion written from your data, to copy as a lab report. */
 import * as R from "../core/reaction.js";
 import * as AR from "../core/index.js";
+import { PARTS } from "../core/experiment.js";
 import { Sounds } from "../lab/sounds.js";
 import { store, $, keepAwake } from "./util.js";
 import { makePanels } from "./panels.js";
@@ -94,7 +95,8 @@ export var Reflex = {
     var inv = this.inv, def = inv.def, self = this;
     $("q-plan").hidden = false; $("q-start").hidden = true;
     $("q-predict").hidden = step !== "predict"; $("q-method").hidden = step !== "method";
-    this.setText("q-plan-q", def.icon + " " + def.q);
+    var mine = this.made && PARTS.reaction.inputs[this.made.change.key] && PARTS.reaction.inputs[this.made.change.key].lab === def.id;
+    this.setText("q-plan-q", def.icon + " " + (mine ? this.made.question + " (your teacher's experiment)" : def.q));
     if (step === "predict") {
       var box = $("q-predict-opts"); box.textContent = "";
       PREDICT.forEach(function(p) {
@@ -414,6 +416,15 @@ export var Reflex = {
     this.setText("q-goal", how === "camera" ? "Pinch to catch" : "Tap or press space to catch");
     this.again();
     this.run();
+  },
+  /* ---------- a made experiment: one of this lab's own investigations, checked ---------- */
+  investigate: function(desc) {
+    var inp = PARTS.reaction.inputs[desc.change.key];
+    this.made = desc;
+    var note = $("q-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+    if (inp && inp.lab) this.choose(inp.lab);
   },
   newQuestion: function() {
     this.inv = null; this.phase = "idle";

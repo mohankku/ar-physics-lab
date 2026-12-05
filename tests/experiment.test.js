@@ -550,3 +550,23 @@ test("prism: the angle in has a least turn in the middle; trapped light is turne
   const g = fromPrompt("Does a flint glass prism bend light more than a water prism or a crown one?").desc;
   assert(g.change.key === "material" && g.change.values.length === 3 && checkExperiment(g).ok);
 });
+
+/* ---------- the eleventh part, about your body: reaction time ---------- */
+test("reaction: a human part checks its instrument, not a law; compares both ways; keeps the rest as usual", () => {
+  const d = fromPrompt("Is your reaction faster when you hear a sound than when you see something?").desc;
+  const c = checkExperiment(d);
+  assert(d.part === "reaction" && d.change.key === "cue" && d.change.values.join() === "see,hear" && c.ok, JSON.stringify(c.checks.filter((x) => x.level === "fail")));
+  assert(c.checks.some((x) => x.id === "law" && /instrument is right/.test(x.say)) && c.checks.some((x) => x.id === "body"));
+  assert(d.predict.claims.join() === "least:see,least:hear,same");
+  const odd = Object.assign({}, d, { keep: Object.assign({}, d.keep, { hand: "other" }) });
+  assert(checkExperiment(odd).checks.some((x) => x.id === "same" && x.level === "fail" && /as usual/.test(x.say)));
+  assert(fromPrompt("Does using your phone slow your reactions?").desc.change.key === "busy");
+  assert(fromPrompt("Does choosing slow down your reaction?").desc.change.key === "decide");
+  assert(fromPrompt("Are you quicker to catch a ruler with your left or right hand?").desc.change.key === "hand");
+});
+test("two-option comparisons get their physics checked too (they used to skip it)", () => {
+  const mg = fromPrompt("Does a stronger magnet make more electricity in a coil?").desc;
+  assert(checkExperiment(mg).checks.some((x) => x.id === "law" && x.level === "pass"));
+  const air = fromPrompt("Does air change how long a swing takes?").desc;
+  assert(checkExperiment(air).checks.some((x) => x.id === "energy" && x.level === "pass"));
+});

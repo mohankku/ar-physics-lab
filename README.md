@@ -324,7 +324,7 @@ wrapped for the app stores (e.g. Capacitor) without a rewrite. The classic page
 Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 <https://mohankku.github.io/physics>.
 
-## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens, straw pipe, prism)
+## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens, straw pipe, prism, reaction time)
 
 The lab is becoming a platform: **teachers make experiments from a sentence, the lab
 checks them, students remix them, and the class's results pool.** Two pages, with tabs
@@ -367,7 +367,12 @@ and a torch of one colour; drag the torch to the dashed line and press 📐 Meas
 colour, the prism (water, crown or flint glass, by Cauchy's n = A + B/λ²) or the angle in, which
 turns light least in the middle, Newton's minimum deviation. Checked by tracing the ray as
 vectors through both faces against Snell's law written as angles, with Fresnel's shares at each
-face adding up to all the light). A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
+face adding up to all the light). And the first part about your body, reaction time (runs in Reaction time on
+its own investigations: hearing or seeing, choosing or not, your usual hand or the other, busy
+or not). A body has no law to predict it, so a *human* part checks its instrument instead (the
+dropped ruler as a timer, t = √(2d/g), against a simulated fall) and the fair test (both ways,
+many trials each in A B B A order after random waits, everything else as usual); the class's
+trials are the answer. Its remix offers only which thing is compared. A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
 input the child sets by hand and how precisely, and which lab runs it; the checker, the
 prompt reader, Claude's tool and the investigation card all work from that.
 
@@ -407,7 +412,7 @@ prompt reader, Claude's tool and the investigation card all work from that.
 - **Students remix values, never words** (the planet, what changes, which values); the remix
   remembers what it came from and is checked again.
 - **Not yet:** pooling across devices needs a class server (trials are kept per device now);
-  reaction time is the next part; nothing has been tried with a real class.
+  your pulse is the next part; nothing has been tried with a real class.
 
 ## Layout
 

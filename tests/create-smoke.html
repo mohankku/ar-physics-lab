@@ -406,6 +406,17 @@ f.onload = async function() {
     check(/smallest for red light/.test(text("#cl-inv-body .inv-answer")) && /you were right/.test(text("#cl-inv-body .inv-verdict")), "the answer: " + text("#cl-inv-body .inv-answer"));
     if (stop("prismdone")) { Hc.draw(w.performance.now()); return done(true, "stopped at prismdone"); }
 
+    // The eleventh part, the first about your body: reaction time.
+    w.location.hash = "#/create"; await wait(200);
+    $("#mk-prompt").value = "Is your reaction faster when you hear a sound than when you see something?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Reaction time/.test(text(".make-tag")) && /instrument is right/.test(text("#mk-card")) && /Your body is the answer/.test(text("#mk-card")),
+      "“hearing or seeing?” passes: the ruler as a timer is checked, and the body is the answer: " + text(".make-facts dd"));
+    check(!d.querySelector(".make-vals") || !Array.prototype.some.call(d.querySelectorAll(".make-sub"), function(b) { return /Values to try|Hand/.test(b.textContent); }), "the remix only offers what's compared, not values");
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    check(!$("#screen-react").hidden && !$("#q-plan").hidden && /hearing faster than seeing.*teacher's experiment/.test(text("#q-plan-q")) && w.__react.inv.def.id === "hearsee",
+      "Run it opens Reaction time on its own hearing-or-seeing investigation: " + text("#q-plan-q"));
+
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");
   } catch (e) { done(false, e.message); }

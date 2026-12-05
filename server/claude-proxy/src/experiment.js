@@ -30,11 +30,20 @@ const INPUTS = {};
 for (const id of Object.keys(PARTS)) for (const [k, inp] of Object.entries(PARTS[id].inputs)) if (!INPUTS[k]) INPUTS[k] = inp;
 const PICKS = [...new Set(Object.values(PARTS).flatMap((p) => Object.values(p.inputs).filter((i) => i.kind === "pick").flatMap((i) => i.options)))];
 const OUTPUTS = [...new Set(Object.values(PARTS).flatMap((p) => Object.keys(p.outputs)))];
-const keepType = (inp) => inp.kind === "world" ? { type: ["string", "null"], enum: [...Object.keys(WORLDS), null] }
+const keepOne = (inp) => inp.kind === "world" ? { type: ["string", "null"], enum: [...Object.keys(WORLDS), null] }
   : inp.kind === "toggle" ? { type: ["boolean", "null"] }
   : inp.kind === "pick" ? { type: ["string", "null"], enum: [...inp.options, null] }
   : inp.kind === "set" ? { type: ["number", "null"], enum: [...inp.set, null] }
   : { type: ["number", "null"], description: inp.unit + ", " + inp.min + "–" + inp.max };
+/* A key several parts share (material, angle…) takes every part's values. */
+const keepType = (k) => {
+  const all = Object.values(PARTS).map((p) => p.inputs[k]).filter(Boolean);
+  if (all.length === 1) return keepOne(all[0]);
+  if (all.every((i) => i.kind === "pick")) return { type: ["string", "null"], enum: [...new Set(all.flatMap((i) => i.options)), null] };
+  if (all.every((i) => i.kind === "set")) return { type: ["number", "null"], enum: [...new Set(all.flatMap((i) => i.set)), null] };
+  if (all.every((i) => i.kind === "set" || i.kind === "range")) return { type: ["number", "null"], description: "a number in the chosen part's unit and range" };
+  return keepOne(all[0]);
+};
 const partsText = Object.entries(PARTS).map(([id, p]) => "- " + id + " (" + p.about + ") changes: " +
   Object.entries(p.inputs).map(([k, i]) => k + " = " + i.label + (i.unit ? " in " + i.unit : "") + (i.kind === "range" ? " " + i.min + "–" + i.max : "") +
     (i.kind === "set" ? " one of " + i.set.join(", ") : "") + (i.kind === "pick" ? " one of " + i.options.join(", ") : "")).join("; ") +
@@ -65,7 +74,7 @@ const MAKE = {
       keep: {
         type: "object", additionalProperties: false, required: Object.keys(INPUTS),
         description: "What stays the same, for the chosen part's inputs; null for inputs the part doesn't have and for the changed one.",
-        properties: Object.fromEntries(Object.entries(INPUTS).map(([k, i]) => [k, keepType(i)]))
+        properties: Object.fromEntries(Object.keys(INPUTS).map((k) => [k, keepType(k)]))
       },
       measure: { type: "string", enum: OUTPUTS, description: "One of the chosen part's measurements." },
       predict: {
