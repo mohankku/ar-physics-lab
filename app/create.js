@@ -28,6 +28,7 @@ import { Pulse } from "./pulse.js";
 import { Arch } from "./archimedes.js";
 import { Mol } from "./molecule.js";
 import { classTrials } from "./investigate.js";
+import { ClassLink } from "./classlink.js";
 import { store, $ } from "./util.js";
 
 /* Values a student can tap to try in a remix, for parts without their own choices. */
@@ -222,7 +223,22 @@ export var Create = {
     if (result.ok) {
       var row = el("div", "make-actions");
       row.appendChild(button("▶ Run it in the lab", "pill-btn accent", function() { self.run(desc); }));
-      row.appendChild(button(self.find(desc.id) ? "Saved for the class ✓" : "Save for the class", "pill-btn", function(e) { self.save(desc); e.target.textContent = "Saved for the class ✓"; }));
+      row.appendChild(button(self.find(desc.id) ? "Saved on this device ✓" : "Save on this device", "pill-btn", function(e) { self.save(desc); e.target.textContent = "Saved on this device ✓"; }));
+      var cls = ClassLink.mine();
+      if (cls && cls.key) {
+        var info = ClassLink.cachedInfo(), already = info && (info.experiments || []).some(function(d) { return d.id === desc.id; });
+        if (already) row.appendChild(el("span", "make-shared", "Shared with class " + ClassLink.showCode(cls.code) + " ✓"));
+        else row.appendChild(button("📤 Share with class " + ClassLink.showCode(cls.code), "pill-btn", function(e) {
+          var b = e.target; b.disabled = true; b.textContent = "Sharing…";
+          ClassLink.share(desc).then(function(r) {
+            if (r.error) { b.disabled = false; b.textContent = "📤 Share with class " + ClassLink.showCode(cls.code); self.msg(r.error, "err"); return; }
+            // The class's copy carries its code: running it from here pools with the class.
+            self.save(r.desc);
+            b.replaceWith(el("span", "make-shared", "Shared with class " + ClassLink.showCode(cls.code) + " ✓"));
+            self.renderClass();
+          });
+        }));
+      }
       card.appendChild(row);
     }
     if (part && (result.ok || c.base)) card.appendChild(self.remixBox(c.base || desc, desc));
@@ -312,6 +328,67 @@ export var Create = {
     setTimeout(function() { LABS[lab].investigate(desc); }, 0);
   },
 
+  /* The class: start or join one; then its code and the experiments shared with it. */
+  renderClass: function() {
+    var self = this, box = $("mk-class"), c = ClassLink.mine();
+    box.textContent = "";
+    if (!c) {
+      box.appendChild(el("h2", null, "🏫 Your class"));
+      box.appendChild(el("p", "make-fine", "Teachers: start a class and share checked experiments with it. Students: join with your teacher's code. " +
+        "Every group's runs pool into one table, on every tablet. No names, just group letters."));
+      var row = el("div", "make-row");
+      row.appendChild(button("Start a class", "pill-btn accent", function(e) {
+        e.target.disabled = true;
+        ClassLink.create("").then(function(r) { if (r && r.error) self.msg(r.error, "err"); self.renderClass(); },
+          function() { self.msg("Couldn't reach the school's server to start a class.", "err"); self.renderClass(); });
+      }));
+      var code = el("input");
+      code.id = "mk-code"; code.placeholder = "K7Q-2MX"; code.maxLength = 7; code.autocomplete = "off";
+      code.setAttribute("aria-label", "Your teacher's class code"); code.setAttribute("autocapitalize", "characters");
+      var join = function() {
+        ClassLink.join(code.value).then(function(r) { if (r && r.error) { self.msg(r.error, "err"); return; } self.msg("", ""); self.renderClass(); },
+          function() { self.msg("Couldn't reach the school's server to join.", "err"); });
+      };
+      code.addEventListener("keydown", function(e) { if (e.key === "Enter") join(); });
+      row.appendChild(code);
+      row.appendChild(button("Join", "pill-btn", join));
+      box.appendChild(row);
+      if (!ClassLink.hasServer()) box.appendChild(el("p", "make-fine", "No school server is set, so a class here is a test class in this browser: other tabs can join it, other tablets can't."));
+      return;
+    }
+    var head = el("div", "make-row");
+    head.appendChild(el("h2", null, "🏫 Class"));
+    head.appendChild(el("span", "class-code", ClassLink.showCode(c.code)));
+    head.appendChild(button("Leave", "pill-btn", function() {
+      if (c.key && !window.confirm("You're this class's teacher. If you leave, this device can't share with it again. Leave?")) return;
+      ClassLink.leave(); self.renderClass(); if (self.current) self.renderCard();
+    }));
+    box.appendChild(head);
+    box.appendChild(el("p", "make-fine", (c.key ? "You're the teacher: show the class this code. Make an experiment below, then share it." : "You've joined. Your teacher's experiments are here.") +
+      (c.local ? " (A test class in this browser: other tabs can join it, other tablets can't.)" : "")));
+    var list = el("ul", "class-list");
+    box.appendChild(list);
+    var fill = function(info) {
+      list.textContent = "";
+      if (!info || info.error) { list.appendChild(el("li", "make-fine", info && info.error ? info.error : "")); return; }
+      if (!info.experiments.length) list.appendChild(el("li", "make-fine", c.key ? "Nothing shared yet." : "Your teacher hasn't shared any yet."));
+      info.experiments.forEach(function(d) {
+        var li = el("li", "make-item"), about = el("div"), n = info.runs && info.runs[d.id];
+        about.appendChild(el("b", null, d.title));
+        about.appendChild(el("small", null, d.question + (n && n.runs ? " · " + n.groups + " group" + (n.groups > 1 ? "s" : "") + ", " + n.runs + " runs" : " · nobody's run it yet")));
+        li.appendChild(about);
+        li.appendChild(button("▶ Run", "pill-btn accent", function() { self.run(d); }));
+        if (c.key) li.appendChild(button("Remove", "pill-btn", function() {
+          ClassLink.unshare(d.id).then(function(r) { if (r.error) self.msg(r.error, "err"); else ClassLink.info().then(fill); });
+        }));
+        list.appendChild(li);
+      });
+      if (info.offline) list.appendChild(el("li", "make-fine", "Offline: this is the list as it was last."));
+    };
+    fill(ClassLink.cachedInfo());
+    ClassLink.info().then(function(info) { if (ClassLink.mine() && ClassLink.mine().code === c.code) fill(info); });
+  },
+
   renderLibrary: function() {
     var self = this, list = $("mk-list"), saved = self.saved();
     list.textContent = "";
@@ -352,6 +429,12 @@ export var Create = {
       ? "Claude makes it through your school's server; this device then checks it."
       : "Made and checked on this device. (Set up the school's server in any experiment's 💬 chat to let Claude read anything you write.)";
     this.renderLibrary();
+    this.renderClass();
+    var self = this, j = location.hash.match(/^#\/create\/join\/([\w-]+)$/);
+    if (j && !(ClassLink.mine() && ClassLink.mine().code === j[1].toUpperCase().replace(/-/g, ""))) {
+      ClassLink.join(j[1]).then(function(r) { if (r && r.error) self.msg(r.error, "err"); self.renderClass(); },
+        function() { self.msg("Couldn't reach the school's server to join.", "err"); });
+    }
     var m = location.hash.match(/^#\/create\/remix\/(.+)$/);
     var d = m && this.find(decodeURIComponent(m[1]));
     if (d) this.show(d, null, "");

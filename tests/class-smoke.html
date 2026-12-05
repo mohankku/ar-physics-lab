@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Class smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto;z-index:9}#result.hide{display:none}</style></head>
+<body>
+<!-- A class across tablets (app/classlink.js, core/classroom.js), as a test
+     class in this browser (no server set): the teacher starts it and shares a
+     checked experiment, group A runs it here while groups B and C send theirs
+     from "other tablets" (the same classroom code, other device ids), the
+     table pools all three as they arrive; a student joins from a link.
+     ?quiet hides this box; ?show=class|pooled|joined stops there for a screenshot. -->
+<iframe id="app" style="width:1180px;height:860px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+import { openClassroom, showCode } from "../core/classroom.js";
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var d, w;
+var $ = function(s) { return d.querySelector(s); };
+var text = function(s) { var e = $(s); return e ? e.textContent : ""; };
+var btn = function(sel, re) { return Array.prototype.filter.call(d.querySelectorAll(sel), function(b) { return re.test(b.textContent); })[0]; };
+var stop = function(name) { return q.get("show") === name; };
+/* Another tablet in the same class: the same classroom, its own device id. */
+function otherTablet(code) {
+  var pre = "physapp_room_" + code + ":";
+  return openClassroom({
+    get: function(k) { var v = localStorage.getItem(pre + k); return Promise.resolve(v === null ? undefined : JSON.parse(v)); },
+    put: function(k, v) { localStorage.setItem(pre + k, JSON.stringify(v)); return Promise.resolve(); }
+  });
+}
+function fakeRun(swing, deg, nudge) {
+  var p = swing.params();
+  var T = 2 * Math.PI * Math.sqrt(p.L / p.g) * (1 + (nudge || 0));
+  return { hand: deg, outputs: { period: T, speed: Math.sqrt(2 * p.g * p.L * (1 - Math.cos(deg * Math.PI / 180))) } };
+}
+
+// A fresh browser: no class, no server, nothing queued.
+Object.keys(localStorage).forEach(function(k) { if (/^physapp_(class|classInfo|classQueue|classTrials|room_|experiments|chat|invGroup)/.test(k)) localStorage.removeItem(k); });
+
+f.onload = async function() {
+  try {
+    d = f.contentDocument; w = f.contentWindow;
+    w.location.hash = "#/create"; await wait(300);
+    check(/Start a class/.test(text("#mk-class")) && $("#mk-code") && /test class in this browser/.test(text("#mk-class")),
+      "the Make page offers to start or join a class; with no server it says it's a test class");
+    btn("#mk-class button", /Start a class/).click(); await wait(300);
+    var mine = JSON.parse(localStorage.getItem("physapp_class"));
+    check(mine && mine.key && /^[A-Z2-9]{3}-[A-Z2-9]{3}$/.test(text(".class-code")) && text(".class-code") === showCode(mine.code),
+      "Start a class: the code to show the class, " + text(".class-code"));
+    check(/You're the teacher/.test(text("#mk-class")) && /Nothing shared yet/.test(text("#mk-class")), "the teacher is told what to do next");
+
+    $("#mk-prompt").value = "Does a longer string swing slower?";
+    $("#mk-go").click(); await wait(300);
+    var share = btn(".make-actions button", /Share with class/);
+    check(share && $("#mk-card").classList.contains("ok"), "a checked experiment can be shared with the class");
+    share.click(); await wait(300);
+    check(/Shared with class/.test(text(".make-actions")) && /Long string/.test(text(".class-list")) && /nobody's run it yet/.test(text(".class-list")),
+      "shared: it's in the class's list: " + text(".class-list"));
+    if (stop("class")) return done(true, "stopped at class");
+
+    // Group B ran it on another tablet before we start.
+    var room = otherTablet(mine.code), info = await room.info(), desc = info.experiments[0];
+    var at = function(i, g, dev, nudge) {
+      var p = 2 * Math.PI * Math.sqrt(desc.change.values[i] / 9.81);
+      return { tid: dev + i + g, device: dev, group: g, value: desc.change.values[i], measured: p * (1 + nudge), at: Date.now() };
+    };
+    var rB = await room.addTrials(desc.id, desc.change.values.map(function(_, i) { return at(i, "B", "tabletB", 0.004); }));
+    check(rB.added === 4, "group B's 4 runs reach the class from their tablet");
+
+    btn(".class-list button", /Run/).click(); await wait(500);
+    var swing = w.__swing;
+    check(!$("#screen-swing").hidden && swing.inv, "Run from the class list opens Swing with the class's experiment");
+    $("#s-touch").click(); await wait(150);
+    btn("#s-inv-body .inv-choices button", /more time/).click(); await wait(30);
+    btn("#s-inv-body .inv-groups button", /^A$/).click(); await wait(30);
+    btn("#s-inv-body button", /Start trial/).click(); await wait(80);
+    for (var i = 0; i < 4; i++) { check(swing.inv.run(fakeRun(swing, 10)), "group A trial " + (i + 1) + " counts"); await wait(60); }
+    await wait(400);
+    var fine = text("#s-inv-body .inv-fine");
+    check(/Pooled from 2 groups \(8 runs\) in class/.test(fine) && /test class/.test(fine), "the table pools A (here) and B (their tablet): " + fine);
+    check(JSON.parse(localStorage.getItem("physapp_classQueue") || "[]").length === 0, "nothing left waiting to send");
+    check((await room.trials(desc.id, -1)).trials.length === 8, "the class has all 8 runs");
+
+    // Group C finishes on a third tablet while the card is open: it joins the table by itself.
+    await room.addTrials(desc.id, desc.change.values.map(function(_, i) { return at(i, "C", "tabletC", -0.004); }));
+    await room.addTrials(desc.id, [at(1, "C", "tabletC2", 4)]);   // a slip: 5× too long
+    await wait(6500);
+    fine = text("#s-inv-body .inv-fine");
+    check(/Pooled from 3 groups \(12 runs\)/.test(fine) && /1 run set aside/.test(fine), "group C's runs arrive while the card is open; the slip is set aside: " + fine);
+    check(/A B C/.test(text(".inv-table tbody tr td:last-child")) && /got longer/.test(text("#s-inv-body .inv-answer")), "every row has A B C; the answer: " + text("#s-inv-body .inv-answer"));
+    if (stop("pooled")) return done(true, "stopped at pooled");
+
+    // A student's tablet: joins from the link the teacher shows.
+    swing.stopInvestigation();
+    localStorage.removeItem("physapp_class"); localStorage.removeItem("physapp_classInfo");
+    w.location.hash = "#/create/join/" + showCode(mine.code).toLowerCase(); await wait(500);
+    var me = JSON.parse(localStorage.getItem("physapp_class"));
+    check(me && me.code === mine.code && !me.key && /You've joined/.test(text("#mk-class")), "a student joins from the link, without the teacher's key");
+    check(/3 groups, 13 runs/.test(text(".class-list")) && !btn(".class-list button", /Remove/), "the student sees the class's experiment and how many ran it, and can't remove it: " + text(".class-list small"));
+    $("#mk-prompt").value = "Does a heavier ball fall faster?";
+    $("#mk-go").click(); await wait(300);
+    check(!btn(".make-actions button", /Share with class/), "only the teacher can share");
+    localStorage.removeItem("physapp_class");
+    w.location.hash = "#/"; await wait(200); w.location.hash = "#/create"; await wait(300);
+    $("#mk-code").value = "ZZZ-ZZZ"; btn("#mk-class button", /^Join$/).click(); await wait(300);
+    check(/No class has that code/.test(text("#mk-msg")), "a wrong code says so: " + text("#mk-msg"));
+    if (stop("joined")) { w.location.hash = "#/create/join/" + mine.code; await wait(400); return done(true, "stopped at joined"); }
+    done(true, log.length + " checks");
+  } catch (e) { done(false, e.message + " @ " + (e.stack || "").split("\n").slice(0, 3).join(" / ")); }
+};
+f.src = "../app/index.html?test#/";
+</script>
+</body></html>

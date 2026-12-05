@@ -427,8 +427,21 @@ prompt reader, Claude's tool and the investigation card all work from that.
   in the middle (the throw's 45°) is found as a peak, and a prediction choice can claim one.
 - **Students remix values, never words** (the planet, what changes, which values); the remix
   remembers what it came from and is checked again.
-- **Not yet:** pooling across devices needs a class server (trials are kept per device now);
-  the tesseract is the next part; nothing has been tried with a real class.
+- **A class, across every tablet.** On *Make*, a teacher presses *Start a class* and shows
+  the class its code (like `K7Q-2MX`); students type it, or open `#/create/join/<code>`.
+  The teacher shares checked experiments with the class; every group's runs, from every
+  tablet, pool into one table that fills in while it's open (`app/classlink.js`,
+  `core/classroom.js`). The class trusts no tablet: a shared experiment is checked again,
+  and every run is checked against its experiment (one of its values, a real group, a
+  number); a run far from anything the lab can give (5× the law, a heart rate of 400) is
+  kept but set aside, and the class is told how many. A run sent twice (a dropped
+  connection) counts once; a tablet that loses the Wi-Fi keeps its runs and sends them
+  when it's back. No names, ever: group letters and a random tablet id. With the school's
+  server set, the class lives there (`/class` on the chat proxy: a Durable Object per class,
+  deleted after 120 days unused); without one it's a test class in this browser, where
+  other tabs stand in for tablets.
+- **Not yet:** the class server hasn't run on Cloudflare (only its logic, in the tests);
+  nothing has been tried with a real class.
 
 ## Layout
 
@@ -438,6 +451,7 @@ app/                the app (PWA): open app/
   app.js              routing (#/, #/catch, #/throw, #/swing), install button, service worker
   reels.js            scroll between experiments like reels: one swipe = one experiment, through the home list
   create.js           Make an experiment (#/create): a teacher's words → checked description → run, save, remix
+  classlink.js        this tablet's class: start or join with a code, share, send runs (queued offline), pull every group's
   investigate.js      a made experiment running in its lab (Swing, Catch & drop): predict, fair trials, pooled results
   home.js             the home screen's subjects: "By subject" rows (swipe, trackpad, arrows or mouse drag), "All", one subject
   catch.js            Catch & drop (core CatchBall)

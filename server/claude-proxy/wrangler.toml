@@ -10,3 +10,12 @@ ALLOWED_ORIGINS = "https://mohankku.github.io,http://localhost:8000"
 
 # The API key is a secret, never in this file:
 #   npx wrangler secret put ANTHROPIC_API_KEY
+
+# Classes: one Durable Object per class code (src/classes.js).
+[[durable_objects.bindings]]
+name = "CLASSES"
+class_name = "ClassRoom"
+
+[[migrations]]
+tag = "classes-v1"
+new_sqlite_classes = ["ClassRoom"]

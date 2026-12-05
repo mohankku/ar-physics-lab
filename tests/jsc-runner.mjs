@@ -4,7 +4,7 @@
  * runAll() instead of loading node:test. */
 globalThis.window = globalThis.window || {};
 const FILES = ["physics", "analysis", "projectile", "pendulum", "models", "impact", "gesture", "optics", "maze", "lens", "solar", "zeta", "hyper", "archimedes", "anatomy", "schlieren", "vitals", "reaction", "molecule", "logic", "sound", "colour", "history", "orbit", "crane", "induction", "chat", "catchview", "bench-scene", "vision",
-  "sim", "trigger", "replay", "framebuffer", "calibration", "experiment"];
+  "sim", "trigger", "replay", "framebuffer", "calibration", "experiment", "classroom"];
 const { runAll } = await import("./harness.js");
 for (const f of FILES) await import(`./${f}.test.js`);
 const { pass, fail, results } = await runAll();

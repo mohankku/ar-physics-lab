@@ -31,9 +31,30 @@ settings the experiment declares, and the Worker checks them before the app gets
 `POST <worker>/experiment` with `{prompt, grade?: [lo, hi]}` turns a teacher's words into an
 experiment description (the app's *Make an experiment* uses it when the chat's server address
 is set). Claude fills in the description through a strict tool, or turns the idea down; it
-never writes code, only chooses values for the lab's checked pendulum. The Worker then runs
+never writes code, only chooses values for the lab's checked parts. The Worker then runs
 the same checks as the app (`core/experiment.js`: physics, fair test, safety, age) and
 returns `{desc, ok, checks}` or `{notYet}`. The app checks the description again itself.
+
+## Classes
+
+`/class` keeps each class's shared experiments and every group's runs, so all the class's
+tablets pool into one table. One Durable Object per class code (`src/classes.js`, binding
+`CLASSES` in `wrangler.toml`); the work is `core/classroom.js`, the same code the app runs
+for a test class. It needs no API key and never calls Claude.
+
+| Request | Body | Answer |
+|---|---|---|
+| `POST /class` | `{name?}` | `{code, key, name}`: the key is the teacher's, kept on their device |
+| `GET /class/<code>` | | `{code, name, experiments, runs}` (never the key) |
+| `POST /class/<code>/share` | `{key, desc}` | `{ok, desc}`: checked again here first |
+| `POST /class/<code>/unshare` | `{key, id}` | `{ok}` |
+| `POST /class/<code>/trials` | `{id, trials}` | `{added, odd, again, rejected}`: up to 50 at a time |
+| `GET /class/<code>/trials?id=&since=` | | `{trials, now}` |
+
+No names or accounts: runs carry a group letter and a random tablet id. A class nobody
+uses for 120 days is deleted (a Durable Object alarm). Limits: 30 experiments a class,
+1,500 runs an experiment, 300 from one tablet. Anyone allowed by `ALLOWED_ORIGINS` can
+start a class, so add a Cloudflare rate-limiting rule on `POST /class` too.
 
 ## Settings
 

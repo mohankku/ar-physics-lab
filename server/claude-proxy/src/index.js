@@ -12,10 +12,14 @@
  * Response: {text, settings: {key: value}}  or  {error}
  *
  * POST /experiment makes a checked experiment from a teacher's words
- * (see experiment.js).
+ * (see experiment.js). /class… keeps a class's shared experiments and
+ * pooled trials (see classes.js); it doesn't need the API key.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { sanitizeExperiment, makeExperiment } from "./experiment.js";
+import { classRoute, ClassRoom } from "./classes.js";
+
+export { ClassRoom };
 
 const MODEL = "claude-opus-5-5";
 const MAX_MESSAGES = 12;
@@ -28,18 +32,29 @@ export default {
     const ok = allowed.includes(origin);
     const cors = {
       "Access-Control-Allow-Origin": ok ? origin : "null",
-      "Access-Control-Allow-Methods": "POST, OPTIONS",
+      "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
       "Access-Control-Allow-Headers": "Content-Type",
       "Vary": "Origin"
     };
     if (request.method === "OPTIONS") return new Response(null, { status: ok ? 204 : 403, headers: cors });
+    const url = new URL(request.url);
+    if (/\/class(\/|$)/.test(url.pathname)) {
+      if (!ok) return json({ error: "This site isn't allowed to use this server." }, 403, cors);
+      const r = await classRoute(request, env, url);
+      if (r) {
+        const headers = new Headers(r.headers);
+        for (const [k, v] of Object.entries(cors)) headers.set(k, v);
+        return new Response(r.body, { status: r.status, headers });
+      }
+      return json({ error: "Not here" }, 404, cors);
+    }
     if (request.method !== "POST") return json({ error: "POST only" }, 405, cors);
     if (!ok) return json({ error: "This site isn't allowed to use this server." }, 403, cors);
     if (!env.ANTHROPIC_API_KEY) return json({ error: "The server has no API key yet." }, 500, cors);
 
     let body;
     try { body = await request.json(); } catch { return json({ error: "Bad JSON" }, 400, cors); }
-    const making = new URL(request.url).pathname.replace(/\/+$/, "").endsWith("/experiment");
+    const making = url.pathname.replace(/\/+$/, "").endsWith("/experiment");
     const req = making ? sanitizeExperiment(body) : sanitize(body);
     if (req.error) return json({ error: req.error }, 400, cors);
 

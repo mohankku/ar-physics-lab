@@ -512,7 +512,7 @@ export const PARTS = {
         show: (v) => ({ focus: "just watching", busy: "counting backwards" })[v] }
     },
     outputs: {
-      time: { label: "reaction time", ask: "your reaction time", dim: "time", unit: "s", law: null,
+      time: { label: "reaction time", ask: "your reaction time", dim: "time", unit: "s", law: null, range: [0.08, 2],
         lawText: "t = √(2d/g), the ruler's fall as a timer", lawBy: "Galileo (1638): a falling thing covers distance as the square of the time",
         more: "got longer", less: "got shorter", minGrade: 8 }
     },
@@ -610,10 +610,10 @@ export const PARTS = {
         show: (v) => v ? "after " + v + " s rest" : "straight away" }
     },
     outputs: {
-      hr: { label: "heart rate", ask: "your heart rate", dim: "freq", unit: "a minute", law: null,
+      hr: { label: "heart rate", ask: "your heart rate", dim: "freq", unit: "a minute", law: null, range: [35, 220],
         lawText: "the pulse in your skin's colour (the POS method)", lawBy: "Wang and others (2017): the plane-orthogonal-to-skin way to find a pulse in a face's colour",
         more: "got faster", less: "got slower", minGrade: 6 },
-      br: { label: "breathing rate", ask: "your breathing rate", dim: "freq", unit: "a minute", law: null,
+      br: { label: "breathing rate", ask: "your breathing rate", dim: "freq", unit: "a minute", law: null, range: [4, 70],
         lawText: "your chest rising and falling", lawBy: "the rhythm in your chest's movement, found by its strongest beat",
         more: "got faster", less: "got slower", minGrade: 6 }
     },
@@ -1456,8 +1456,10 @@ function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s
 export function poolTrials(desc, trials) {
   const part = PARTS[desc.part], inp = part.inputs[desc.change.key];
   const by = new Map();
+  let setAside = 0;
   for (const t of trials) {
     if (!t || !isFinite(t.measured)) continue;
+    if (t.odd) { setAside++; continue; }   // far from anything the lab can give (core/classroom.js judgeTrial)
     const k = String(t.value);
     if (!by.has(k)) by.set(k, { value: t.value, ys: [], groups: new Set() });
     const r = by.get(k); r.ys.push(t.measured); if (t.group) r.groups.add(t.group);
@@ -1469,7 +1471,8 @@ export function poolTrials(desc, trials) {
   });
   const order = desc.change.values.map(String);
   rows.sort((a, b) => order.indexOf(String(a.value)) - order.indexOf(String(b.value)));
-  return { rows, groups: new Set(trials.map((t) => t && t.group).filter(Boolean)).size, n: trials.length };
+  const used = trials.filter((t) => t && !t.odd && isFinite(t.measured));
+  return { rows, groups: new Set(used.map((t) => t.group).filter(Boolean)).size, n: used.length, setAside };
 }
 
 /* The pooled answer in words: does the measured thing change, and which way? */

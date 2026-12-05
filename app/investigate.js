@@ -7,10 +7,15 @@
  * prediction against what happened.
  *
  * Trials are kept on this device per experiment (store "classTrials"), so
- * groups taking turns on one tablet pool together. Pooling across devices
- * needs a class server: the next step. */
+ * groups taking turns on one tablet pool together. When the experiment is
+ * shared with this device's class (classlink.js), every trial also goes to the
+ * class, and the table pools every tablet's, refreshing while it's open. */
 import { PARTS, trialValues, expected, poolTrials, conclude, claimOf } from "../core/experiment.js";
+import { judgeTrial, showCode } from "../core/classroom.js";
+import { ClassLink } from "./classlink.js";
 import { store, $ } from "./util.js";
+
+var PULL_MS = 5000;
 
 var GROUPS = ["A", "B", "C", "D", "E", "F"];
 var MAX_TRIALS = 400;
@@ -29,6 +34,18 @@ function button(text, cls, onClick) {
 }
 
 export function classTrials(id) { return (store.get("classTrials", {})[id] || []).slice(); }
+/* This device's trials and, for a class's experiment, every other tablet's: each once. */
+export function pooledTrials(desc) {
+  var mine = classTrials(desc.id);
+  if (!ClassLink.inClass(desc)) return mine;
+  var seen = {}, all = [];
+  ClassLink.cached(desc.id).concat(mine).forEach(function(t) {
+    if (t.tid && seen[t.tid]) return;
+    if (t.tid) seen[t.tid] = 1;
+    all.push(t);
+  });
+  return all;
+}
 function saveTrial(id, trial) {
   var all = store.get("classTrials", {});
   var list = (all[id] || []).concat([trial]);
@@ -93,7 +110,7 @@ export function makeInvestigation(desc, lab) {
   }
 
   function renderDone() {
-    var pooled = poolTrials(desc, classTrials(desc.id)), c = conclude(desc, pooled);
+    var pooled = poolTrials(desc, pooledTrials(desc)), c = conclude(desc, pooled);
     body.appendChild(el("p", "inv-answer", c.say));
     var claim = claimOf(desc, S.predicted), verdict;
     if (claim && c.trend) verdict = claim === c.trend ? "You predicted “" + S.predicted + "”: you were right!" : "You predicted “" + S.predicted + "”. The " + part.noun + " disagreed: that's how science finds things out.";
@@ -114,9 +131,15 @@ export function makeInvestigation(desc, lab) {
     });
     t.appendChild(tb);
     body.appendChild(t);
-    body.appendChild(el("p", "inv-fine", pooled.groups > 1
-      ? "Pooled from " + pooled.groups + " groups (" + pooled.n + " runs) on this device. " + out.lawText + ": " + out.lawBy + "."
-      : "Only your group so far. When other groups run it on this device, their runs join this table. " + out.lawText + ": " + out.lawBy + "."));
+    var cls = ClassLink.inClass(desc) ? ClassLink.mine() : null;
+    var where = cls ? "in class " + showCode(cls.code) + (cls.local ? " (a test class in this browser)" : "") : "on this device";
+    var waiting = cls ? ClassLink.queued() : 0;
+    body.appendChild(el("p", "inv-fine", (pooled.groups > 1
+      ? "Pooled from " + pooled.groups + " groups (" + pooled.n + " runs) " + where + "."
+      : "Only your group so far. When other groups run it " + where + ", their runs join this table" + (cls ? " as they come in" : "") + ".") +
+      (pooled.setAside ? " " + pooled.setAside + " run" + (pooled.setAside > 1 ? "s" : "") + " set aside: far from anything the lab can give." : "") +
+      (waiting ? " " + waiting + " of your runs are waiting to reach the class (no connection yet)." : "") +
+      (out.lawText ? " " + out.lawText + ": " + out.lawBy + "." : "")));
     var row = el("div", "inv-choices");
     row.appendChild(button("Run it again", "pill-btn", function() { S.phase = "predict"; S.i = 0; S.mine = []; S.predicted = null; render(); }));
     row.appendChild(button("Remix it", "pill-btn accent", function() { location.hash = "#/create/remix/" + encodeURIComponent(desc.id); }));
@@ -153,9 +176,12 @@ export function makeInvestigation(desc, lab) {
       lab.status("There was nothing to measure that time (" + out.label + "). Try again.", "err");
       return false;
     }
-    var trial = { group: S.group, value: desc.change.values[S.i], measured: measured, at: Date.now() };
+    var trial = { tid: ClassLink.device() + "-" + Date.now().toString(36) + Math.floor(Math.random() * 1296).toString(36),
+      device: ClassLink.device(), group: S.group, value: desc.change.values[S.i], measured: measured, at: Date.now() };
+    if (judgeTrial(desc, trial).odd) trial.odd = true;
     S.mine[S.i] = trial;
     saveTrial(desc.id, trial);
+    if (ClassLink.inClass(desc)) ClassLink.send(desc.id, trial).then(function() { if (S.phase === "done") render(); });
     S.i++;
     if (S.i >= desc.change.values.length) {
       S.phase = "done";
@@ -170,7 +196,14 @@ export function makeInvestigation(desc, lab) {
     return true;
   }
 
-  function close() { box.hidden = true; body.textContent = ""; }
+  // A class's experiment: pull in the other tablets' runs while the card is open.
+  var timer = null;
+  function pull() {
+    ClassLink.pull(desc.id).then(function(added) { if (added && S.phase === "done" && !box.hidden) render(); });
+  }
+  if (ClassLink.inClass(desc)) { pull(); timer = setInterval(pull, PULL_MS); }
+
+  function close() { box.hidden = true; body.textContent = ""; if (timer) clearInterval(timer); timer = null; }
 
   render();
   /* What the lab should show now: this trial's values (to draw a target), or null. */
