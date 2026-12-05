@@ -374,7 +374,7 @@ export function fromPrompt(text, opts = {}) {
     const other = OTHER.find((o) => o.re.test(text));
     return { notYet: other
       ? "Experiments about " + other.name + " are coming next. For now the lab can make " + MADE + ": try “does a heavier ball fall faster?”"
-      : "For now the lab makes mechanics experiments with " + MADE + ". Try “does a longer string swing slower?” or “does a heavier ball fall faster?”" };
+      : "For now the lab makes experiments with " + MADE + ". Try “does a longer string swing slower?” or “does a heavier ball fall faster?”" };
   }
   const part = PARTS[partId], W = WORDS[partId];
   const worlds = Object.keys(WORLD_RE).filter((w) => WORLD_RE[w].test(text));
@@ -385,10 +385,11 @@ export function fromPrompt(text, opts = {}) {
   // Materials and colours named in the words, from the part's own choices.
   const named = (k) => part.inputs[k] ? part.inputs[k].options.filter((o) => new RegExp("\\b" + o + "s?\\b", "i").test(text)) : [];
   const mats = named("material"), cols = named("colour"), shapes = named("shape");
-  let key = worlds.length >= 2 ? "gravity" : surfaces.length >= 2 ? "surface" : mats.length >= 2 ? "material" : cols.length >= 2 ? "colour" : shapes.length >= 2 ? "shape" : null;
+  let key = worlds.length >= 2 && part.inputs.gravity ? "gravity" : surfaces.length >= 2 ? "surface" : mats.length >= 2 ? "material" : cols.length >= 2 ? "colour" : shapes.length >= 2 ? "shape" : null;
   for (const k of Object.keys(W.compare)) if (!key && W.compare[k].test(text)) key = k;
   for (const k of Object.keys(W.cues)) if (!key && W.cues[k].test(text)) key = k;
-  if (!key) key = W.first;
+  // Only something this part has (two planets named for a prism or a heart are just words).
+  if (!key || !part.inputs[key]) key = W.first;
 
   const keep = Object.assign({}, W.keep, part.inputs.gravity ? { gravity: worlds.length === 1 ? worlds[0] : "earth" } : {});
   if ("air" in keep) keep.air = !NO_AIR.test(text);

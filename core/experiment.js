@@ -1118,7 +1118,7 @@ function optionCount(inp) {
 }
 
 /* Is a value one the part allows? Returns null, or what's wrong (for a person). */
-function badValue(part, key, v) {
+export function badValue(part, key, v) {
   const inp = part.inputs[key];
   if (!inp) return "the " + part.noun + " has no “" + key + "”";
   if (inp.kind === "world") return WORLDS[v] ? null : "“" + v + "” isn't a planet the lab has (Earth, the Moon, Mars, Jupiter)";
@@ -1148,7 +1148,14 @@ export function checkShape(desc) {
   if (!desc.change || typeof desc.change.key !== "string" || !Array.isArray(desc.change.values)) problems.push("It needs one thing to change, with its values.");
   if (!desc.keep || typeof desc.keep !== "object") problems.push("It needs the things kept the same (keep).");
   if (part && !part.outputs[desc.measure]) problems.push("It must measure something the " + part.name.toLowerCase() + " gives: " + Object.keys(part.outputs).join(", ") + ".");
+  const isText = (x) => typeof x === "string";
   if (!Array.isArray(desc.steps)) problems.push("It needs steps.");
+  else if (!desc.steps.every(isText)) problems.push("Its steps must be words.");
+  if (desc.predict !== undefined && desc.predict !== null && (typeof desc.predict !== "object" ||
+      (desc.predict.ask !== undefined && !isText(desc.predict.ask)) ||
+      (desc.predict.choices !== undefined && !(Array.isArray(desc.predict.choices) && desc.predict.choices.every(isText)))))
+    problems.push("Its prediction must be a question in words, with choices in words.");
+  if (desc.materials !== undefined && !(Array.isArray(desc.materials) && desc.materials.every(isText))) problems.push("Its materials must be words.");
   return problems;
 }
 
@@ -1171,8 +1178,9 @@ function checkPhysics(desc, out) {
   for (const val of desc.change.values) {
     const v = trialValues(desc, val);
     const sim = simulateTrial(desc, v, { air: false })[desc.measure], law = expected(desc, v);
-    const err = Math.abs(sim - law) / law;
-    if (!(err <= worst) ) { worst = err; worstAt = val; }
+    // Relative, but an answer of 0 (a mirror doesn't bend light) is matched absolutely.
+    const err = Math.abs(sim - law) <= 1e-9 ? 0 : Math.abs(sim - law) / Math.max(Math.abs(law), 1e-9);
+    if (!(err <= worst)) { worst = err; worstAt = val; }
   }
   const showAt = worstAt === null ? "" : " (worst at " + part.inputs[desc.change.key].show(worstAt) + ")";
   if (worst < 0.002) check(out, "physics", "law", "pass", "The simulation matches " + o.lawText + " for every trial, within " + Math.max(0.01, worst * 100).toFixed(2) + "%.");
@@ -1240,7 +1248,10 @@ function checkFair(desc, out) {
 
   const vals = desc.change.values, bad = vals.map((v) => badValue(part, key, v)).filter(Boolean);
   const distinct = new Set(vals.map(String)).size;
-  const far = !bad.length && part.reach ? vals.map((x) => part.reach(lawValues(part, trialValues(desc, x)), desc.measure)).filter(Boolean) : [];
+  // The kept values are checked first: the law can't be worked out on a choice the part doesn't have.
+  const unknownKeep = Object.keys(desc.keep).filter((k) => !part.inputs[k]);
+  const badKeep = Object.keys(desc.keep).filter((k) => part.inputs[k] && k !== key).map((k) => badValue(part, k, desc.keep[k])).filter(Boolean);
+  const far = !bad.length && !badKeep.length && !unknownKeep.length && part.reach ? vals.map((x) => part.reach(lawValues(part, trialValues(desc, x)), desc.measure)).filter(Boolean) : [];
   if (bad.length) check(out, "fair", "values", "fail", bad[0]);
   else if (far.length) check(out, "fair", "values", "fail", "At one of the values " + far[0] + ".");
   // 3 values to see a pattern; a choice with only 2 (air on or off, two magnets) compares both.
@@ -1249,8 +1260,6 @@ function checkFair(desc, out) {
     : "Try at least 3 different values of the " + inp.label + " to see a pattern (now " + distinct + ").");
   else check(out, "fair", "values", "pass", distinct + " values to try: " + vals.map(inp.show).join(", ") + ".");
 
-  const unknownKeep = Object.keys(desc.keep).filter((k) => !part.inputs[k]);
-  const badKeep = Object.keys(desc.keep).filter((k) => part.inputs[k] && k !== key).map((k) => badValue(part, k, desc.keep[k])).filter(Boolean);
   const kept = Object.keys(part.inputs).filter((k) => k !== key);
   if (unknownKeep.length) check(out, "fair", "same", "fail", "The " + part.noun + " has nothing called " + unknownKeep.map((k) => "“" + k + "”").join(", ") + ".");
   else if (badKeep.length) check(out, "fair", "same", "fail", badKeep[0]);
@@ -1369,7 +1378,13 @@ export function checkExperiment(desc) {
     return { ok: false, checks };
   }
   // The physics is checked on the trials themselves, so only once they make sense.
-  if (checkFair(desc, checks)) (PARTS[desc.part].human ? checkInstrument : checkPhysics)(desc, checks);
+  // Descriptions come from servers and storage, not just this file: one that
+  // can't be checked is turned down, never trusted and never a crash.
+  try {
+    if (checkFair(desc, checks)) (PARTS[desc.part].human ? checkInstrument : checkPhysics)(desc, checks);
+  } catch (e) {
+    check(checks, "physics", "checkable", "fail", "It couldn't be checked: some of its values don't fit the " + PARTS[desc.part].noun + ".");
+  }
   checkSafety(desc, checks);
   checkAge(desc, checks);
   return { ok: !checks.some((c) => c.level === "fail"), checks };

@@ -271,6 +271,8 @@ f.onload = async function() {
     $("#mk-go").click(); await wait(300);
     check($("#mk-card").classList.contains("ok") && /Satellite/.test(text(".make-tag")) && /T = 2π·√\(a³\/GM\)/.test(text("#mk-card")),
       "“Does a satellite farther out take longer to orbit?” passes, checked against Kepler's third law: " + text(".make-facts dd"));
+    var chips = Array.prototype.map.call(d.querySelectorAll(".make-vals button"), function(b) { return parseFloat(b.textContent); });
+    check(chips.length && chips.every(function(x) { return x >= 1.5 && x <= 4.5; }), "the remix offers only distances a satellite can have: " + chips.join(", "));
     Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
     var ot = w.__orbit;
     check(!$("#screen-orbit").hidden && /farther out/.test(text("#o-start-inv")), "Run it opens Orbit, naming the experiment");
@@ -450,6 +452,10 @@ f.onload = async function() {
     check(/got faster: 104 → 138 a minute/.test(text("#p-inv-body .inv-answer")) && /you were right/.test(text("#p-inv-body .inv-verdict")) && !/law says/.test(text("#p-inv-body")),
       "the answer, with no 'law says' column for a body: " + text("#p-inv-body .inv-answer"));
     if (stop("heart")) return done(true, "stopped at heart");
+    // Resting longer with no jumps: each trial rests for its own wait.
+    Pf.lastT = pt; Pf.applyTrial({ jumps: 0, wait: 60 });
+    check(Pf.trial.phase === "rest" && Math.round(Pf.trial.until - pt) === 60, "no jumps, a 60 s wait: it rests for 60 s, not 5");
+    Pf.trial = null;
 
     // The thirteenth part: Archimedes' cones and spheres.
     w.location.hash = "#/create"; await wait(200);

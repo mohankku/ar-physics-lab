@@ -12,7 +12,7 @@
  * Request:  {prompt, grade?: [lo, hi]}
  * Response: {desc, ok, checks} | {notYet} | {error}
  */
-import { FORMAT, PARTS, WORLDS, checkExperiment } from "../../../core/experiment.js";
+import { FORMAT, PARTS, WORLDS, badValue, checkExperiment } from "../../../core/experiment.js";
 
 const MODEL = "claude-opus-5-5";
 const MAX_PROMPT = 600;
@@ -117,7 +117,12 @@ function toDescription(input, req) {
   const values = !inp ? input.change.numbers : inp.kind === "world" ? input.change.worlds : inp.kind === "pick" ? (input.change.choices || [])
     : inp.kind === "toggle" ? [true, false] : input.change.numbers;
   const keep = {};
-  if (part) for (const k of Object.keys(part.inputs)) if (k !== key && input.keep[k] !== null && input.keep[k] !== undefined) keep[k] = input.keep[k];
+  // The schema shares a key between parts (a prism's material and a light ray's), so
+  // a kept value may belong to another part: it's dropped, and the part keeps its usual one.
+  if (part) for (const k of Object.keys(part.inputs)) {
+    const v = input.keep[k];
+    if (k !== key && v !== null && v !== undefined && !badValue(part, k, v)) keep[k] = v;
+  }
   return {
     format: FORMAT,
     id: input.part + "-" + key + "-" + Date.now().toString(36).slice(-5),

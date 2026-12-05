@@ -222,7 +222,8 @@ export var Pulse = {
   },
   applyTrial: function(v) {
     var now = (this.lastT || performance.now() / 1000);
-    this.trial = { jumps: v.jumps, wait: v.wait, phase: v.jumps ? "jump" : "rest", base: this.jumps ? this.jumps.count : 0, until: now + (v.jumps ? 0 : 5) };
+    this.trial = { jumps: v.jumps, wait: v.wait, phase: v.jumps ? "jump" : "rest", base: this.jumps ? this.jumps.count : 0, until: now + (v.jumps ? 0 : v.wait > 0 ? v.wait : 5) };
+    // With no jumps the rest still lasts the trial's wait (5 s to settle when it has none).
   },
   /* Move the trial along: the jumps counted, the rest timed, then a fresh reading. */
   trialStep: function(t) {

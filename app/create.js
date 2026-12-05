@@ -10,7 +10,7 @@
  *
  * Students remix by changing values (the planet, what changes, which values),
  * never words, and the remix is checked again. #/create/remix/<id> opens one. */
-import { PARTS, WORLDS, checkExperiment, remix, defaultValues } from "../core/experiment.js";
+import { PARTS, WORLDS, checkExperiment, remix, defaultValues, badValue } from "../core/experiment.js";
 import { fromPrompt } from "../core/prompt.js";
 import { ChatConfig } from "./chat.js";
 import { Swing } from "./swing.js";
@@ -29,6 +29,17 @@ import { Arch } from "./archimedes.js";
 import { Mol } from "./molecule.js";
 import { classTrials } from "./investigate.js";
 import { store, $ } from "./util.js";
+
+/* Values a student can tap to try in a remix, for parts without their own choices. */
+var REMIX_VALUES = {
+  "pendulum.length": [0.2, 0.3, 0.4, 0.6, 0.8, 0.9, 1.0, 1.2, 1.5],
+  "pendulum.pull": [5, 10, 15, 20, 30, 45, 60],
+  "drop.height": [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8],
+  "projectile.angle": [10, 15, 20, 30, 40, 45, 50, 60, 70, 75, 80],
+  "projectile.speed": [2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6],
+  "ramp.angle": [5, 10, 15, 20, 25, 30, 40, 50, 60],
+  "ramp.distance": [0.4, 0.6, 0.8, 1.0, 1.2, 1.5]
+};
 
 var MAX_SAVED = 40;
 var AREAS = [
@@ -85,14 +96,19 @@ export var Create = {
     var endpoint = (ChatConfig.get().endpoint || "").trim();
     self.msg(endpoint ? "Asking Claude to make it, then checking it…" : "Making it…", "");
     $("mk-card").hidden = true;
+    var sorry = "Something went wrong making that one. Try saying it another way, like “does a longer string swing slower?”";
+    // Reading the words or checking the result must never leave the teacher with nothing.
+    var readHere = function() {
+      try { return fromPrompt(text, { grade: grade }); } catch (e) { return { notYet: sorry }; }
+    };
     var done = function(r, how) {
       self.busy = false; $("mk-go").disabled = false;
       if (r.notYet) { self.msg(r.notYet, "err"); return; }
       r.desc.grade = grade;
       self.msg("", "");
-      self.show(r.desc, null, how);
+      try { self.show(r.desc, null, how); } catch (e) { $("mk-card").hidden = true; self.msg(sorry, "err"); }
     };
-    if (!endpoint) { done(fromPrompt(text, { grade: grade }), "on this device"); return; }
+    if (!endpoint) { done(readHere(), "on this device"); return; }
     self.busy = true; $("mk-go").disabled = true;
     fetch(new URL("experiment", endpoint.replace(/\/?$/, "/")).href, {
       method: "POST", headers: { "Content-Type": "application/json" },
@@ -102,7 +118,7 @@ export var Create = {
     }).then(function(j) { done(j.desc ? { desc: j.desc } : { notYet: j.notYet || "Claude couldn't make that one." }, "with Claude"); },
       function(err) {
         // No server? The device can still make the common ones.
-        var local = fromPrompt(text, { grade: grade });
+        var local = readHere();
         done(local, "on this device (the server didn't answer: " + err.message + ")");
       });
   },
@@ -264,15 +280,11 @@ export var Create = {
     box.appendChild(what);
     // Which values: tap to add or take away.
     var key = cur.change.key, inp = part.inputs[key];
-    var options = inp.choices ? inp.choices.slice() : defaultValues(part, key);
-    if (inp.kind === "pick") options = inp.options.slice();
-    if (key === "length") options = [0.2, 0.3, 0.4, 0.6, 0.8, 0.9, 1.0, 1.2, 1.5];
-    if (key === "pull") options = [5, 10, 15, 20, 30, 45, 60];
-    if (key === "height") options = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8];
-    if (key === "angle") options = [10, 15, 20, 30, 40, 45, 50, 60, 70, 75, 80];
-    if (key === "speed") options = [2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6];
-    if (key === "angle" && part.inputs.angle.max <= 60) options = [5, 10, 15, 20, 25, 30, 40, 50, 60];
-    if (key === "distance") options = [0.4, 0.6, 0.8, 1.0, 1.2, 1.5];
+    // The part's own choices, else a spread written for the mechanics parts, else its usual
+    // values; only ever ones this part can run (a shared key like "angle" means different things).
+    var spread = REMIX_VALUES[cur.part + "." + key];
+    var options = inp.kind === "pick" ? inp.options.slice() : inp.choices ? inp.choices.slice() : spread ? spread.slice() : defaultValues(part, key);
+    options = options.filter(function(v) { return !badValue(part, key, v); });
     cur.change.values.forEach(function(v) { if (options.indexOf(v) < 0) options.push(v); });
     options.sort(function(a, b) { return typeof a === "number" ? a - b : 0; });
     var vals = el("div", "seg make-vals");

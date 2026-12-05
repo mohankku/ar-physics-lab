@@ -619,3 +619,44 @@ test("molecule: equal electron pairs pushing apart settle at 180°, 120° and 10
   const k = conclude(d, poolTrials(d, d.change.values.map((v) => ({ group: "A", value: v, measured: expected(d, trialValues(d, v)) }))));
   assert(k.trend === "least:single" && /biggest with a triple bond/.test(k.say), k.say);
 });
+
+/* ---------- review fixes: descriptions the checker must survive ---------- */
+test("checks: a kept choice another part has (a prism of “glass”, a ramp on Pluto) is turned down, not a crash", () => {
+  const p = fromPrompt("Does a prism bend red, green and violet light differently?").desc;
+  const r = checkExperiment(Object.assign({}, p, { keep: Object.assign({}, p.keep, { material: "glass" }) }));
+  assert(!r.ok && find(r, "fair", "same").level === "fail", JSON.stringify(fails(r)));
+  const t = fromPrompt("Which angle throws a ball farthest?").desc;
+  const r2 = checkExperiment(Object.assign({}, t, { keep: Object.assign({}, t.keep, { gravity: "pluto" }) }));
+  assert(!r2.ok && /planet/.test(find(r2, "fair", "same").say));
+});
+test("prompt: two planets named for a part with no gravity just stay words", () => {
+  for (const words of ["Does light bend differently on Earth and Mars?", "Does my heart beat faster on the moon or on earth?"]) {
+    const r = fromPrompt(words);
+    assert(r.desc && r.desc.change.key !== "gravity" && PARTS[r.desc.part].inputs[r.desc.change.key], words);
+    checkExperiment(r.desc);
+  }
+});
+test("checks: a law whose answer is 0 (a mirror doesn't bend light) is matched, not ∞% off", () => {
+  const d = fromPrompt("Which bends light most: water, glass or diamond?").desc;
+  d.change.values = ["mirror", "water", "glass"];
+  const r = checkExperiment(d);
+  assert(find(r, "physics", "law").level === "pass", find(r, "physics", "law").say);
+});
+test("checks: words that aren't words (a step of 1, a choice of null) are turned down, not a crash", () => {
+  for (const bad of [{ steps: [1] }, { predict: { ask: "Which?", choices: ["a", null] } }, { predict: { ask: 3, choices: ["a", "b"] } }, { materials: [{}] }]) {
+    const r = checkExperiment(Object.assign(base(), bad));
+    assert(!r.ok && r.checks.some((c) => c.area === "shape"), JSON.stringify(bad));
+  }
+});
+test("server: a kept value from another part sharing the key is dropped, and the part keeps its usual one", async () => {
+  const req = sanitizeExperiment({ prompt: "Does red light bend more in a glass prism?" });
+  const input = {
+    part: "prism", title: "Colours in a prism", question: "Do colours bend differently in a prism?", grade: [6, 9],
+    change: { key: "colour", numbers: [], worlds: [], choices: ["red", "green", "violet"] },
+    keep: { material: "glass", angle: 60 },
+    measure: "dev", predict: { ask: "Which colour bends most?", choices: ["red", "violet", "the same"] },
+    steps: ["Predict.", "Shine each colour.", "Compare."]
+  };
+  const r = await makeExperiment(fakeClient([{ type: "tool_use", name: "make_experiment", input }]), req);
+  assert(r.desc && r.desc.keep.material === undefined && r.desc.keep.angle === 60 && r.ok, JSON.stringify(r.checks && r.checks.filter((c) => c.level === "fail")));
+});
