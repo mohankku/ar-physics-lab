@@ -14,6 +14,8 @@ import { makePanels } from "./panels.js";
 import { makeHandInput } from "./handinput.js";
 import { makeWorld } from "./worlds.js";
 import { Place } from "./place.js";
+import { makeInvestigation } from "./investigate.js";
+import { WORLDS, ballFor } from "../core/experiment.js";
 
 var R = AR.render;
 var MAX_RUNS = 40;
@@ -33,6 +35,7 @@ export var Ramp = {
   runs: [],
   last: null,            // last finished run, for the graphs
   settings: null, skin: null,
+  inv: null,             // a made experiment being run (investigate.js)
 
   loadSettings: function() {
     var s = store.get("ramp", {});
@@ -167,6 +170,7 @@ export var Ramp = {
         : "It slid instead of rolling, so it got " + Math.round(run.share * 100) + "% of a slide with no friction.") +
       " Try steeper, or another surface!", "ok");
     this.renderResults();
+    if (this.inv) this.inv.run({ hand: ev.angleDeg, outputs: { time: ev.t, accel: ev.a } });
   },
 
   /* ---------- chat hooks ---------- */
@@ -352,6 +356,25 @@ export var Ramp = {
       ctx.setLineDash([4 * d, 4 * d]); ctx.stroke(); ctx.setLineDash([]);
       if (!hand.lm) label(ctx, d, rp.gate.closed ? "✊" : "✋", hand.x * W, hand.y * H + 5 * d, "center", 18);
     }
+    this.drawTarget(ctx, d, hinge, rp.lengthM(p) * ppm);
+  },
+  /* A made experiment's trial: the angle to tilt the ramp to (dashed, with its band). */
+  drawTarget: function(ctx, d, hinge, len) {
+    var t = this.inv && this.inv.target();
+    if (!t) return;
+    var want = t.values.angle, rad = Math.PI / 180;
+    ctx.fillStyle = "rgba(111, 227, 165, 0.14)";
+    ctx.beginPath(); ctx.moveTo(hinge.x, hinge.y);
+    ctx.arc(hinge.x, hinge.y, len, Math.PI + (want - t.tol) * rad, Math.PI + (want + t.tol) * rad); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(111, 227, 165, 0.95)"; ctx.lineWidth = 2 * d;
+    ctx.setLineDash([10 * d, 8 * d]);
+    var ex = hinge.x - len * Math.cos(want * rad), ey = hinge.y - len * Math.sin(want * rad);
+    ctx.beginPath(); ctx.moveTo(hinge.x, hinge.y); ctx.lineTo(ex, ey); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "700 " + (14 * d) + "px system-ui, sans-serif";
+    ctx.fillStyle = "#6fe3a5"; ctx.textAlign = "right";
+    ctx.fillText("tilt to here: " + Math.round(want) + "°", ex - 10 * d, ey - 6 * d);
+    ctx.textAlign = "left";
   },
   drawIdle: function() { this.draw(this.params()); },
   readouts: function(p) {
@@ -449,6 +472,7 @@ export var Ramp = {
       self.status("The ball is back at the top.", "");
     });
     $("r-clear").addEventListener("click", function() { self.runs = []; self.last = null; self.renderResults(); });
+    $("r-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     Place.onChange(function() { self.showWorld(); });
     document.addEventListener("keydown", function(e) {
       if ($("screen-ramp").hidden || e.code !== "Space") return;
@@ -463,6 +487,55 @@ export var Ramp = {
       self.renderResults();
     });
     self.renderResults();
+  },
+  /* ---------- running a made experiment ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.inv) self.inv.close();
+    self.inv = makeInvestigation(desc, {
+      prefix: "r",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function(v) { return self.matches(v); },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    var note = $("r-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+    if (!self.live) self.drawIdle();
+  },
+  stopInvestigation: function() {
+    if (this.inv) this.inv.close();
+    this.inv = null;
+    this.ramp.run = null;
+    $("r-start-inv").hidden = true;
+    if (!this.live) this.drawIdle();
+  },
+  /* Is the ramp still set up as this trial needs (planet, surface, ball, distance)? */
+  matches: function(v) {
+    return Math.abs(this.params().g - WORLDS[v.gravity].g) < 0.01 && this.settings.surface === v.surface &&
+      this.settings.ball === ballFor(v.mass).key && Math.abs((this.ramp.run || 0) - v.distance) < 1e-9;
+  },
+  /* Set up one trial: planet, surface, ball, how far it rolls; the picture big enough for the ramp. */
+  applyTrial: function(v) {
+    var s = this.settings, worlds = { earth: "earth", moon: "1.62", mars: "3.71", jupiter: "24.79" };
+    s.gravity = worlds[v.gravity] || "earth";
+    this.world.set(s.gravity);
+    s.surface = v.surface;
+    s.ball = ballFor(v.mass).key;
+    this.skin = R.makeBall(s.ball);
+    this.ramp.run = v.distance;
+    var aspect = this.params().aspect, hg = this.ramp.hinge;
+    var fit = 0.8 * Math.min(aspect * hg.x / 0.88, hg.y / 0.9);
+    s.view = Math.min(20, Math.max(0.5, Math.ceil((v.distance + 0.1) / fit * 10) / 10));
+    var vw = $("r-view"); if (vw) vw.value = s.view;
+    [["r-gravity", s.gravity], ["r-ball", s.ball], ["r-surface", s.surface]].forEach(function(m) {
+      $(m[0]).querySelectorAll("button").forEach(function(b) { b.setAttribute("aria-checked", b.getAttribute("data-v") === m[1] ? "true" : "false"); });
+    });
+    this.saveSettings();
+    if (this.showWorld) this.showWorld();
+    if (this.ramp.state !== "rolling" && this.ramp.state !== "tilting") this.ramp.reset();
+    if (!this.live) this.drawIdle();
   },
   enter: function() {
     var self = this;

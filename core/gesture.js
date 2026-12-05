@@ -687,6 +687,7 @@ export class RampBall {
     this.hinge = opts.hinge || { x: 0.88, y: 0.9 };
     this.gate = new GestureGate(opts);
     this.angleDeg = opts.angleDeg ?? 20;
+    this.run = null;           // a set distance to roll (m), for an experiment; else the ramp fits the screen
     this.reset();
   }
 
@@ -702,11 +703,12 @@ export class RampBall {
 
   /** Ramp length (m): up to 1.6 m, but it must fit on screen at any angle. */
   lengthM(p) {
+    if (this.run > 0) return this.run + 0.1;
     const aspect = p.aspect || 4 / 3;
     return Math.min(1.6, 0.8 * p.h * aspect * this.hinge.x / 0.88, 0.8 * p.h * this.hinge.y / 0.9);
   }
   /** How far the ball rolls: the ramp less a little at each end (m). */
-  runM(p) { return Math.max(0.1, this.lengthM(p) - 0.1); }
+  runM(p) { return this.run > 0 ? this.run : Math.max(0.1, this.lengthM(p) - 0.1); }
 
   /** A point `s` meters down the ramp from its top end, in frame fractions. */
   along(s, p) {

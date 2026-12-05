@@ -961,8 +961,14 @@
 
         <div class="toast" id="r-toast" aria-live="polite"></div>
 
+        <div class="inv" id="r-inv" aria-label="Your experiment" hidden>
+          <div class="inv-head"><b id="r-inv-q"></b><button class="inv-x" id="r-inv-x" type="button" aria-label="Stop this experiment"><svg class="ic"><use href="#i-close"/></svg></button></div>
+          <div id="r-inv-body"></div>
+        </div>
+
         <div class="start-card" id="r-start">
           <h2>Ramp</h2>
+          <p class="start-inv" id="r-start-inv" hidden></p>
           <ol class="steps">
             <li><span>✊</span>Make a fist on the top of the ramp</li>
             <li><span>📐</span>Move your hand to tilt it</li>

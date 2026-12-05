@@ -28,14 +28,16 @@ export function sanitizeExperiment(b) {
  * part; keys the part doesn't have are dropped, and the checks catch the rest. */
 const INPUTS = {};
 for (const id of Object.keys(PARTS)) for (const [k, inp] of Object.entries(PARTS[id].inputs)) if (!INPUTS[k]) INPUTS[k] = inp;
+const PICKS = [...new Set(Object.values(PARTS).flatMap((p) => Object.values(p.inputs).filter((i) => i.kind === "pick").flatMap((i) => i.options)))];
 const OUTPUTS = [...new Set(Object.values(PARTS).flatMap((p) => Object.keys(p.outputs)))];
 const keepType = (inp) => inp.kind === "world" ? { type: ["string", "null"], enum: [...Object.keys(WORLDS), null] }
   : inp.kind === "toggle" ? { type: ["boolean", "null"] }
+  : inp.kind === "pick" ? { type: ["string", "null"], enum: [...inp.options, null] }
   : inp.kind === "set" ? { type: ["number", "null"], enum: [...inp.set, null] }
   : { type: ["number", "null"], description: inp.unit + ", " + inp.min + "–" + inp.max };
 const partsText = Object.entries(PARTS).map(([id, p]) => "- " + id + " (" + p.about + ") changes: " +
   Object.entries(p.inputs).map(([k, i]) => k + " = " + i.label + (i.unit ? " in " + i.unit : "") + (i.kind === "range" ? " " + i.min + "–" + i.max : "") +
-    (i.kind === "set" ? " one of " + i.set.join(", ") : "")).join("; ") +
+    (i.kind === "set" ? " one of " + i.set.join(", ") : "") + (i.kind === "pick" ? " one of " + i.options.join(", ") : "")).join("; ") +
   ". Measures: " + Object.entries(p.outputs).map(([k, o]) => k + " = " + o.label).join("; ") + ".").join("\n");
 const MAKE = {
   name: "make_experiment",
@@ -52,11 +54,12 @@ const MAKE = {
       question: { type: "string", description: "The question the experiment answers, in a child's words, ending with ?" },
       grade: { type: "array", items: { type: "integer" }, description: "[lowest, highest] school grade it's for, 3 to 12." },
       change: {
-        type: "object", additionalProperties: false, required: ["key", "numbers", "worlds"],
+        type: "object", additionalProperties: false, required: ["key", "numbers", "worlds", "choices"],
         properties: {
           key: { type: "string", enum: Object.keys(INPUTS), description: "The one thing changed: an input of the chosen part." },
           numbers: { type: "array", items: { type: "number" }, description: "The values, in the input's unit, when it's a number. Empty otherwise." },
-          worlds: { type: "array", items: { type: "string", enum: Object.keys(WORLDS) }, description: "The values when key is gravity. Empty otherwise." }
+          worlds: { type: "array", items: { type: "string", enum: Object.keys(WORLDS) }, description: "The values when key is gravity. Empty otherwise." },
+          choices: { type: "array", items: { type: "string", enum: PICKS }, description: "The values when key is a choice, like the ramp's surface. Empty otherwise." }
         }
       },
       keep: {
@@ -91,7 +94,7 @@ const SYSTEM = [
   "You turn a teacher's request into an experiment for Physics Lab, a school app where children move virtual objects with their hand in front of a camera, and the lab measures what happens.",
   "The lab can only run its checked parts:\n" + partsText + "\nThe planet (gravity) can be earth, moon, mars or jupiter.",
   "Make it a fair test: change exactly one thing across 3 to 6 values that are spread out enough to see a difference, and keep everything else the same. " +
-    "If the teacher doesn't say what to change, choose what their words point to. Lengths and heights are in meters.",
+    "If the teacher doesn't say what to change, choose what their words point to. Lengths, heights and distances are in meters, angles in degrees.",
   "Write for the children's grade: short words and sentences. The prediction asks what will happen before the first trial, with 2 to 4 choices.",
   "Everything happens with the virtual objects on the screen; never ask children to climb, drop or swing real objects, or do anything risky in the room. " +
     "If the idea is unsafe, unsuitable for children, or no part fits it, call cannot_make instead.",
@@ -102,7 +105,8 @@ const SYSTEM = [
 function toDescription(input, req) {
   const part = PARTS[input.part], key = input.change.key;
   const inp = part && part.inputs[key];
-  const values = !inp ? input.change.numbers : inp.kind === "world" ? input.change.worlds : inp.kind === "toggle" ? [true, false] : input.change.numbers;
+  const values = !inp ? input.change.numbers : inp.kind === "world" ? input.change.worlds : inp.kind === "pick" ? (input.change.choices || [])
+    : inp.kind === "toggle" ? [true, false] : input.change.numbers;
   const keep = {};
   if (part) for (const k of Object.keys(part.inputs)) if (k !== key && input.keep[k] !== null && input.keep[k] !== undefined) keep[k] = input.keep[k];
   return {

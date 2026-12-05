@@ -28,6 +28,7 @@
  * area physics | fair | safety | age; level pass | warn | fail. ok means no fail.
  */
 import { periodFactor } from "./pendulum.js";
+import { rampAccel, SURFACES } from "./gesture.js";
 
 export const FORMAT = "physics-lab/experiment@1";
 
@@ -67,9 +68,12 @@ export function evalLaw(expr, values, inputs) {
   const [op, a, b] = expr;
   if (op === "num") return { v: a, d: {}, bad: false };
   if (op === "fn") {
-    // A correction like F(θ) only makes sense of a number with no unit.
-    const x = evalLaw(b, values, inputs);
-    return { v: LAW_FNS[a](x.v), d: {}, bad: x.bad || Object.keys(x.d).length > 0 };
+    // A correction like F(θ) only makes sense of a number with no unit. A
+    // second argument can only be a choice (the ramp's surface).
+    const x = evalLaw(b, values, inputs), c = expr[3];
+    const pick = c === undefined ? undefined : values[c];
+    const badPick = c !== undefined && !(inputs[c] && inputs[c].kind === "pick");
+    return { v: LAW_FNS[a](x.v, pick), d: {}, bad: x.bad || badPick || Object.keys(x.d).length > 0 };
   }
   const x = evalLaw(a, values, inputs);
   if (op === "sqrt") return { v: Math.sqrt(x.v), d: dimPow(x.d, 0.5), bad: x.bad };
@@ -81,8 +85,12 @@ export function evalLaw(expr, values, inputs) {
 const RAD = Math.PI / 180;
 const LAW_FNS = {
   periodFactor: (deg) => periodFactor(deg * RAD),
-  sin: (deg) => Math.sin(deg * RAD), sin2: (deg) => Math.sin(2 * deg * RAD), sinSq: (deg) => Math.pow(Math.sin(deg * RAD), 2)
+  sin: (deg) => Math.sin(deg * RAD), sin2: (deg) => Math.sin(2 * deg * RAD), sinSq: (deg) => Math.pow(Math.sin(deg * RAD), 2),
+  // The share of g a ball gets down a slope of this surface: 5/7·(sinθ − k·cosθ) rolling, sinθ − μ·cosθ sliding.
+  rampShare: (deg, surface) => rampAccel(1, deg, SURFACES[surface]).a
 };
+/* The ramp's surfaces, as a choice. */
+export const SURFACE_NAMES = { ice: "🧊 ice", wood: "🪵 wood", carpet: "🧶 carpet" };
 
 /* ---------- worlds ---------- */
 export const WORLDS = {
@@ -216,6 +224,49 @@ export const PARTS = {
       const s = simulateProjectile({ speed: v.speed, angleDeg: v.angle, g: v.gravity });
       return { range: s.range, apex: s.apex, time: s.time, drift: s.drift, energyRose: 0 };
     }
+  },
+  ramp: {
+    name: "Ramp", noun: "ramp",
+    about: "A ball let go from rest at the top of a tilted ramp rolls (or, if it's too slippery, slides) down a set distance.",
+    area: "mechanics",
+    minGrade: 4,
+    lab: "ramp",
+    hand: "angle", handTol: 2,
+    inputs: {
+      angle: { label: "ramp angle", dim: "none", unit: "°", min: 5, max: 60, def: 20, kind: "range", values: [10, 20, 30, 40],
+        show: (v) => Math.round(v) + "°" },
+      distance: { label: "distance it rolls", dim: "length", unit: "m", min: 0.4, max: 1.5, def: 1.0, kind: "range", values: [0.4, 0.8, 1.2],
+        show: (v) => v < 1 ? Math.round(v * 100) + " cm" : v + " m" },
+      surface: { label: "surface", dim: "none", unit: "", kind: "pick", def: "wood", options: ["ice", "wood", "carpet"],
+        show: (v) => SURFACE_NAMES[v] || String(v) },
+      mass: { label: "ball's mass", dim: "mass", unit: "kg", min: 0.05, max: 7, def: 0.057, kind: "set",
+        set: BALLS.map((b) => b.mass), show: (v) => ballFor(v).name + " (" + (v < 1 ? Math.round(v * 1000) + " g" : v + " kg") + ")" },
+      gravity: { label: "planet (its gravity)", dim: "accel", unit: "m/s²", kind: "world", def: "earth",
+        show: (v) => WORLDS[v].name + " (g = " + WORLDS[v].g + " m/s²)" }
+    },
+    outputs: {
+      time: { label: "time to roll down", dim: "time", unit: "s",
+        law: ["sqrt", ["div", ["mul", ["num", 2], "distance"], ["mul", "gravity", ["fn", "rampShare", "angle", "surface"]]]],
+        lawText: "t = √(2d/a), a = 5/7·g·sinθ rolling", lawBy: "Galileo (1638) timed balls down ramps: the distance grows with the time squared",
+        more: "got longer", less: "got shorter", minGrade: 9 },
+      accel: { label: "acceleration (how fast it speeds up)", dim: "accel", unit: "m/s²",
+        law: ["mul", "gravity", ["fn", "rampShare", "angle", "surface"]],
+        lawText: "a = 5/7·g·(sinθ − k·cosθ) rolling, g·(sinθ − μ·cosθ) sliding", lawBy: "Galileo (1638); Newton (1687); the 5/7 is the ball's spin (Euler)",
+        more: "got bigger", less: "got smaller", minGrade: 10 }
+    },
+    /* It must move, and not take forever. */
+    reach: (v) => {
+      const a = v.gravity * LAW_FNS.rampShare(v.angle, v.surface);
+      if (!(a > 0)) return "the ball wouldn't move at " + Math.round(v.angle) + "° on " + v.surface + ": the surface holds it";
+      const t = Math.sqrt(2 * v.distance / a);
+      return t > 15 ? "the ball would take " + Math.round(t) + " s to roll down, too slow to wait for: try a steeper ramp" : null;
+    },
+    materials: ["ruler", "tape measure", "tape", "stopwatch", "timer", "phone", "tablet", "laptop", "books", "board", "plank",
+      "marble", "small ball", "toy car", "towel", "carpet", "paper", "foil", "protractor", "pencil", "table"],
+    simulate: (v, raw) => {
+      const s = simulateRamp({ angleDeg: v.angle, d: v.distance, g: v.gravity, surface: raw.surface });
+      return { time: s.time, accel: s.accel, drift: s.drift, energyRose: 0 };
+    }
   }
 };
 LAW_FNS.oneMinusCos = (deg) => 1 - Math.cos(deg * Math.PI / 180);
@@ -240,7 +291,11 @@ export function predictFor(part, key, measure) {
   const ask = "When the " + i.label + " goes up, the " + o.label + "…";
   if (part === PARTS.projectile && key === "angle" && measure === "range")
     return { ask: "Which launch angle sends the ball farthest?", choices: ["a low angle", "45°, halfway", "a steep angle"], claims: ["down", "peak", "up"] };
-  return { ask, choices: [o.more, "stays the same", o.less], claims: ["up", "same", "down"] };
+  if (i.kind === "pick")
+    return { ask: "Which " + i.label + " gives the smallest " + o.label + "?", choices: [...i.options.map(i.show), "the same on all"],
+      claims: [...i.options.map((x) => "least:" + x), "same"] };
+  const will = (t) => t.replace(/^got /, "gets ");
+  return { ask, choices: [will(o.more), "stays the same", will(o.less)], claims: ["up", "same", "down"] };
 }
 
 /* The trend a prediction choice claims, if it says. */
@@ -335,6 +390,35 @@ export function simulateProjectile({ speed, angleDeg, g, step = 5e-4 }) {
   return { range: x, apex, time: t, drift };
 }
 
+/* ---------- the ramp, simulated ---------- */
+/* Down the slope with RK4: gravity's pull along it, less the surface's
+ * resistance (rolling) or friction (sliding); a rolling ball also spins, so
+ * the push is shared with spin (I = 2/5·m·r²). Energy: motion + spin −
+ * height lost + work against the surface stays what it started as. */
+export function simulateRamp({ angleDeg, d, g, surface, step = 5e-4 }) {
+  const th = angleDeg * RAD, S = SURFACES[surface];
+  const rolls = Math.tan(th) <= 3.5 * S.mu;
+  const resist = (rolls ? S.crr : S.mu) * g * Math.cos(th), pull = g * Math.sin(th);
+  const spin = rolls ? 2 / 5 : 0;                       // spin energy per ½v², a share of the motion
+  const acc = () => Math.max(0, (pull - resist) / (1 + spin));
+  if (!(acc() > 0)) return { time: Infinity, accel: 0, drift: 0 };
+  let x = 0, v = 0, t = 0, drift = 0;
+  const energy = () => 0.5 * (1 + spin) * v * v - pull * x + resist * x;
+  while (t < 60) {
+    // RK4 on (x, v); the force doesn't change along the slope.
+    const k1x = v, k1v = acc(), k2x = v + k1v * step / 2, k2v = acc(), k3x = v + k2v * step / 2, k3v = acc(), k4x = v + k3v * step, k4v = acc();
+    const nx = x + step / 6 * (k1x + 2 * k2x + 2 * k3x + k4x), nv = v + step / 6 * (k1v + 2 * k2v + 2 * k3v + k4v);
+    if (nx >= d) {
+      const a = acc(), s = (-v + Math.sqrt(v * v + 2 * a * (d - x))) / a;   // the last bit, exactly
+      t += s; v += a * s; x = d;
+      break;
+    }
+    x = nx; v = nv; t += step;
+    drift = Math.max(drift, Math.abs(energy()) / (pull * d));
+  }
+  return { time: t, accel: acc(), drift };
+}
+
 /* One trial, as the lab would run it. */
 export function simulateTrial(desc, values, opts = {}) {
   const part = PARTS[desc.part], v = lawValues(part, values);
@@ -358,6 +442,7 @@ function badValue(part, key, v) {
   if (!inp) return "the " + part.noun + " has no “" + key + "”";
   if (inp.kind === "world") return WORLDS[v] ? null : "“" + v + "” isn't a planet the lab has (Earth, the Moon, Mars, Jupiter)";
   if (inp.kind === "toggle") return typeof v === "boolean" ? null : inp.label + " must be on or off";
+  if (inp.kind === "pick") return inp.options.includes(v) ? null : "the " + inp.label + " must be one of " + inp.options.map(inp.show).join(", ");
   if (typeof v !== "number" || !isFinite(v)) return inp.label + " must be a number";
   if (inp.kind === "set" && !inp.set.some((s) => Math.abs(s - v) < 1e-9))
     return inp.label + " must be one of " + inp.set.map(inp.show).join(", ");
@@ -426,8 +511,10 @@ function checkPhysics(desc, out) {
   const edgeWorlds = [worlds[0], worlds[worlds.length - 1]];
   let edges = 0, edgeBad = null;
   const corners = 1 << ranged.length;
+  const pickKey = Object.keys(part.inputs).find((k) => part.inputs[k].kind === "pick");
+  const picks = pickKey ? part.inputs[pickKey].options : [undefined];
   for (let c = 0; c < corners && !edgeBad; c++) {
-    for (const w of edgeWorlds) {
+    for (const w of edgeWorlds) for (const pk of picks) {
       const v = trialValues(desc);
       ranged.forEach((k, i) => {
         const inp = part.inputs[k];
@@ -435,13 +522,16 @@ function checkPhysics(desc, out) {
         v[k] = (c >> i) & 1 ? hi : lo;
       });
       v.gravity = w;
+      if (pickKey) v[pickKey] = pk;
+      // A corner the lab can't run (the ball held still, too slow) is turned down by the fair test instead.
+      if (part.reach && part.reach(lawValues(part, v))) continue;
       const sim = simulateTrial(desc, v, { air: false, swings: 2 })[desc.measure], law = expected(desc, v);
       edges++;
       if (!(isFinite(sim) && sim > 0 && Math.abs(sim - law) / law < 0.005)) { edgeBad = v; break; }
     }
   }
   if (!edgeBad) check(out, "physics", "edges", "pass", "Still right at the extremes (" + edges + " corner cases: the smallest and biggest " +
-    ranged.map((k) => part.inputs[k].label).join(", ") + ", on the weakest and strongest gravity).");
+    ranged.map((k) => part.inputs[k].label).join(", ") + (pickKey ? ", every " + part.inputs[pickKey].label : "") + ", on the weakest and strongest gravity).");
   else check(out, "physics", "edges", "fail", "Breaks at an extreme: " + Object.keys(edgeBad).map((k) => part.inputs[k].show(edgeBad[k])).join(", ") + ".");
 }
 
@@ -621,7 +711,9 @@ export function remix(desc, changes, by = { by: "student" }) {
 }
 export function defaultValues(part, key) {
   const inp = part.inputs[key];
+  if (inp.values) return inp.values.slice();
   if (inp.kind === "set") return inp.set.slice();
+  if (inp.kind === "pick") return inp.options.slice();
   if (inp.kind === "world") return Object.keys(WORLDS);
   if (inp.kind === "toggle") return [true, false];
   if (key === "length") return [0.3, 0.6, 0.9, 1.2];
@@ -674,6 +766,11 @@ export function conclude(desc, pooled) {
   }));
   const noise = Math.max(0.01 * lo, handNoise, ...rows.map((r) => r.sd));
   if (hi - lo <= 2 * noise) return { trend: "same", say: "The " + o.label + " stayed the same whatever the " + inp.label + ": it doesn't depend on it." };
+  if (inp.kind === "pick") {
+    const least = rows[ys.indexOf(lo)], most = rows[ys.indexOf(hi)];
+    return { trend: "least:" + least.value, say: "The " + o.label + " was smallest on " + least.label + " (" + lo.toFixed(2) + " " + o.unit +
+      ") and biggest on " + most.label + " (" + hi.toFixed(2) + " " + o.unit + ")." };
+  }
   const first = rows[0].mean, last = rows[rows.length - 1].mean;
   // A peak (or a dip) in the middle, clearly above (below) both ends.
   const top = ys.indexOf(hi), bottom = ys.indexOf(lo), n = rows.length;

@@ -60,7 +60,7 @@ const WORDS = {
   },
   projectile: {
     match: /\b(throw\w*|threw|thrown|projectile\w*|launch\w*|catapult\w*|slingshot\w*|lob\w*|cannon\w*)\b/i,
-    prefix: "throw",
+    prefix: "throw", main: "range",
     // What's measured: how far by default; how high, or how long in the air, if asked.
     measureOf: (t) => /\b(how high|highest|higher|top|apex|peak)\b/i.test(t) ? "apex"
       : /\b(how long|time|longest in the air|stays? (up|in the air))\b/i.test(t) ? "time" : "range",
@@ -78,13 +78,34 @@ const WORDS = {
     },
     hand: (key, keep) => key === "angle" ? "Grab the ball, aim along the dashed line, and let go: the launcher does the rest."
       : "Grab the ball, aim at " + keep.angle + "° (the dashed line), and let go."
+  },
+  ramp: {
+    match: /\b(ramps?|slopes?|slant\w*|inclines?|inclined plane|roll\w*|slid(e|es|ing)|hill)\b/i,
+    prefix: "ramp",
+    measureOf: (t) => /\b(speeds? up|accelerat\w*|picks? up speed)\b/i.test(t) ? "accel" : "time",
+    timing: "The lab times the roll.",
+    main: "time",
+    compare: { surface: /\b(surfaces?|rough\w*|smooth\w*|slippery|friction|grip\w*)\b/i,
+      angle: /\b(steep\w*|angles?|tilt\w*|gentle|gentler)\b/i, mass: MASS_CMP,
+      distance: /\b(longer|shorter|twice as far|further|farther|distance)\b/i, gravity: GRAV_CMP },
+    cues: { angle: /\b(steep|angle|tilt)\b/i, mass: MASS_CUE, gravity: GRAV_CUE },
+    first: "angle",
+    keep: { gravity: "earth", mass: BALLS[0].mass, angle: 20, surface: "wood", distance: 1.0 },
+    wording: {
+      angle: { q: "Does a ball roll down a steeper ramp faster", t: "Steep ramp, gentle ramp" },
+      surface: { q: "Does the surface change how fast a ball rolls down", t: "Ice, wood and carpet" },
+      mass: { q: "Does a heavier ball roll down faster", t: "Heavy ball, light ball, down a ramp" },
+      distance: { q: "Does a ball take twice as long to roll twice as far", t: "Long roll, short roll" },
+      gravity: { q: "Does a ball roll down slower where gravity is weaker", t: "Ramps on other planets" }
+    },
+    hand: (key, keep) => key === "angle" ? "Grab the top of the ramp, tilt it to the dashed line, and open your hand."
+      : "Grab the top of the ramp, tilt it to " + keep.angle + "° (the dashed line), and open your hand."
   }
 };
 const OTHER = [
-  { re: /\b(ramp|slope|incline|roll\w*)\b/i, name: "a ramp" },
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];
-const MADE = "pendulums, falling balls and thrown balls";
+const MADE = "pendulums, falling balls, throws and ramps";
 
 function gradeFrom(text, opt) {
   if (Array.isArray(opt)) return opt;
@@ -129,7 +150,9 @@ export function fromPrompt(text, opts = {}) {
   const worlds = Object.keys(WORLD_RE).filter((w) => WORLD_RE[w].test(text));
 
   // What's changed: what's compared, else what's mentioned, else the part's usual one.
-  let key = worlds.length >= 2 ? "gravity" : null;
+  const SURF = { ice: /\b(ice|icy)\b/i, wood: /\bwood\w*/i, carpet: /\bcarpet\w*/i };
+  const surfaces = part.inputs.surface ? Object.keys(SURF).filter((k) => SURF[k].test(text)) : [];
+  let key = worlds.length >= 2 ? "gravity" : surfaces.length >= 2 ? "surface" : null;
   for (const k of Object.keys(W.compare)) if (!key && W.compare[k].test(text)) key = k;
   for (const k of Object.keys(W.cues)) if (!key && W.cues[k].test(text)) key = k;
   if (!key) key = W.first;
@@ -137,7 +160,7 @@ export function fromPrompt(text, opts = {}) {
   const keep = Object.assign({}, W.keep, { gravity: worlds.length === 1 ? worlds[0] : "earth" });
   if ("air" in keep) keep.air = !NO_AIR.test(text);
   const lengths = lengthsIn(text), angles = anglesIn(text);
-  const lengthKey = part.inputs.length ? "length" : "height";
+  const lengthKey = ["length", "height", "distance"].find((k) => part.inputs[k]);
   let values = defaultValues(part, key);
   if (key === "gravity") {
     values = worlds.length >= 2 ? worlds.slice() : ["earth", "moon", "mars", "jupiter"];
@@ -154,20 +177,22 @@ export function fromPrompt(text, opts = {}) {
     else if (angles.length === 1) keep.pull = angles[0];
   }
   if (key === "air") values = [true, false];
+  // Two surfaces named still compares all three: a fair test needs 3 values.
+  if (part.inputs.surface && surfaces.length === 1) keep.surface = surfaces[0];
   delete keep[key];
 
   const measure = W.measureOf ? W.measureOf(text) : /\b(speed|how fast|fastest|hits? the (ground|floor) (fast|hard))\b/i.test(text) ? "speed" : W.time;
   const w = W.wording[key];
   const where = key !== "gravity" && keep.gravity !== "earth" ? " on " + WORLDS[keep.gravity].name : "";
   const label = part.inputs[key].label;
-  const question = W.measureOf ? (measure === "range" ? w.q : "Does the " + label + " change " + part.outputs[measure].label) + where + "?"
+  const question = W.measureOf ? (measure === W.main ? w.q : "Does the " + label + " change " + part.outputs[measure].label) + where + "?"
     : measure === "speed"
     ? "Does the " + label + " change how fast the ball goes" + where + "?"
     : w.q + where + "?";
   const desc = {
     format: FORMAT,
     id: W.prefix + "-" + key + (where ? "-" + keep.gravity : "") + "-" + Date.now().toString(36).slice(-4),
-    title: (W.measureOf && measure !== "range" ? label[0].toUpperCase() + label.slice(1) + " and " + part.outputs[measure].label : w.t) + where,
+    title: (W.measureOf && measure !== W.main ? label[0].toUpperCase() + label.slice(1) + " and " + part.outputs[measure].label : w.t) + where,
     question,
     prompt: text,
     part: partId,

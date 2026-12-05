@@ -159,7 +159,7 @@ test("prompt: lengths, angles, grades, planets and other topics are read", () =>
   assert(d.change.key === "gravity" && d.change.values.length === 3 && d.grade[0] === 6, JSON.stringify(d.change) + d.grade);
   d = fromPrompt("how fast does the pendulum bob go at the bottom, longer string").desc;
   assert(d.measure === "speed" && checkExperiment(d).ok);
-  assert(/coming next/.test(fromPrompt("roll a ball down a ramp").notYet));
+  assert(/coming next/.test(fromPrompt("does a stiffer spring bounce faster").notYet));
   assert(fromPrompt("make a volcano").notYet);
   assert(fromPrompt("").notYet);
 });
@@ -241,7 +241,7 @@ test("server: Claude's description goes through the same checks", async () => {
   const dr = await makeExperiment(fakeClient([{ type: "tool_use", name: "make_experiment", input: drop }]), sanitizeExperiment({ prompt: "Does a heavier ball fall faster?" }));
   assert(dr.ok && dr.desc.part === "drop" && JSON.stringify(dr.desc.keep) === '{"height":1.2,"gravity":"mars"}', JSON.stringify(dr.desc.keep));
   const tool = fakeClient.last.tools[0];
-  assert(tool.input_schema.properties.part.enum.join() === "pendulum,drop,projectile" && /falling ball|ball held still/i.test(fakeClient.last.system), "the tool lists every part");
+  assert(tool.input_schema.properties.part.enum.join() === "pendulum,drop,projectile,ramp" && /falling ball|ball held still/i.test(fakeClient.last.system), "the tool lists every part");
 });
 
 /* ---------- the second part: a falling ball ---------- */
@@ -318,7 +318,7 @@ test("projectile: prompts become fair tests, checked; too far for the screen fai
   const r = checkExperiment(moon);
   assert(!r.ok && r.checks.some((c) => c.id === "values" && c.level === "fail" && /too far for the screen/.test(c.say)), "6 m/s on the Moon flies 22 m");
   assert(fromPrompt("throw a ball on the moon and mars").desc.change.key === "gravity");
-  assert(!fromPrompt("does a ball roll faster down a steeper ramp").desc, "ramps aren't made yet");
+  assert(fromPrompt("does a ball roll faster down a steeper ramp").desc.part === "ramp");
 });
 test("conclude: a peak in the middle; the hand's aim limits what counts", () => {
   const d = fromPrompt("Which angle throws a ball farthest?").desc;
@@ -334,4 +334,46 @@ test("conclude: a peak in the middle; the hand's aim limits what counts", () => 
   assert(p.choices.length === 3 && p.claims[1] === "peak");
   const m = remix(fromPrompt("does a heavier ball fly farther when thrown").desc, { change: { key: "angle" } });
   assert(m.predict.claims && m.change.values.length === 5 && checkExperiment(m).ok);
+});
+
+/* ---------- the fourth part: a ramp ---------- */
+import { simulateRamp } from "../core/experiment.js";
+import { rampAccel, SURFACES } from "../core/gesture.js";
+test("ramp: the simulated roll keeps t = √(2d/a), rolling and sliding", () => {
+  for (const [deg, d, g, surf] of [[20, 1, 9.81, "wood"], [30, 0.4, 1.62, "ice"], [5, 1.5, 24.79, "carpet"], [60, 1.2, 3.71, "wood"], [5, 0.8, 9.81, "ice"]]) {
+    const s = simulateRamp({ angleDeg: deg, d, g, surface: surf }), a = rampAccel(g, deg, SURFACES[surf]).a;
+    near(s.accel, a, 1e-12, "accel");
+    near(s.time, Math.sqrt(2 * d / a), 1e-9, "time " + deg + " " + surf);
+    assert(s.drift < 1e-9, "energy: " + s.drift);
+  }
+  // On ice past ~6° it can't grip, so it slides: faster than rolling would be.
+  assert(!rampAccel(9.81, 20, SURFACES.ice).rolls && rampAccel(9.81, 20, SURFACES.ice).a > 5 / 7 * 9.81 * Math.sin(20 * Math.PI / 180));
+});
+test("ramp: prompts, a surface choice, and what can't run", () => {
+  const a = fromPrompt("Does a ball roll down a steeper ramp faster?").desc;
+  assert(a.part === "ramp" && a.change.key === "angle" && a.change.values.join() === "10,20,30,40" && a.measure === "time" && checkExperiment(a).ok);
+  const s = fromPrompt("Does a ball roll faster on ice or carpet?").desc;
+  assert(s.change.key === "surface" && s.change.values.join() === "ice,wood,carpet" && checkExperiment(s).ok);
+  assert(s.predict.claims.join() === "least:ice,least:wood,least:carpet,same");
+  const c = conclude(s, poolTrials(s, s.change.values.map((v) => ({ group: "A", value: v, measured: expected(s, trialValues(s, v)) }))));
+  assert(c.trend === "least:ice" && claimOf(s, "🧊 ice") === "least:ice", c.say);
+  assert(fromPrompt("a ramp on ice at 10, 20, 30 and 40 degrees").desc.keep.surface === "ice");
+  assert(fromPrompt("how fast does a ball speed up down a slope on the moon and mars").desc.measure === "accel");
+  const dd = fromPrompt("does a ball take twice as long to roll twice as far down a ramp: 40, 80 and 120 cm").desc;
+  assert(dd.change.key === "distance" && dd.change.values.join() === "0.4,0.8,1.2" && checkExperiment(dd).ok);
+  // Not a surface the lab has; too slow on carpet on the Moon at a gentle slope.
+  const bad = Object.assign({}, s, { change: { key: "surface", values: ["ice", "wood", "glass"] } });
+  assert(!checkExperiment(bad).ok);
+  // The slowest the lab allows (5° of carpet on the Moon) still rolls in under 15 s; gentler wouldn't.
+  assert(checkExperiment(Object.assign({}, a, { change: { key: "angle", values: [5, 6, 7] }, keep: Object.assign({}, a.keep, { surface: "carpet", gravity: "moon", distance: 1.5 }) })).ok);
+  assert(/wouldn't move/.test(PARTS.ramp.reach({ gravity: 9.81, angle: 3, surface: "carpet", distance: 1 })));
+  assert(/too slow/.test(PARTS.ramp.reach({ gravity: 1.62, angle: 4, surface: "carpet", distance: 1.5 })));
+  // Claude's tool can name a surface, and compare surfaces.
+  const req = sanitizeExperiment({ prompt: "Ice or carpet?" });
+  return makeExperiment(fakeClient([{ type: "tool_use", name: "make_experiment", input: {
+    part: "ramp", title: "Ice or carpet", question: "Does a ball roll faster on ice or carpet?", grade: [4, 6],
+    change: { key: "surface", numbers: [], worlds: [], choices: ["ice", "wood", "carpet"] },
+    keep: { length: null, height: null, mass: 0.057, pull: null, gravity: "earth", air: null, angle: 20, speed: null, distance: 1, surface: null },
+    measure: "time", predict: { ask: "Where does it roll fastest?", choices: ["ice", "wood", "carpet"] }, steps: ["Predict.", "Roll on each.", "Compare."] } }]), req)
+    .then((x) => { assert(x.ok && x.desc.change.values.join() === "ice,wood,carpet", JSON.stringify(x.checks && x.checks.filter((c) => c.level === "fail"))); });
 });

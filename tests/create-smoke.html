@@ -6,7 +6,7 @@
      no server), its checks on the card, running it in the Swing lab
      (app/investigate.js) with a prediction, fair and unfair runs, two groups
      pooled, the conclusion, and a student's remix. ?quiet hides this box;
-     ?show=made|bad|running|done|remix|drop|throw|throwdone stops there for a screenshot. -->
+     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone stops there for a screenshot. -->
 <iframe id="app" style="width:1180px;height:860px"></iframe>
 <pre id="result">running…</pre>
 <script type="module">
@@ -20,6 +20,13 @@ var d, w;
 var $ = function(s) { return d.querySelector(s); };
 var text = function(s) { var e = $(s); return e ? e.textContent : ""; };
 var stop = function(name) { return q.get("show") === name; };
+
+/* The share of g down a ramp (core/gesture.js rampAccel), for runs reported by hand. */
+function AR_share(deg, surface) {
+  var S = { ice: { mu: 0.03, crr: 0.001 }, wood: { mu: 0.4, crr: 0.004 }, carpet: { mu: 0.6, crr: 0.06 } }[surface];
+  var th = deg * Math.PI / 180, rolls = Math.tan(th) <= 3.5 * S.mu;
+  return rolls ? 5 / 7 * (Math.sin(th) - S.crr * Math.cos(th)) : Math.sin(th) - S.mu * Math.cos(th);
+}
 
 /* A run as the lab would report it, with the pendulum as it's set up now. */
 function fakeRun(swing, deg, nudge) {
@@ -183,6 +190,36 @@ f.onload = async function() {
     [30, 45, 60, 75].forEach(function(deg, i) { check(tt.inv.run(flyAt(deg + (i % 2 ? 1 : -1))), "launched at about " + deg + "°: counts"); });
     check(/greatest at 45°/.test(text("#t-inv-body .inv-answer")) && /you were right/.test(text("#t-inv-body .inv-verdict")), "the answer: " + text("#t-inv-body .inv-answer"));
     if (stop("throwdone")) return done(true, "stopped at throwdone");
+
+    // The fourth part: a ramp, comparing surfaces (a choice, not a number).
+    w.location.hash = "#/create"; await wait(200);
+    $("#mk-prompt").value = "Does a ball roll faster on ice or carpet?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Ramp/.test(text(".make-tag")) && /surface: 🧊 ice, 🪵 wood, 🧶 carpet/.test(text(".make-facts")),
+      "“Does a ball roll faster on ice or carpet?” compares ice, wood and carpet on a ramp, and passes: " + text(".make-facts dd"));
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var rr = w.__ramp;
+    check(!$("#screen-ramp").hidden && /surface/.test(text("#r-start-inv")), "Run it opens Ramp, naming the experiment");
+    $("#r-touch").click(); await wait(100);
+    var rch = Array.prototype.map.call(d.querySelectorAll("#r-inv-body .inv-choices button"), function(b) { return b.textContent; });
+    check(rch.join("|") === "🧊 ice|🪵 wood|🧶 carpet|the same on all", "choices: " + rch.join(", "));
+    Array.prototype.filter.call(d.querySelectorAll("#r-inv-body .inv-choices button"), function(b) { return /carpet/.test(b.textContent); })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#r-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    check(rr.settings.surface === "ice" && rr.ramp.run === 1 && rr.inv.target().values.angle === 20, "trial 1: ice, a 1 m roll, tilt to 20°");
+    if (stop("ramp")) { rr.setAngle(14); rr.drawIdle(); return done(true, "stopped at ramp"); }
+    rr.setAngle(20.5); rr.releaseNow();
+    for (var rw = 0; rw < 40 && rr.inv.state.i < 1; rw++) { rr.loop(w.performance.now()); await wait(50); }
+    check(rr.inv.state.i === 1 && rr.settings.surface === "wood", "it rolled, counted, and the lab put down wood for trial 2");
+    var lastRun = rr.runs[rr.runs.length - 1];
+    check(!lastRun.rolls && Math.abs(lastRun.a - 9.81 * (Math.sin(20.5 * Math.PI / 180) - 0.03 * Math.cos(20.5 * Math.PI / 180))) < 1e-6, "on ice at 20° it slid instead of rolling: a = " + lastRun.a.toFixed(2) + " m/s²");
+    rr.setAngle(30); rr.releaseNow();
+    for (rw = 0; rw < 40 && rr.ramp.state === "rolling"; rw++) { rr.loop(w.performance.now()); await wait(50); }
+    check(rr.inv.state.i === 1, "tilted to 30° when the trial needs 20°: doesn't count");
+    var roll = function(deg) { var g = rr.params().g, a = g * AR_share(deg, rr.settings.surface); return { hand: deg, outputs: { time: Math.sqrt(2 * rr.ramp.run / a), accel: a } }; };
+    check(rr.inv.run(roll(19.5)), "wood at about 20°: counts");
+    check(rr.inv.run(roll(20)), "carpet at 20°: counts");
+    check(/smallest on 🧊 ice/.test(text("#r-inv-body .inv-answer")) && /disagreed/.test(text("#r-inv-body .inv-verdict")), "the answer: " + text("#r-inv-body .inv-answer"));
+    if (stop("rampdone")) return done(true, "stopped at rampdone");
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");
