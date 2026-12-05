@@ -14,6 +14,7 @@ import { BONES, label, inkOf } from "../lab/catchview.js";
 import { store, $, keepAwake } from "./util.js";
 import { makePanels } from "./panels.js";
 import { makeHandInput } from "./handinput.js";
+import { makeInvestigation } from "./investigate.js";
 
 var R = AR.render;
 var TARGET = { x: 0.5, y: 0.55 };
@@ -35,6 +36,7 @@ export var Light = {
   readings: [],
   mysteryKey: null, revealed: false,
   wasTrapped: false, lastMsg: "",
+  inv: null,           // a made experiment being run (investigate.js)
   settings: null,
 
   loadSettings: function() {
@@ -159,7 +161,13 @@ export var Light = {
       this.lastMsg = "";
     } else if (ev.type === "placed") {
       Sounds.release();
-      this.addReading(this.optics(p));
+      var o = this.optics(p);
+      this.addReading(o);
+      if (this.inv) {
+        this.placedSide = o.g.above ? "air" : "inside";
+        this.inv.run({ hand: o.inDeg, outputs: { out: o.trapped ? NaN : o.outDeg, bend: o.trapped ? NaN : Math.abs(o.inDeg - o.outDeg),
+          bounced: o.mirror ? 100 : 100 * o.R } });
+      }
     }
   },
   /* A sentence for what the light is doing right now. */
@@ -376,6 +384,26 @@ export var Light = {
       ctx.setLineDash([4 * d, 4 * d]); ctx.stroke(); ctx.setLineDash([]);
       if (!hand.lm) label(ctx, d, this.laser.gate.closed ? "🤏" : "✋", hand.x * W, hand.y * H + 5 * d, "center", 18);
     }
+    this.drawTarget(ctx, d, W, H, O);
+  },
+  /* A made experiment's trial: where to hold the laser (dashed, with its band). */
+  drawTarget: function(ctx, d, W, H, O) {
+    var t = this.inv && this.inv.target();
+    if (!t) return;
+    var want = t.values.angle, below = t.values.side === "inside", rad = Math.PI / 180, len = 0.36 * H;
+    // On the right, clear of the experiment's card.
+    var dir = function(deg) { return { x: Math.sin(deg * rad), y: (below ? 1 : -1) * Math.cos(deg * rad) }; };
+    var a0 = dir(want - t.tol), a1 = dir(want + t.tol), e = dir(want);
+    ctx.fillStyle = "rgba(111, 227, 165, 0.14)";
+    ctx.beginPath(); ctx.moveTo(O.x, O.y); ctx.lineTo(O.x + a0.x * len, O.y + a0.y * len); ctx.lineTo(O.x + a1.x * len, O.y + a1.y * len); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(111, 227, 165, 0.95)"; ctx.lineWidth = 2 * d;
+    ctx.setLineDash([10 * d, 8 * d]);
+    ctx.beginPath(); ctx.moveTo(O.x, O.y); ctx.lineTo(O.x + e.x * len, O.y + e.y * len); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "700 " + (14 * d) + "px system-ui, sans-serif";
+    ctx.fillStyle = "#6fe3a5"; ctx.textAlign = "left";
+    ctx.fillText("hold the laser here: " + Math.round(want) + "°", O.x + e.x * len + 6 * d, O.y + e.y * len + (below ? 18 : -8) * d);
+    ctx.textAlign = "left";
   },
   /* A glowing red beam; alpha: how much light it carries. */
   beam: function(ctx, d, a, b, alpha) {
@@ -469,6 +497,7 @@ export var Light = {
       self.status("The laser is back.", "");
     });
     $("l-clear").addEventListener("click", function() { self.readings = []; self.renderResults(); });
+    $("l-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     $("l-reveal").addEventListener("click", function() { self.revealed = true; self.renderResults(); });
     document.addEventListener("keydown", function(e) {
       if ($("screen-light").hidden || e.code !== "Space") return;
@@ -483,6 +512,43 @@ export var Light = {
       self.renderResults();
     });
     self.renderResults();
+  },
+  /* ---------- running a made experiment ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.inv) self.inv.close();
+    self.inv = makeInvestigation(desc, {
+      prefix: "l",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function(v) { return self.settings.material === v.material; },
+      why: function(v) {
+        return self.placedSide && self.placedSide !== v.side ? "This trial needs the laser " +
+          (v.side === "inside" ? "under the surface, shining up and out" : "in the air, shining in") + ". Move it to the dashed line." : null;
+      },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    var note = $("l-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+    if (!self.live) self.drawIdle();
+  },
+  stopInvestigation: function() {
+    if (this.inv) this.inv.close();
+    this.inv = null;
+    $("l-start-inv").hidden = true;
+    if (!this.live) this.drawIdle();
+  },
+  /* Set up one trial: the material, and the laser put down on the right side. */
+  applyTrial: function(v) {
+    var s = this.settings;
+    s.material = v.material;
+    $("l-material").querySelectorAll("button").forEach(function(b) { b.setAttribute("aria-checked", b.getAttribute("data-v") === s.material ? "true" : "false"); });
+    this.saveSettings();
+    if (this.laser.state !== "held") this.laser.reset(v.side === "inside" ? { x: 0.8, y: 0.9 } : { x: 0.8, y: 0.2 });
+    this.lastMsg = "";
+    this.renderResults();
+    if (!this.live) this.drawIdle();
   },
   enter: function() {
     var self = this;

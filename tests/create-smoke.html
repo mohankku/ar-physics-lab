@@ -6,7 +6,7 @@
      no server), its checks on the card, running it in the Swing lab
      (app/investigate.js) with a prediction, fair and unfair runs, two groups
      pooled, the conclusion, and a student's remix. ?quiet hides this box;
-     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone stops there for a screenshot. -->
+     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone stops there for a screenshot. -->
 <iframe id="app" style="width:1180px;height:860px"></iframe>
 <pre id="result">running…</pre>
 <script type="module">
@@ -220,6 +220,42 @@ f.onload = async function() {
     check(rr.inv.run(roll(20)), "carpet at 20°: counts");
     check(/smallest on 🧊 ice/.test(text("#r-inv-body .inv-answer")) && /disagreed/.test(text("#r-inv-body .inv-verdict")), "the answer: " + text("#r-inv-body .inv-answer"));
     if (stop("rampdone")) return done(true, "stopped at rampdone");
+
+    // The fifth part: light, comparing materials.
+    w.location.hash = "#/create"; await wait(200);
+    $("#mk-prompt").value = "Which bends light most: water, glass or diamond?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Laser and surface/.test(text(".make-tag")) && /material: 💧 water, 🔷 glass, 💎 diamond/.test(text(".make-facts")),
+      "“Which bends light most?” compares water, glass and diamond, and passes: " + text(".make-facts dd"));
+    check(/n₁·sin θ₁ = n₂·sin θ₂/.test(text("#mk-card")) && /Fresnel/.test(text("#mk-card")), "checked against Snell's law, and Fresnel for energy");
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var lt = w.__light;
+    check(!$("#screen-light").hidden && /materials/.test(text("#l-start-inv")), "Run it opens Light, naming the experiment");
+    $("#l-touch").click(); await wait(100);
+    check(/bends the light least/.test(text("#l-inv-body")), "the prediction asks which bends it least: " + text("#l-inv-body .inv-ask"));
+    Array.prototype.filter.call(d.querySelectorAll("#l-inv-body .inv-choices button"), function(b) { return /water/.test(b.textContent); })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#l-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    check(lt.settings.material === "water" && lt.inv.target().values.angle === 30, "trial 1: water, the laser at 30°");
+    // Put the laser down by hand at an angle, above or below the surface.
+    var place = function(deg, below) {
+      var p = lt.params(), a = deg * Math.PI / 180, r = 0.3;
+      lt.laser.x = 0.5 + r * Math.sin(a) / p.aspect; lt.laser.y = below ? 0.55 + r * Math.cos(a) : 0.55 - r * Math.cos(a);
+      lt.laser.state = "placed"; lt.onEvent({ type: "placed" }, p);
+    };
+    if (stop("light")) { place(24); lt.drawIdle(); return done(true, "stopped at light"); }
+    place(30.5);
+    check(lt.inv.state.i === 1 && lt.settings.material === "glass", "it counted, and the lab put in glass for trial 2");
+    place(30, true);
+    check(lt.inv.state.i === 1 && /in the air, shining in/.test(text("#l-status")), "the laser under the surface: doesn't count: " + text("#l-status"));
+    place(29.4); place(30);
+    check(/smallest in 💧 water/.test(text("#l-inv-body .inv-answer")) && /biggest in 💎 diamond/.test(text("#l-inv-body .inv-answer")) && /you were right/.test(text("#l-inv-body .inv-verdict")),
+      "the answer: " + text("#l-inv-body .inv-answer"));
+    if (stop("lightdone")) return done(true, "stopped at lightdone");
+    Array.prototype.filter.call(d.querySelectorAll("#l-inv-body button"), function(b) { return /Remix it/.test(b.textContent); })[0].click(); await wait(300);
+    var subs = Array.prototype.map.call(d.querySelectorAll(".make-remix .make-sub"), function(b) { return b.textContent; });
+    check(subs.indexOf("Planet") < 0 && subs.indexOf("Side the laser is on") >= 0, "light's remix has no planet, but has the side the laser is on: " + subs.join(", "));
+    Array.prototype.filter.call(d.querySelectorAll(".make-remix .seg button"), function(b) { return /inside, shining out/.test(b.textContent); })[0].click(); await wait(200);
+    check($("#mk-card").classList.contains("bad") && /trapped/.test(text("#mk-card")), "from inside diamond at 30° the light is trapped: the remix is turned down, with why");
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");

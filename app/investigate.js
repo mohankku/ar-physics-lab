@@ -134,6 +134,9 @@ export function makeInvestigation(desc, lab) {
       lab.status("The settings were changed, so that wasn't a fair test. I've put them back: " + trialText(S.i) + ".", "err");
       return false;
     }
+    // The lab's own reason a run doesn't fit (the laser on the wrong side…).
+    var why = lab.why ? lab.why(v, r) : null;
+    if (why) { lab.toast("Didn't count", "warn"); lab.status(why, "err"); return false; }
     var aim = v[part.hand], tol = part.handTol * (desc.change.key === part.hand ? 0.8 : 1);
     if (Math.abs(r.hand - aim) > tol) {
       lab.toast("Didn't count", "warn");
@@ -142,6 +145,11 @@ export function makeInvestigation(desc, lab) {
       return false;
     }
     var measured = r.outputs[desc.measure];
+    if (!isFinite(measured)) {
+      lab.toast("Didn't count", "warn");
+      lab.status("There was nothing to measure that time (" + out.label + "). Try again.", "err");
+      return false;
+    }
     var trial = { group: S.group, value: desc.change.values[S.i], measured: measured, at: Date.now() };
     S.mine[S.i] = trial;
     saveTrial(desc.id, trial);

@@ -324,7 +324,7 @@ wrapped for the app stores (e.g. Capacitor) without a rewrite. The classic page
 Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 <https://mohankku.github.io/physics>.
 
-## Making experiments (in progress: mechanics: pendulum, falling ball, throw, ramp)
+## Making experiments (in progress: pendulum, falling ball, throw, ramp, light)
 
 The lab is becoming a platform: **teachers make experiments from a sentence, the lab
 checks them, students remix them, and the class's results pool.** Two pages, with tabs
@@ -336,7 +336,12 @@ launches at the experiment's set speed, since a hand can't keep a throw's speed 
 an "aim here" line with its ±3° band shows the trial's angle), and the ramp (runs in Ramp:
 the hand tilts it to a "tilt to here" line, the lab puts down the surface and sets how far
 it rolls; a surface is a *choice*, not a number, so the prediction asks which surface and
-the answer names the quickest). A part declares its inputs, its laws as expression trees, its simulation, the
+the answer names the quickest), and light (runs in Light: a laser into or out of water, glass
+or diamond, or off a mirror; measured: the angle out, how much it bends, how much bounces
+back. Its check doesn't use Snell's formula: the path is found as the quickest one
+(Fermat), and the shares bounced back and let through must add up to all of it (Fresnel).
+Light trapped past the critical angle has no angle to measure, and that's turned down with
+why). A part declares its inputs, its laws as expression trees, its simulation, the
 input the child sets by hand and how precisely, and which lab runs it; the checker, the
 prompt reader, Claude's tool and the investigation card all work from that.
 
@@ -376,7 +381,7 @@ prompt reader, Claude's tool and the investigation card all work from that.
 - **Students remix values, never words** (the planet, what changes, which values); the remix
   remembers what it came from and is checked again.
 - **Not yet:** pooling across devices needs a class server (trials are kept per device now);
-  light is the next part; nothing has been tried with a real class.
+  the orbit is the next part; nothing has been tried with a real class.
 
 ## Layout
 

@@ -17,6 +17,7 @@ import { Swing } from "./swing.js";
 import { Catch } from "./catch.js";
 import { Throw } from "./throw.js";
 import { Ramp } from "./ramp.js";
+import { Light } from "./light.js";
 import { classTrials } from "./investigate.js";
 import { store, $ } from "./util.js";
 
@@ -31,7 +32,7 @@ var AREAS = [
 var MARK = { pass: "✓", warn: "!", fail: "✗" };
 var TRIES = ["Does a longer string swing slower?", "A pendulum on Mars with a heavier bob", "Does a heavier ball fall faster?", "Swing a rock from the ceiling fan"];
 /* Where each part runs: its lab screen and that lab's module. */
-var LABS = { swing: Swing, catch: Catch, throw: Throw, ramp: Ramp };
+var LABS = { swing: Swing, catch: Catch, throw: Throw, ramp: Ramp, light: Light };
 
 function el(tag, cls, text) {
   var e = document.createElement(tag);
@@ -215,24 +216,35 @@ export var Create = {
       } catch (e) { self.msg(e.message, "err"); }
     };
     var cur = now;
-    if (cur.change.key !== "gravity") {
-      var planets = el("div", "seg");
-      Object.keys(WORLDS).forEach(function(w) {
-        var b = button(WORLDS[w].name.replace(/^the /, "").replace(/^\w/, function(c) { return c.toUpperCase(); }), "", function() {
-          redo({ keep: { gravity: w }, change: { key: cur.change.key, values: cur.change.values } });
+    // The choices kept the same (the planet, the surface, the material…): one row each.
+    var choiceKeys = Object.keys(part.inputs).filter(function(k) { var kd = part.inputs[k].kind; return kd === "world" || kd === "pick"; });
+    var keptChoices = function(except) {
+      var o = {};
+      choiceKeys.forEach(function(k) { if (k !== except && k !== cur.change.key) o[k] = cur.keep[k] !== undefined ? cur.keep[k] : part.inputs[k].def; });
+      return o;
+    };
+    choiceKeys.forEach(function(k) {
+      if (k === cur.change.key) return;
+      var inp = part.inputs[k], row = el("div", "seg");
+      var opts = inp.kind === "world" ? Object.keys(WORLDS) : inp.options;
+      opts.forEach(function(v) {
+        var name = inp.kind === "world" ? WORLDS[v].name.replace(/^the /, "").replace(/^\w/, function(c) { return c.toUpperCase(); }) : inp.show(v);
+        var b = button(name, "", function() {
+          var keep = keptChoices(); keep[k] = v;
+          redo({ keep: keep, change: { key: cur.change.key, values: cur.change.values } });
         });
         b.setAttribute("role", "radio");
-        b.setAttribute("aria-checked", (cur.keep.gravity || "earth") === w ? "true" : "false");
-        planets.appendChild(b);
+        b.setAttribute("aria-checked", (cur.keep[k] !== undefined ? cur.keep[k] : inp.def) === v ? "true" : "false");
+        row.appendChild(b);
       });
-      box.appendChild(el("b", "make-sub", "Planet"));
-      box.appendChild(planets);
-    }
+      box.appendChild(el("b", "make-sub", inp.kind === "world" ? "Planet" : inp.label.replace(/^\w/, function(c) { return c.toUpperCase(); })));
+      box.appendChild(row);
+    });
     var what = el("div", "seg");
     Object.keys(part.inputs).filter(function(k) { return part.inputs[k].kind !== "toggle"; }).forEach(function(k) {
       var b = button(part.inputs[k].label.replace(/^\w/, function(c) { return c.toUpperCase(); }), "", function() {
         if (k === cur.change.key) return;
-        redo({ change: { key: k, values: defaultValues(part, k) }, keep: k === "gravity" ? {} : { gravity: cur.keep.gravity || "earth" } });
+        redo({ change: { key: k, values: defaultValues(part, k) }, keep: keptChoices(k) });
       });
       b.setAttribute("role", "radio");
       b.setAttribute("aria-checked", cur.change.key === k ? "true" : "false");
@@ -242,7 +254,8 @@ export var Create = {
     box.appendChild(what);
     // Which values: tap to add or take away.
     var key = cur.change.key, inp = part.inputs[key];
-    var options = defaultValues(part, key);
+    var options = inp.choices ? inp.choices.slice() : defaultValues(part, key);
+    if (inp.kind === "pick") options = inp.options.slice();
     if (key === "length") options = [0.2, 0.3, 0.4, 0.6, 0.8, 0.9, 1.0, 1.2, 1.5];
     if (key === "pull") options = [5, 10, 15, 20, 30, 45, 60];
     if (key === "height") options = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8];
@@ -258,7 +271,7 @@ export var Create = {
       var b = button(inp.show(v), "", function() {
         var next = on ? cur.change.values.filter(function(x) { return x !== v; }) : cur.change.values.concat([v]);
         next.sort(function(a, b2) { return options.indexOf(a) - options.indexOf(b2); });
-        redo({ change: { key: key, values: next }, keep: key === "gravity" ? {} : { gravity: cur.keep.gravity || "earth" } });
+        redo({ change: { key: key, values: next }, keep: keptChoices() });
       });
       b.setAttribute("role", "checkbox");
       b.setAttribute("aria-checked", on ? "true" : "false");

@@ -29,6 +29,7 @@
  */
 import { periodFactor } from "./pendulum.js";
 import { rampAccel, SURFACES } from "./gesture.js";
+import { MATERIALS, refract } from "./optics.js";
 
 export const FORMAT = "physics-lab/experiment@1";
 
@@ -70,16 +71,18 @@ export function evalLaw(expr, values, inputs) {
   if (op === "fn") {
     // A correction like F(θ) only makes sense of a number with no unit. A
     // second argument can only be a choice (the ramp's surface).
-    const x = evalLaw(b, values, inputs), c = expr[3];
-    const pick = c === undefined ? undefined : values[c];
-    const badPick = c !== undefined && !(inputs[c] && inputs[c].kind === "pick");
-    return { v: LAW_FNS[a](x.v, pick), d: {}, bad: x.bad || badPick || Object.keys(x.d).length > 0 };
+    const x = evalLaw(b, values, inputs), cs = expr.slice(3);
+    const badPick = cs.some((c) => !(inputs[c] && inputs[c].kind === "pick"));
+    return { v: LAW_FNS[a](x.v, ...cs.map((c) => values[c])), d: {}, bad: x.bad || badPick || Object.keys(x.d).length > 0 };
   }
   const x = evalLaw(a, values, inputs);
   if (op === "sqrt") return { v: Math.sqrt(x.v), d: dimPow(x.d, 0.5), bad: x.bad };
+  if (op === "abs") return { v: Math.abs(x.v), d: x.d, bad: x.bad };
   const y = evalLaw(b, values, inputs);
   if (op === "mul") return { v: x.v * y.v, d: dimMul(x.d, y.d), bad: x.bad || y.bad };
   if (op === "div") return { v: x.v / y.v, d: dimMul(x.d, y.d, -1), bad: x.bad || y.bad };
+  // Only like can be taken from like: an angle from an angle.
+  if (op === "sub") return { v: x.v - y.v, d: x.d, bad: x.bad || y.bad || !dimEqual(x.d, y.d) };
   throw new Error("unknown law op " + op);
 }
 const RAD = Math.PI / 180;
@@ -87,10 +90,22 @@ const LAW_FNS = {
   periodFactor: (deg) => periodFactor(deg * RAD),
   sin: (deg) => Math.sin(deg * RAD), sin2: (deg) => Math.sin(2 * deg * RAD), sinSq: (deg) => Math.pow(Math.sin(deg * RAD), 2),
   // The share of g a ball gets down a slope of this surface: 5/7·(sinθ − k·cosθ) rolling, sinθ − μ·cosθ sliding.
-  rampShare: (deg, surface) => rampAccel(1, deg, SURFACES[surface]).a
+  rampShare: (deg, surface) => rampAccel(1, deg, SURFACES[surface]).a,
+  // Light at a surface: the angle it leaves at (a mirror bounces it back at the same angle), and the share bounced back.
+  snell: (deg, material, side) => {
+    if (material === "mirror") return deg;
+    const n = MATERIALS[material], r = side === "inside" ? refract(n, 1, deg) : refract(1, n, deg);
+    return r.trapped ? NaN : r.outDeg;
+  },
+  fresnel: (deg, material, side) => {
+    if (material === "mirror") return 100;
+    const n = MATERIALS[material];
+    return 100 * (side === "inside" ? refract(n, 1, deg) : refract(1, n, deg)).R;
+  }
 };
 /* The ramp's surfaces, as a choice. */
 export const SURFACE_NAMES = { ice: "🧊 ice", wood: "🪵 wood", carpet: "🧶 carpet" };
+export const MATERIAL_NAMES = { mirror: "🪞 mirror", water: "💧 water", glass: "🔷 glass", diamond: "💎 diamond" };
 
 /* ---------- worlds ---------- */
 export const WORLDS = {
@@ -206,10 +221,10 @@ export const PARTS = {
         law: ["div", ["mul", ["mul", "speed", "speed"], ["fn", "sin2", "angle"]], "gravity"],
         lawText: "R = v²·sin(2θ)/g", lawBy: "Galileo (1638): the path is a parabola, and 45° goes farthest", more: "got longer", less: "got shorter",
         minGrade: 10 },
-      apex: { label: "how high it goes", dim: "length", unit: "m",
+      apex: { label: "how high it goes", ask: "how high it goes", dim: "length", unit: "m",
         law: ["div", ["mul", ["mul", "speed", "speed"], ["fn", "sinSq", "angle"]], ["mul", ["num", 2], "gravity"]],
         lawText: "H = v²·sin²θ/(2g)", lawBy: "Galileo (1638); energy: the up-speed turns into height", more: "got higher", less: "got lower", minGrade: 10 },
-      time: { label: "time in the air", dim: "time", unit: "s",
+      time: { label: "time in the air", ask: "the time in the air", dim: "time", unit: "s",
         law: ["div", ["mul", ["mul", ["num", 2], "speed"], ["fn", "sin", "angle"]], "gravity"],
         lawText: "t = 2v·sinθ/g", lawBy: "Galileo (1638): the up-down motion is a fall, up and back", more: "got longer", less: "got shorter", minGrade: 10 }
     },
@@ -249,7 +264,7 @@ export const PARTS = {
         law: ["sqrt", ["div", ["mul", ["num", 2], "distance"], ["mul", "gravity", ["fn", "rampShare", "angle", "surface"]]]],
         lawText: "t = √(2d/a), a = 5/7·g·sinθ rolling", lawBy: "Galileo (1638) timed balls down ramps: the distance grows with the time squared",
         more: "got longer", less: "got shorter", minGrade: 9 },
-      accel: { label: "acceleration (how fast it speeds up)", dim: "accel", unit: "m/s²",
+      accel: { label: "acceleration (how fast it speeds up)", ask: "how fast it speeds up", dim: "accel", unit: "m/s²",
         law: ["mul", "gravity", ["fn", "rampShare", "angle", "surface"]],
         lawText: "a = 5/7·g·(sinθ − k·cosθ) rolling, g·(sinθ − μ·cosθ) sliding", lawBy: "Galileo (1638); Newton (1687); the 5/7 is the ball's spin (Euler)",
         more: "got bigger", less: "got smaller", minGrade: 10 }
@@ -261,11 +276,56 @@ export const PARTS = {
       const t = Math.sqrt(2 * v.distance / a);
       return t > 15 ? "the ball would take " + Math.round(t) + " s to roll down, too slow to wait for: try a steeper ramp" : null;
     },
+    energyText: "what it loses in height goes into speed, spin, and rubbing on the surface.",
     materials: ["ruler", "tape measure", "tape", "stopwatch", "timer", "phone", "tablet", "laptop", "books", "board", "plank",
       "marble", "small ball", "toy car", "towel", "carpet", "paper", "foil", "protractor", "pencil", "table"],
     simulate: (v, raw) => {
       const s = simulateRamp({ angleDeg: v.angle, d: v.distance, g: v.gravity, surface: raw.surface });
       return { time: s.time, accel: s.accel, drift: s.drift, energyRose: 0 };
+    }
+  },
+  light: {
+    name: "Laser and surface", noun: "light",
+    about: "A laser shone at a flat surface: a mirror, or into (or out of) water, glass or diamond. The light bounces, or bends.",
+    area: "light",
+    minGrade: 4,
+    lab: "light",
+    hand: "angle", handTol: 2,
+    inputs: {
+      angle: { label: "angle the laser shines in at", dim: "none", unit: "°", min: 5, max: 80, def: 30, kind: "range", values: [10, 20, 30, 40, 50, 60],
+        choices: [5, 10, 15, 20, 30, 40, 45, 50, 60, 70, 80], show: (v) => Math.round(v) + "°" },
+      material: { label: "material", dim: "none", unit: "", kind: "pick", def: "water", options: ["mirror", "water", "glass", "diamond"], values: ["water", "glass", "diamond"], prep: "in",
+        show: (v) => MATERIAL_NAMES[v] || String(v) },
+      side: { label: "side the laser is on", dim: "none", unit: "", kind: "pick", def: "air", options: ["air", "inside"],
+        show: (v) => v === "inside" ? "inside, shining out" : "in the air, shining in" }
+    },
+    outputs: {
+      out: { label: "angle it comes out at", dim: "none", unit: "°",
+        law: ["fn", "snell", "angle", "material", "side"],
+        lawText: "n₁·sin θ₁ = n₂·sin θ₂ (a mirror: out = in)", lawBy: "Ibn Sahl (984) and Snell (1621) found it; Fermat (1662): light takes the quickest path",
+        more: "got bigger", less: "got smaller", minGrade: 9 },
+      bend: { label: "how much it bends", ask: "how much the light bends", smallest: "bends the light least", dim: "none", unit: "°",
+        law: ["abs", ["sub", "angle", ["fn", "snell", "angle", "material", "side"]]],
+        lawText: "bend = θ₁ − θ₂, with n₁·sin θ₁ = n₂·sin θ₂", lawBy: "Ibn Sahl (984) and Snell (1621): the slower light goes in a material, the more it bends",
+        more: "got bigger", less: "got smaller", minGrade: 9 },
+      bounced: { label: "light bounced back", ask: "how much light bounces back", dim: "none", unit: "%",
+        law: ["fn", "fresnel", "angle", "material", "side"],
+        lawText: "Fresnel's equations", lawBy: "Fresnel (1823): more bounces back at a slant, and all of it past the critical angle",
+        more: "got bigger", less: "got smaller", minGrade: 11 }
+    },
+    /* A mirror has no inside; past the critical angle no light comes out to measure. */
+    reach: (v, measure) => {
+      if (v.material === "mirror" && v.side === "inside") return "a mirror has no inside to shine from";
+      if (measure !== "bounced" && v.material !== "mirror" && v.side === "inside" && !isFinite(LAW_FNS.snell(v.angle, v.material, v.side)))
+        return "at " + Math.round(v.angle) + "° inside " + v.material + " the light can't get out (it's trapped), so there's no angle to measure: measure how much bounces back, or use smaller angles";
+      return null;
+    },
+    energyText: "the light bounced back and the light let through add up to all of it (Fresnel).",
+    materials: ["laser pointer", "torch", "flashlight", "glass of water", "water", "mirror", "protractor", "ruler", "paper", "pencil",
+      "phone", "tablet", "laptop", "table"],
+    simulate: (v, raw) => {
+      const s = simulateLight({ angleDeg: raw.angle, material: raw.material, side: raw.side });
+      return { out: s.out, bend: Math.abs(raw.angle - s.out), bounced: s.bounced, drift: s.drift, energyRose: 0 };
     }
   }
 };
@@ -288,12 +348,14 @@ function lawValues(part, v) {
  * trend it claims (the angle of a throw also has "in the middle"). */
 export function predictFor(part, key, measure) {
   const o = part.outputs[measure], i = part.inputs[key];
-  const ask = "When the " + i.label + " goes up, the " + o.label + "…";
+  const ask = "When the " + i.label + " goes up, " + theLabel(o.label) + "…";
   if (part === PARTS.projectile && key === "angle" && measure === "range")
     return { ask: "Which launch angle sends the ball farthest?", choices: ["a low angle", "45°, halfway", "a steep angle"], claims: ["down", "peak", "up"] };
-  if (i.kind === "pick")
-    return { ask: "Which " + i.label + " gives the smallest " + o.label + "?", choices: [...i.options.map(i.show), "the same on all"],
-      claims: [...i.options.map((x) => "least:" + x), "same"] };
+  if (i.kind === "pick") {
+    const opts = i.values || i.options;
+    return { ask: "Which " + i.label + " " + (o.smallest || "gives the smallest " + o.label) + "?", choices: [...opts.map(i.show), "the same on all"],
+      claims: [...opts.map((x) => "least:" + x), "same"] };
+  }
   const will = (t) => t.replace(/^got /, "gets ");
   return { ask, choices: [will(o.more), "stays the same", will(o.less)], claims: ["up", "same", "down"] };
 }
@@ -419,6 +481,38 @@ export function simulateRamp({ angleDeg, d, g, surface, step = 5e-4 }) {
   return { time: t, accel: acc(), drift };
 }
 
+/* ---------- light, by Fermat's least time ---------- */
+/* Not Snell's formula: the path is found as the quickest one. The laser is
+ * 1 unit up the line it shines along; for a point B on the far side, the
+ * crossing point P making the travel time n₁·|AP| + n₂·|PB| least is found
+ * (the time's slope is zero there, found by halving); then B is moved until
+ * P is the spot the laser aims at. Energy: the Fresnel shares bounced back
+ * and let through add up to all of it. */
+export function simulateLight({ angleDeg, material, side }) {
+  const th = angleDeg * RAD, A = [-Math.sin(th), Math.cos(th)];
+  const mirror = material === "mirror";
+  const n1 = mirror || side !== "inside" ? 1 : MATERIALS[material], n2 = mirror ? 1 : side === "inside" ? 1 : MATERIALS[material];
+  // B on the far side (or, for the mirror, back on the same side) at angle phi from the normal.
+  const B = (phi) => mirror ? [Math.sin(phi), Math.cos(phi)] : [Math.sin(phi), -Math.cos(phi)];
+  const crossing = (b) => {
+    const slope = (x) => n1 * (x - A[0]) / Math.hypot(x - A[0], A[1]) + n2 * (x - b[0]) / Math.hypot(x - b[0], b[1]);
+    let lo = -10, hi = 10;
+    for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (slope(m) > 0) hi = m; else lo = m; }
+    return (lo + hi) / 2;
+  };
+  // Moving B further round moves P the same way: halve until P is at 0.
+  let lo = 0, hi = Math.PI / 2 - 1e-12;
+  if (crossing(B(hi)) < 0) return { out: NaN, bounced: 100, drift: 0 };   // no way out through that spot: trapped
+  for (let i = 0; i < 200; i++) { const m = (lo + hi) / 2; if (crossing(B(m)) > 0) hi = m; else lo = m; }
+  const phi = (lo + hi) / 2;
+  if (mirror) return { out: phi / RAD, bounced: 100, drift: 0 };
+  const ci = Math.cos(th), ct = Math.cos(phi);
+  const rs = (n1 * ci - n2 * ct) / (n1 * ci + n2 * ct), rp = (n2 * ci - n1 * ct) / (n2 * ci + n1 * ct);
+  const ts = 2 * n1 * ci / (n1 * ci + n2 * ct), tp = 2 * n1 * ci / (n2 * ci + n1 * ct);
+  const R = (rs * rs + rp * rp) / 2, T = n2 * ct / (n1 * ci) * (ts * ts + tp * tp) / 2;
+  return { out: phi / RAD, bounced: 100 * R, drift: Math.abs(R + T - 1) };
+}
+
 /* One trial, as the lab would run it. */
 export function simulateTrial(desc, values, opts = {}) {
   const part = PARTS[desc.part], v = lawValues(part, values);
@@ -481,7 +575,7 @@ function checkPhysics(desc, out) {
   // Units: the law's dimensions must be the output's.
   const anyValues = lawValues(part, trialValues(desc));
   const u = evalLaw(o.law, anyValues, part.inputs);
-  if (!u.bad && dimEqual(u.d, DIM[o.dim])) check(out, "physics", "units", "pass", "Units balance: " + o.lawText + " comes out in " + dimText(DIM[o.dim]) + ".");
+  if (!u.bad && dimEqual(u.d, DIM[o.dim])) check(out, "physics", "units", "pass", "Units balance: " + o.lawText + " comes out in " + (o.unit === "°" ? "degrees" : o.unit === "%" ? "a share (%)" : dimText(DIM[o.dim])) + ".");
   else check(out, "physics", "units", "fail", "Units don't balance: " + o.lawText + (u.bad ? " takes a function of something that has a unit." : " gives " + dimText(u.d) + ", not " + dimText(DIM[o.dim]) + "."));
 
   // Every trial: simulated (no air) against the law.
@@ -502,36 +596,40 @@ function checkPhysics(desc, out) {
   const damped = simulateTrial(desc, v0, { air: true });
   const hasAir = !!part.inputs.air;
   if (free.drift < 1e-6 && damped.energyRose === 0)
-    check(out, "physics", "energy", "pass", "Energy is kept" + (hasAir ? " with no air" : "") + " (drift " + free.drift.toExponential(0) + ")" + (hasAir ? ", and air only ever takes it away." : ": what it loses in height it gains in speed."));
+    check(out, "physics", "energy", "pass", "Energy is kept" + (hasAir ? " with no air" : "") + " (drift " + free.drift.toExponential(0) + ")" +
+      (hasAir ? ", and air only ever takes it away." : ": " + (part.energyText || "what it loses in height it gains in speed.")));
   else check(out, "physics", "energy", "fail", "Energy isn't behaving: drift " + free.drift.toExponential(1) + " with no air" + (damped.energyRose ? ", and it grew with air on" : "") + ".");
 
   // Edges: every corner of the ranges still gives a sensible answer.
   const ranged = Object.keys(part.inputs).filter((k) => part.inputs[k].kind === "range" || part.inputs[k].kind === "set");
   const worlds = Object.keys(WORLDS).sort((a, b) => WORLDS[a].g - WORLDS[b].g);
-  const edgeWorlds = [worlds[0], worlds[worlds.length - 1]];
+  const hasG = !!part.inputs.gravity;
+  const edgeWorlds = hasG ? [worlds[0], worlds[worlds.length - 1]] : [null];
   let edges = 0, edgeBad = null;
   const corners = 1 << ranged.length;
-  const pickKey = Object.keys(part.inputs).find((k) => part.inputs[k].kind === "pick");
-  const picks = pickKey ? part.inputs[pickKey].options : [undefined];
+  // Every combination of the choices (surface; material and side…).
+  const pickKeys = Object.keys(part.inputs).filter((k) => part.inputs[k].kind === "pick");
+  let combos = [{}];
+  for (const k of pickKeys) combos = combos.flatMap((c) => part.inputs[k].options.map((o) => Object.assign({}, c, { [k]: o })));
   for (let c = 0; c < corners && !edgeBad; c++) {
-    for (const w of edgeWorlds) for (const pk of picks) {
+    for (const w of edgeWorlds) for (const combo of combos) {
       const v = trialValues(desc);
       ranged.forEach((k, i) => {
         const inp = part.inputs[k];
         const lo = inp.kind === "set" ? Math.min(...inp.set) : inp.min, hi = inp.kind === "set" ? Math.max(...inp.set) : inp.max;
         v[k] = (c >> i) & 1 ? hi : lo;
       });
-      v.gravity = w;
-      if (pickKey) v[pickKey] = pk;
+      if (hasG) v.gravity = w;
+      Object.assign(v, combo);
       // A corner the lab can't run (the ball held still, too slow) is turned down by the fair test instead.
-      if (part.reach && part.reach(lawValues(part, v))) continue;
+      if (part.reach && part.reach(lawValues(part, v), desc.measure)) continue;
       const sim = simulateTrial(desc, v, { air: false, swings: 2 })[desc.measure], law = expected(desc, v);
       edges++;
-      if (!(isFinite(sim) && sim > 0 && Math.abs(sim - law) / law < 0.005)) { edgeBad = v; break; }
+      if (!(isFinite(sim) && sim >= 0 && Math.abs(sim - law) <= 0.005 * Math.abs(law) + 1e-9)) { edgeBad = v; break; }
     }
   }
   if (!edgeBad) check(out, "physics", "edges", "pass", "Still right at the extremes (" + edges + " corner cases: the smallest and biggest " +
-    ranged.map((k) => part.inputs[k].label).join(", ") + (pickKey ? ", every " + part.inputs[pickKey].label : "") + ", on the weakest and strongest gravity).");
+    ranged.map((k) => part.inputs[k].label).join(", ") + pickKeys.map((k) => ", every " + part.inputs[k].label).join("") + (hasG ? ", on the weakest and strongest gravity" : "") + ").");
   else check(out, "physics", "edges", "fail", "Breaks at an extreme: " + Object.keys(edgeBad).map((k) => part.inputs[k].show(edgeBad[k])).join(", ") + ".");
 }
 
@@ -546,7 +644,7 @@ function checkFair(desc, out) {
 
   const vals = desc.change.values, bad = vals.map((v) => badValue(part, key, v)).filter(Boolean);
   const distinct = new Set(vals.map(String)).size;
-  const far = !bad.length && part.reach ? vals.map((x) => part.reach(lawValues(part, trialValues(desc, x)))).filter(Boolean) : [];
+  const far = !bad.length && part.reach ? vals.map((x) => part.reach(lawValues(part, trialValues(desc, x)), desc.measure)).filter(Boolean) : [];
   if (bad.length) check(out, "fair", "values", "fail", bad[0]);
   else if (far.length) check(out, "fair", "values", "fail", "At one of the values " + far[0] + ".");
   else if (distinct < 3) check(out, "fair", "values", "fail", "Try at least 3 different values of the " + inp.label + " to see a pattern (now " + distinct + ").");
@@ -751,6 +849,11 @@ export function poolTrials(desc, trials) {
 }
 
 /* The pooled answer in words: does the measured thing change, and which way? */
+/* "the time to fall", but "how much it bends" (a label that's already a phrase). */
+export function theLabel(label) { return /^(how|what|which)\b/.test(label) ? label : "the " + label; }
+const cap = (t) => t[0].toUpperCase() + t.slice(1);
+const withUnit = (v, unit) => v.toFixed(2) + (unit === "°" ? "°" : " " + unit);
+
 export function conclude(desc, pooled) {
   const part = PARTS[desc.part], o = part.outputs[desc.measure], inp = part.inputs[desc.change.key];
   const rows = pooled.rows.filter((r) => r.n > 0);
@@ -758,28 +861,33 @@ export function conclude(desc, pooled) {
   const ys = rows.map((r) => r.mean), lo = Math.min(...ys), hi = Math.max(...ys);
   // How precisely a child sets the hand value (the drop height, the pull) limits
   // what can be told apart: a difference smaller than that is no difference.
+  // Each value has its own: near light's critical angle a little aim changes a lot.
   const hand = part.hand, tol = part.handTol || 0;
-  const handNoise = Math.max(0, ...rows.map((r) => {
+  const noiseOf = (r) => {
     const v = trialValues(desc, r.value), y0 = expected(desc, v);
     const up = Object.assign({}, v, { [hand]: v[hand] + tol }), down = Object.assign({}, v, { [hand]: Math.max(1e-6, v[hand] - tol) });
-    return Math.max(Math.abs(expected(desc, up) - y0), Math.abs(expected(desc, down) - y0));
-  }));
-  const noise = Math.max(0.01 * lo, handNoise, ...rows.map((r) => r.sd));
-  if (hi - lo <= 2 * noise) return { trend: "same", say: "The " + o.label + " stayed the same whatever the " + inp.label + ": it doesn't depend on it." };
-  if (inp.kind === "pick") {
-    const least = rows[ys.indexOf(lo)], most = rows[ys.indexOf(hi)];
-    return { trend: "least:" + least.value, say: "The " + o.label + " was smallest on " + least.label + " (" + lo.toFixed(2) + " " + o.unit +
-      ") and biggest on " + most.label + " (" + hi.toFixed(2) + " " + o.unit + ")." };
-  }
-  const first = rows[0].mean, last = rows[rows.length - 1].mean;
-  // A peak (or a dip) in the middle, clearly above (below) both ends.
+    const sens = [expected(desc, up), expected(desc, down)].filter(isFinite).map((y) => Math.abs(y - y0));
+    return Math.max(0.01 * Math.abs(r.mean), r.sd, ...sens);
+  };
+  const noise = rows.map(noiseOf);
+  const apart = (i, j) => Math.abs(ys[i] - ys[j]) > noise[i] + noise[j];
   const top = ys.indexOf(hi), bottom = ys.indexOf(lo), n = rows.length;
-  if (top > 0 && top < n - 1 && hi - Math.max(first, last) > 2 * noise)
-    return { trend: "peak", at: rows[top].value, say: "The " + o.label + " was greatest at " + rows[top].label + ": " + hi.toFixed(2) + " " + o.unit +
+  const O = theLabel(o.label);
+  if (!apart(top, bottom)) return { trend: "same", say: cap(O) + " stayed the same whatever the " + inp.label + ": it doesn't depend on it." };
+  if (inp.kind === "pick") {
+    const least = rows[bottom], most = rows[top];
+    const on = " " + (inp.prep || "on") + " ";
+    return { trend: "least:" + least.value, say: cap(O) + " was smallest" + on + least.label + " (" + withUnit(lo, o.unit) +
+      ") and biggest" + on + most.label + " (" + withUnit(hi, o.unit) + ")." };
+  }
+  const first = rows[0].mean, last = rows[n - 1].mean;
+  // A peak (or a dip) in the middle, clearly above (below) both ends.
+  if (top > 0 && top < n - 1 && apart(top, 0) && apart(top, n - 1) && hi > Math.max(first, last))
+    return { trend: "peak", at: rows[top].value, say: cap(O) + " was greatest at " + rows[top].label + ": " + withUnit(hi, o.unit) +
       ", more than at " + rows[0].label + " (" + first.toFixed(2) + ") or " + rows[n - 1].label + " (" + last.toFixed(2) + ")." };
-  if (bottom > 0 && bottom < n - 1 && Math.min(first, last) - lo > 2 * noise)
-    return { trend: "dip", at: rows[bottom].value, say: "The " + o.label + " was smallest at " + rows[bottom].label + ": " + lo.toFixed(2) + " " + o.unit + "." };
+  if (bottom > 0 && bottom < n - 1 && apart(bottom, 0) && apart(bottom, n - 1) && lo < Math.min(first, last))
+    return { trend: "dip", at: rows[bottom].value, say: cap(O) + " was smallest at " + rows[bottom].label + ": " + withUnit(lo, o.unit) + "." };
   const trend = last > first ? "up" : "down";
-  return { trend, say: "As the " + inp.label + " went from " + rows[0].label + " to " + rows[rows.length - 1].label + ", the " + o.label +
-    " " + (trend === "up" ? o.more : o.less) + ": " + first.toFixed(2) + " → " + last.toFixed(2) + " " + o.unit + "." };
+  return { trend, say: "As the " + inp.label + " went from " + rows[0].label + " to " + rows[n - 1].label + ", " + O +
+    " " + (trend === "up" ? o.more : o.less) + ": " + first.toFixed(2) + " → " + withUnit(last, o.unit) + "." };
 }

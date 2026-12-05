@@ -100,6 +100,36 @@ const WORDS = {
     },
     hand: (key, keep) => key === "angle" ? "Grab the top of the ramp, tilt it to the dashed line, and open your hand."
       : "Grab the top of the ramp, tilt it to " + keep.angle + "° (the dashed line), and open your hand."
+  },
+  light: {
+    match: /\b(light|lasers?|refract\w*|mirrors?|reflect\w*|prisms?|torch|flashlight|optic\w*|fib(er|re)s?)\b/i,
+    prefix: "light", main: "out",
+    measureOf: (t) => /\b(bounces? (back|off)|reflects? (back|off)|how much (light )?(bounces|reflects|gets through)|trapped|escape\w*|shin(y|e back))\b/i.test(t) ? "bounced"
+      : /\b(bend\w*|bent|refract\w*)\b/i.test(t) ? "bend" : "out",
+    timing: "The lab measures the angle the light comes out at.",
+    compare: { material: /\b(materials?|substances?|denser|which (one|stuff))\b/i, angle: /\b(steep\w*|angles?|slant\w*|tilt\w*|bigger|smaller)\b/i },
+    cues: {},
+    first: "angle",
+    keep: { material: "water", side: "air", angle: 30 },
+    wording: {
+      angle: { q: "When light shines in at a bigger angle, does it come out at a bigger angle", t: "Angle in, angle out" },
+      material: { q: "Does light bend more in some materials than others", t: "Water, glass and diamond" }
+    },
+    /* The words depend on what's measured too. */
+    wordFor: (key, measure, keep) => {
+      const inside = keep.side === "inside", m = keep.material;
+      if (key === "material") return measure === "bounced" ? { q: "Does more light bounce off some materials than others", t: "Which material shines back most" }
+        : measure === "out" ? { q: "Does light come out at a different angle in different materials", t: "Water, glass and diamond" }
+        : { q: "Does light bend more in some materials than others", t: "Water, glass and diamond" };
+      if (m === "mirror") return { q: "Does a mirror send light back at the same angle it came in", t: "Mirror angles" };
+      if (measure === "bounced") return inside ? { q: "Does more light get trapped inside the " + m + " when it shines at a bigger angle", t: "Light trapped inside" }
+        : { q: "Does more light bounce off the " + m + " when it shines in at a bigger angle", t: "Light that bounces back" };
+      if (measure === "bend") return inside ? { q: "Does light bend more coming out of the " + m + " at a bigger angle", t: "Bending out of " + m }
+        : { q: "Does light bend more going into the " + m + " at a bigger angle", t: "Bending into " + m };
+      return inside ? { q: "When light shines out of the " + m + " at a bigger angle, does it come out at a bigger angle", t: "Angle in, angle out" }
+        : { q: "When light shines into the " + m + " at a bigger angle, does it come out at a bigger angle", t: "Angle in, angle out" };
+    },
+    hand: (key, keep) => "Pinch the laser and move it to the dashed line, then let go."
   }
 };
 const OTHER = [
@@ -152,12 +182,14 @@ export function fromPrompt(text, opts = {}) {
   // What's changed: what's compared, else what's mentioned, else the part's usual one.
   const SURF = { ice: /\b(ice|icy)\b/i, wood: /\bwood\w*/i, carpet: /\bcarpet\w*/i };
   const surfaces = part.inputs.surface ? Object.keys(SURF).filter((k) => SURF[k].test(text)) : [];
-  let key = worlds.length >= 2 ? "gravity" : surfaces.length >= 2 ? "surface" : null;
+  const MAT = { mirror: /\bmirrors?\b/i, water: /\bwater\b/i, glass: /\bglass\b/i, diamond: /\bdiamonds?\b/i };
+  const mats = part.inputs.material ? Object.keys(MAT).filter((k) => MAT[k].test(text)) : [];
+  let key = worlds.length >= 2 ? "gravity" : surfaces.length >= 2 ? "surface" : mats.length >= 2 ? "material" : null;
   for (const k of Object.keys(W.compare)) if (!key && W.compare[k].test(text)) key = k;
   for (const k of Object.keys(W.cues)) if (!key && W.cues[k].test(text)) key = k;
   if (!key) key = W.first;
 
-  const keep = Object.assign({}, W.keep, { gravity: worlds.length === 1 ? worlds[0] : "earth" });
+  const keep = Object.assign({}, W.keep, part.inputs.gravity ? { gravity: worlds.length === 1 ? worlds[0] : "earth" } : {});
   if ("air" in keep) keep.air = !NO_AIR.test(text);
   const lengths = lengthsIn(text), angles = anglesIn(text);
   const lengthKey = ["length", "height", "distance"].find((k) => part.inputs[k]);
@@ -178,21 +210,25 @@ export function fromPrompt(text, opts = {}) {
   }
   if (key === "air") values = [true, false];
   // Two surfaces named still compares all three: a fair test needs 3 values.
+  if (part.inputs.material && mats.length === 1 && key !== "material") keep.material = mats[0];
+  if (key === "material" && mats.length >= 3) values = mats;
+  if (part.inputs.side && /\b(inside|out of (the )?(water|glass|diamond)|from (in )?(the )?(water|glass|diamond)|trapped|escape\w*|fib(er|re)s?|under ?water)\b/i.test(text)) keep.side = "inside";
+  if (keep.material === "mirror") keep.side = "air";
   if (part.inputs.surface && surfaces.length === 1) keep.surface = surfaces[0];
   delete keep[key];
 
   const measure = W.measureOf ? W.measureOf(text) : /\b(speed|how fast|fastest|hits? the (ground|floor) (fast|hard))\b/i.test(text) ? "speed" : W.time;
-  const w = W.wording[key];
-  const where = key !== "gravity" && keep.gravity !== "earth" ? " on " + WORLDS[keep.gravity].name : "";
+  const w = W.wordFor ? W.wordFor(key, measure, keep) : W.wording[key];
+  const where = key !== "gravity" && keep.gravity && keep.gravity !== "earth" ? " on " + WORLDS[keep.gravity].name : "";
   const label = part.inputs[key].label;
-  const question = W.measureOf ? (measure === W.main ? w.q : "Does the " + label + " change " + part.outputs[measure].label) + where + "?"
+  const question = W.wordFor ? w.q + "?" : W.measureOf ? (measure === W.main ? w.q : "Does the " + label + " change " + (part.outputs[measure].ask || part.outputs[measure].label)) + where + "?"
     : measure === "speed"
     ? "Does the " + label + " change how fast the ball goes" + where + "?"
     : w.q + where + "?";
   const desc = {
     format: FORMAT,
     id: W.prefix + "-" + key + (where ? "-" + keep.gravity : "") + "-" + Date.now().toString(36).slice(-4),
-    title: (W.measureOf && measure !== W.main ? label[0].toUpperCase() + label.slice(1) + " and " + part.outputs[measure].label : w.t) + where,
+    title: (W.measureOf && !W.wordFor && measure !== W.main ? label[0].toUpperCase() + label.slice(1) + " and " + part.outputs[measure].label : w.t) + where,
     question,
     prompt: text,
     part: partId,

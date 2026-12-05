@@ -241,7 +241,7 @@ test("server: Claude's description goes through the same checks", async () => {
   const dr = await makeExperiment(fakeClient([{ type: "tool_use", name: "make_experiment", input: drop }]), sanitizeExperiment({ prompt: "Does a heavier ball fall faster?" }));
   assert(dr.ok && dr.desc.part === "drop" && JSON.stringify(dr.desc.keep) === '{"height":1.2,"gravity":"mars"}', JSON.stringify(dr.desc.keep));
   const tool = fakeClient.last.tools[0];
-  assert(tool.input_schema.properties.part.enum.join() === "pendulum,drop,projectile,ramp" && /falling ball|ball held still/i.test(fakeClient.last.system), "the tool lists every part");
+  assert(tool.input_schema.properties.part.enum.join() === Object.keys(PARTS).join() && /falling ball|ball held still/i.test(fakeClient.last.system), "the tool lists every part");
 });
 
 /* ---------- the second part: a falling ball ---------- */
@@ -376,4 +376,35 @@ test("ramp: prompts, a surface choice, and what can't run", () => {
     keep: { length: null, height: null, mass: 0.057, pull: null, gravity: "earth", air: null, angle: 20, speed: null, distance: 1, surface: null },
     measure: "time", predict: { ask: "Where does it roll fastest?", choices: ["ice", "wood", "carpet"] }, steps: ["Predict.", "Roll on each.", "Compare."] } }]), req)
     .then((x) => { assert(x.ok && x.desc.change.values.join() === "ice,wood,carpet", JSON.stringify(x.checks && x.checks.filter((c) => c.level === "fail"))); });
+});
+
+/* ---------- the fifth part: light ---------- */
+import { simulateLight } from "../core/experiment.js";
+import { refract, MATERIALS } from "../core/optics.js";
+test("light: Fermat's quickest path is Snell's law; Fresnel's shares add up to all of it", () => {
+  for (const [a, m, side] of [[30, "water", "air"], [80, "diamond", "air"], [30, "glass", "inside"], [5, "diamond", "inside"], [60, "water", "air"]]) {
+    const s = simulateLight({ angleDeg: a, material: m, side }), r = side === "inside" ? refract(MATERIALS[m], 1, a) : refract(1, MATERIALS[m], a);
+    near(s.out, r.outDeg, 1e-9, "out " + a + " " + m);
+    near(s.bounced, 100 * r.R, 1e-9, "bounced");
+    assert(s.drift < 1e-12, "R + T = 1: " + s.drift);
+  }
+  near(simulateLight({ angleDeg: 37, material: "mirror", side: "air" }).out, 37, 1e-9, "a mirror: out = in");
+  const t = simulateLight({ angleDeg: 45, material: "glass", side: "inside" });
+  assert(isNaN(t.out) && t.bounced === 100, "past glass's critical angle (41.8°) it's trapped");
+});
+test("light: prompts; trapped light can't give an angle; per-value noise near the critical angle", () => {
+  const m = fromPrompt("Which bends light most: water, glass or diamond?").desc;
+  assert(m.part === "light" && m.change.key === "material" && m.change.values.join() === "water,glass,diamond" && m.measure === "bend" && checkExperiment(m).ok);
+  assert(m.predict.ask === "Which material bends the light least?" && m.predict.claims[0] === "least:water");
+  const mir = fromPrompt("Does a mirror bounce light back at the same angle?").desc;
+  assert(mir.keep.material === "mirror" && mir.measure === "out" && checkExperiment(mir).ok);
+  const out = fromPrompt("light coming out of water at 10, 30, 50, 60 degrees").desc;
+  assert(out.keep.side === "inside" && !checkExperiment(out).ok && checkExperiment(out).checks.some((c) => /trapped/.test(c.say)));
+  const tr = fromPrompt("When does light get trapped inside glass?").desc;
+  assert(tr.measure === "bounced" && tr.keep.side === "inside" && checkExperiment(tr).ok);
+  const c = conclude(tr, poolTrials(tr, tr.change.values.map((v) => ({ group: "A", value: v, measured: expected(tr, trialValues(tr, v)) }))));
+  assert(c.trend === "up" && /100\.00 %/.test(c.say), c.say);
+  assert(!("gravity" in m.keep), "light has no planet");
+  const bad = Object.assign({}, mir, { keep: { material: "mirror", side: "inside" } });
+  assert(!checkExperiment(bad).ok, "a mirror has no inside");
 });

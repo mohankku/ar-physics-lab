@@ -134,6 +134,6 @@ renderLaws();
 document.querySelectorAll("section.screen.exp").forEach(function(s) { attachChat(s, SPECS[s.id]); });
 initInstall();
 initOffline();
-if (/[?&]test\b/.test(location.search)) { window.__induct = Induction; window.__maze = Maze; window.__lens = Lenses; window.__planets = Planets; window.__zeta = Riemann; window.__tess = Tess; window.__arch = Arch; window.__body = Body; window.__air = Air; window.__pulse = Pulse; window.__react = Reflex; window.__hist = Hist; window.__mol = Mol; window.__logic = Logic; window.__sound = Wave; window.__colour = Hue; window.__create = Create; window.__swing = Swing; window.__catch = Catch; window.__throw = Throw; window.__ramp = Ramp; }   // for the smoke tests
+if (/[?&]test\b/.test(location.search)) { window.__induct = Induction; window.__maze = Maze; window.__lens = Lenses; window.__planets = Planets; window.__zeta = Riemann; window.__tess = Tess; window.__arch = Arch; window.__body = Body; window.__air = Air; window.__pulse = Pulse; window.__react = Reflex; window.__hist = Hist; window.__mol = Mol; window.__logic = Logic; window.__sound = Wave; window.__colour = Hue; window.__create = Create; window.__swing = Swing; window.__catch = Catch; window.__throw = Throw; window.__ramp = Ramp; window.__light = Light; }   // for the smoke tests
 window.addEventListener("hashchange", route);
 route();
