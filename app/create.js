@@ -1,0 +1,313 @@
+/* Make an experiment (#/create): teachers create, students remix.
+ *
+ * A teacher types what the class should find out. It becomes an experiment
+ * description (core/experiment.js): through Claude, when the school's server
+ * is set up (the chat's Set up address), or on this device (core/prompt.js).
+ * Either way the description is checked HERE, on the device, before it can
+ * run: what comes back from a server is never trusted as checked. The card
+ * shows every check: the physics against its law, the fair test, real-world
+ * safety, the age. Only an experiment that passes can be run or saved.
+ *
+ * Students remix by changing values (the planet, what changes, which values),
+ * never words, and the remix is checked again. #/create/remix/<id> opens one. */
+import { PARTS, WORLDS, checkExperiment, remix, defaultValues } from "../core/experiment.js";
+import { fromPrompt } from "../core/prompt.js";
+import { ChatConfig } from "./chat.js";
+import { Swing } from "./swing.js";
+import { classTrials } from "./investigate.js";
+import { store, $ } from "./util.js";
+
+var MAX_SAVED = 40;
+var AREAS = [
+  { id: "physics", name: "The physics is right", icon: "⚛️" },
+  { id: "fair", name: "It's a fair test", icon: "⚖️" },
+  { id: "safety", name: "It's safe", icon: "🛡️" },
+  { id: "age", name: "It's right for the age", icon: "🎒" },
+  { id: "shape", name: "It's complete", icon: "🧩" }
+];
+var MARK = { pass: "✓", warn: "!", fail: "✗" };
+var TRIES = ["Does a longer string swing slower?", "A pendulum on Mars with a heavier bob", "Swing a rock from the ceiling fan"];
+
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function button(text, cls, onClick) {
+  var b = el("button", cls, text);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+export var Create = {
+  current: null,      // {desc, result, base}: base is the original when this is a remix
+  busy: false,
+
+  saved: function() { return store.get("experiments", []); },
+  save: function(desc) {
+    var list = this.saved().filter(function(d) { return d.id !== desc.id; });
+    list.unshift(desc);
+    store.set("experiments", list.slice(0, MAX_SAVED));
+    this.renderLibrary();
+  },
+  find: function(id) { return this.saved().filter(function(d) { return d.id === id; })[0] || null; },
+
+  msg: function(text, kind) {
+    var m = $("mk-msg");
+    m.hidden = !text;
+    m.textContent = text || "";
+    m.className = "make-msg" + (kind ? " " + kind : "");
+  },
+
+  /* The teacher's words → a description, through Claude or on this device. */
+  make: function() {
+    var self = this, text = $("mk-prompt").value.trim();
+    var grade = [+$("mk-lo").value, +$("mk-hi").value];
+    if (grade[1] < grade[0]) grade = [grade[1], grade[0]];
+    if (!text) { self.msg("Type what the class should find out.", "err"); return; }
+    var endpoint = (ChatConfig.get().endpoint || "").trim();
+    self.msg(endpoint ? "Asking Claude to make it, then checking it…" : "Making it…", "");
+    $("mk-card").hidden = true;
+    var done = function(r, how) {
+      self.busy = false; $("mk-go").disabled = false;
+      if (r.notYet) { self.msg(r.notYet, "err"); return; }
+      r.desc.grade = grade;
+      self.msg("", "");
+      self.show(r.desc, null, how);
+    };
+    if (!endpoint) { done(fromPrompt(text, { grade: grade }), "on this device"); return; }
+    self.busy = true; $("mk-go").disabled = true;
+    fetch(new URL("experiment", endpoint.replace(/\/?$/, "/")).href, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ prompt: text, grade: grade })
+    }).then(function(r) {
+      return r.json().then(function(j) { if (!r.ok) throw new Error(j.error || ("HTTP " + r.status)); return j; });
+    }).then(function(j) { done(j.desc ? { desc: j.desc } : { notYet: j.notYet || "Claude couldn't make that one." }, "with Claude"); },
+      function(err) {
+        // No server? The device can still make the common ones.
+        var local = fromPrompt(text, { grade: grade });
+        done(local, "on this device (the server didn't answer: " + err.message + ")");
+      });
+  },
+
+  /* Show a description with all its checks, run here. */
+  show: function(desc, base, how) {
+    var result = checkExperiment(desc);
+    this.current = { desc: desc, result: result, base: base || null, how: how || "" };
+    this.renderCard();
+  },
+
+  renderCard: function() {
+    var self = this, c = self.current, desc = c.desc, result = c.result, card = $("mk-card");
+    var part = PARTS[desc.part];
+    card.textContent = "";
+    card.hidden = false;
+    card.className = "make-card " + (result.ok ? "ok" : "bad");
+
+    var verdict = el("div", "make-verdict");
+    var fails = result.checks.filter(function(x) { return x.level === "fail"; });
+    var warns = result.checks.filter(function(x) { return x.level === "warn"; });
+    var refusedNow = fails.some(function(x) { return x.area === "safety" || x.area === "age" || x.area === "shape"; });
+    verdict.appendChild(el("b", null, result.ok ? "✓ Passed every check" + (warns.length ? " (" + warns.length + " to note)" : "") : refusedNow ? "✗ Turned down" : "✗ Not ready yet"));
+    verdict.appendChild(el("span", null, result.ok
+      ? "Ready for the class to run."
+      : fails.map(function(f) { return f.say; })[0]));
+    card.appendChild(verdict);
+
+    // Refused for safety or age: show why, and the same physics done safely, not the refused experiment.
+    var refused = fails.some(function(x) { return x.area === "safety" || x.area === "age" || x.area === "shape"; });
+    if (refused) {
+      if (desc.prompt) card.appendChild(el("p", "make-prompt", "You asked: “" + desc.prompt + "”"));
+      var why = el("div", "make-checks");
+      AREAS.forEach(function(a) {
+        var bad = result.checks.filter(function(x) { return x.area === a.id && x.level === "fail"; });
+        if (!bad.length) return;
+        var box = el("section", "make-area fail");
+        box.appendChild(el("h3", null, a.icon + " " + a.name + " ✗"));
+        var ul = el("ul");
+        bad.forEach(function(x) { var li = el("li", "fail"); li.appendChild(el("span", "mark", "✗")); li.appendChild(document.createTextNode(x.say)); ul.appendChild(li); });
+        box.appendChild(ul);
+        why.appendChild(box);
+      });
+      card.appendChild(why);
+      if (part && desc.question && desc.prompt !== desc.question) {
+        var safe = el("div", "make-actions");
+        safe.appendChild(button("Same physics, safely: “" + desc.question + "”", "pill-btn accent", function() { $("mk-prompt").value = desc.question; self.make(); }));
+        card.appendChild(safe);
+      }
+      return;
+    }
+
+    if (part) {
+      var tag = [part.name, "grades " + desc.grade[0] + "–" + desc.grade[1], desc.made && desc.made.by === "student" ? "remixed by a student" : "made by a teacher"];
+      if (c.how) tag.push("made " + c.how);
+      card.appendChild(el("small", "make-tag", tag.join(" · ")));
+    }
+    card.appendChild(el("h2", null, desc.title));
+    if (desc.remixOf) card.appendChild(el("p", "make-from", "Remix of “" + desc.remixOf.title + "”"));
+    card.appendChild(el("p", "make-q", desc.question));
+    if (desc.prompt) card.appendChild(el("p", "make-prompt", "From: “" + desc.prompt + "”"));
+
+    if (part && part.inputs[desc.change.key]) {
+      var dl = el("dl", "make-facts");
+      var inp = part.inputs[desc.change.key];
+      var fact = function(k, v) { dl.appendChild(el("dt", null, k)); dl.appendChild(el("dd", null, v)); };
+      fact("Changes", inp.label + ": " + desc.change.values.map(function(v) { try { return inp.show(v); } catch (e) { return String(v); } }).join(", "));
+      fact("Kept the same", Object.keys(part.inputs).filter(function(k) { return k !== desc.change.key; }).map(function(k) {
+        var v = desc.keep[k] !== undefined ? desc.keep[k] : part.inputs[k].def;
+        try { return part.inputs[k].show(v); } catch (e) { return k + " " + v; }
+      }).join(", "));
+      if (part.outputs[desc.measure]) fact("Measured", part.outputs[desc.measure].label + " (" + part.outputs[desc.measure].unit + ")");
+      if (desc.predict) fact("Predict first", desc.predict.ask + " " + (desc.predict.choices || []).join(" / "));
+      card.appendChild(dl);
+    }
+    if (Array.isArray(desc.steps) && desc.steps.length) {
+      var ol = el("ol", "make-steps");
+      desc.steps.forEach(function(s) { ol.appendChild(el("li", null, s)); });
+      card.appendChild(ol);
+    }
+
+    var checks = el("div", "make-checks");
+    AREAS.forEach(function(a) {
+      var mine = result.checks.filter(function(x) { return x.area === a.id; });
+      if (!mine.length) return;
+      var worst = mine.some(function(x) { return x.level === "fail"; }) ? "fail" : mine.some(function(x) { return x.level === "warn"; }) ? "warn" : "pass";
+      var box = el("section", "make-area " + worst);
+      box.appendChild(el("h3", null, a.icon + " " + a.name + " " + MARK[worst]));
+      var ul = el("ul");
+      mine.forEach(function(x) {
+        var li = el("li", x.level);
+        li.appendChild(el("span", "mark", MARK[x.level]));
+        li.appendChild(document.createTextNode(x.say));
+        ul.appendChild(li);
+      });
+      box.appendChild(ul);
+      checks.appendChild(box);
+    });
+    card.appendChild(checks);
+
+    if (result.ok) {
+      var row = el("div", "make-actions");
+      row.appendChild(button("▶ Run it in the lab", "pill-btn accent", function() { self.run(desc); }));
+      row.appendChild(button(self.find(desc.id) ? "Saved for the class ✓" : "Save for the class", "pill-btn", function(e) { self.save(desc); e.target.textContent = "Saved for the class ✓"; }));
+      card.appendChild(row);
+    }
+    if (part && (result.ok || c.base)) card.appendChild(self.remixBox(c.base || desc, desc));
+  },
+
+  /* Students remix values: the planet, what changes, which values. Each change is checked at once. */
+  remixBox: function(base, now) {
+    var self = this, part = PARTS[base.part];
+    var box = el("section", "make-remix");
+    box.appendChild(el("h3", null, "🔁 Remix it"));
+    box.appendChild(el("p", "make-fine", "Students: change the numbers, and the lab checks your version again. (Words stay the teacher's.)"));
+    var redo = function(changes) {
+      try {
+        var r = remix(base, changes);
+        self.show(r, base, "");
+      } catch (e) { self.msg(e.message, "err"); }
+    };
+    var cur = now;
+    if (cur.change.key !== "gravity") {
+      var planets = el("div", "seg");
+      Object.keys(WORLDS).forEach(function(w) {
+        var b = button(WORLDS[w].name.replace(/^the /, "").replace(/^\w/, function(c) { return c.toUpperCase(); }), "", function() {
+          redo({ keep: { gravity: w }, change: { key: cur.change.key, values: cur.change.values } });
+        });
+        b.setAttribute("role", "radio");
+        b.setAttribute("aria-checked", (cur.keep.gravity || "earth") === w ? "true" : "false");
+        planets.appendChild(b);
+      });
+      box.appendChild(el("b", "make-sub", "Planet"));
+      box.appendChild(planets);
+    }
+    var what = el("div", "seg");
+    ["length", "mass", "pull", "gravity"].forEach(function(k) {
+      var b = button(part.inputs[k].label.replace(/^\w/, function(c) { return c.toUpperCase(); }), "", function() {
+        if (k === cur.change.key) return;
+        redo({ change: { key: k, values: defaultValues(part, k) }, keep: k === "gravity" ? {} : { gravity: cur.keep.gravity || "earth" } });
+      });
+      b.setAttribute("role", "radio");
+      b.setAttribute("aria-checked", cur.change.key === k ? "true" : "false");
+      what.appendChild(b);
+    });
+    box.appendChild(el("b", "make-sub", "What changes"));
+    box.appendChild(what);
+    // Which values: tap to add or take away.
+    var key = cur.change.key, inp = part.inputs[key];
+    var options = defaultValues(part, key);
+    if (key === "length") options = [0.2, 0.3, 0.4, 0.6, 0.8, 0.9, 1.0, 1.2, 1.5];
+    if (key === "pull") options = [5, 10, 15, 20, 30, 45, 60];
+    cur.change.values.forEach(function(v) { if (options.indexOf(v) < 0) options.push(v); });
+    options.sort(function(a, b) { return typeof a === "number" ? a - b : 0; });
+    var vals = el("div", "seg make-vals");
+    options.forEach(function(v) {
+      var on = cur.change.values.indexOf(v) >= 0;
+      var b = button(inp.show(v), "", function() {
+        var next = on ? cur.change.values.filter(function(x) { return x !== v; }) : cur.change.values.concat([v]);
+        next.sort(function(a, b2) { return options.indexOf(a) - options.indexOf(b2); });
+        redo({ change: { key: key, values: next }, keep: key === "gravity" ? {} : { gravity: cur.keep.gravity || "earth" } });
+      });
+      b.setAttribute("role", "checkbox");
+      b.setAttribute("aria-checked", on ? "true" : "false");
+      vals.appendChild(b);
+    });
+    box.appendChild(el("b", "make-sub", "Values to try"));
+    box.appendChild(vals);
+    return box;
+  },
+
+  run: function(desc) {
+    this.save(desc);
+    location.hash = "#/swing";
+    setTimeout(function() { Swing.investigate(desc); }, 0);
+  },
+
+  renderLibrary: function() {
+    var self = this, list = $("mk-list"), saved = self.saved();
+    list.textContent = "";
+    $("mk-lib").hidden = !saved.length;
+    saved.forEach(function(d) {
+      var li = el("li", "make-item");
+      var info = el("div");
+      info.appendChild(el("b", null, d.title));
+      var groups = {};
+      classTrials(d.id).forEach(function(t) { groups[t.group] = 1; });
+      var n = Object.keys(groups).length;
+      info.appendChild(el("small", null, (d.remixOf ? "Remix of “" + d.remixOf.title + "” · " : "") + d.question +
+        (n ? " · " + n + " group" + (n > 1 ? "s" : "") + " ran it" : "")));
+      li.appendChild(info);
+      li.appendChild(button("Open", "pill-btn", function() { self.show(d, null, ""); window.scrollTo(0, 0); }));
+      li.appendChild(button("▶ Run", "pill-btn accent", function() { self.run(d); }));
+      list.appendChild(li);
+    });
+  },
+
+  init: function() {
+    var self = this;
+    ["mk-lo", "mk-hi"].forEach(function(id, i) {
+      var s = $(id);
+      for (var g = 3; g <= 12; g++) { var o = el("option", null, String(g)); o.value = String(g); s.appendChild(o); }
+      s.value = String(i ? 9 : 6);
+    });
+    $("mk-form").addEventListener("submit", function(e) { e.preventDefault(); if (!self.busy) self.make(); });
+    var tries = $("mk-try");
+    TRIES.forEach(function(t) {
+      tries.appendChild(button(t, "make-try-btn", function() { $("mk-prompt").value = t; self.make(); }));
+    });
+    self.renderLibrary();
+  },
+  enter: function() {
+    var endpoint = (ChatConfig.get().endpoint || "").trim();
+    $("mk-source").textContent = endpoint
+      ? "Claude makes it through your school's server; this device then checks it."
+      : "Made and checked on this device. (Set up the school's server in any experiment's 💬 chat to let Claude read anything you write.)";
+    this.renderLibrary();
+    var m = location.hash.match(/^#\/create\/remix\/(.+)$/);
+    var d = m && this.find(decodeURIComponent(m[1]));
+    if (d) this.show(d, null, "");
+  },
+  leave: function() {}
+};

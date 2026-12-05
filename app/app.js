@@ -21,6 +21,7 @@ import { Reflex } from "./react.js";
 import { Wave } from "./sound.js";
 import { Hue } from "./colour.js";
 import { initHome } from "./home.js";
+import { Create } from "./create.js";
 import { initReels } from "./reels.js";
 import { Hist } from "./history.js";
 import { Mol } from "./molecule.js";
@@ -31,6 +32,7 @@ import { SPECS } from "./chatspecs.js";
 
 var SCREENS = {
   "": { el: "screen-home", title: "Physics Lab" },
+  "create": { el: "screen-create", title: "Make an experiment · Physics Lab", page: Create },
   "catch": { el: "screen-catch", title: "Catch & drop · Physics Lab", exp: Catch },
   "throw": { el: "screen-throw", title: "Throw · Physics Lab", exp: Throw },
   "swing": { el: "screen-swing", title: "Swing · Physics Lab", exp: Swing },
@@ -61,18 +63,18 @@ function route() {
   var next = SCREENS[name] ? name : "";
   if (next === current) return;
   var prev = current !== null ? SCREENS[current] : null;
-  if (prev && prev.exp) prev.exp.leave();
+  if (prev && (prev.exp || prev.page)) (prev.exp || prev.page).leave();
   Object.keys(SCREENS).forEach(function(k) { $(SCREENS[k].el).hidden = k !== next; });
   document.title = SCREENS[next].title;
   current = next;
-  if (SCREENS[next].exp) SCREENS[next].exp.enter();
+  if (SCREENS[next].exp || SCREENS[next].page) (SCREENS[next].exp || SCREENS[next].page).enter();
   window.scrollTo(0, 0);
   // Scrolled here from the experiment before or after: slide in like a reel.
   var el = $(SCREENS[next].el), dir = reelDir;
   reelDir = 0;
   el.classList.remove("reel-in-up", "reel-in-down");
   if (dir) { void el.offsetWidth; el.classList.add(dir > 0 ? "reel-in-up" : "reel-in-down"); }
-  if (reels && next) reels.arrived(next, dir, prev !== null && !prev.exp);
+  if (reels && next) reels.arrived(next, dir, prev !== null && !prev.exp && !prev.page);
 }
 
 /* "Install app" where the browser offers it (Chrome, Edge, Android). On
@@ -120,6 +122,7 @@ Mol.init();
 Logic.init();
 Wave.init();
 Hue.init();
+Create.init();
 var home = initHome(document.querySelector("#screen-home main.cards"));
 reels = initReels({
   current: function() { return current && SCREENS[current].exp ? current : ""; },
@@ -131,6 +134,6 @@ renderLaws();
 document.querySelectorAll("section.screen.exp").forEach(function(s) { attachChat(s, SPECS[s.id]); });
 initInstall();
 initOffline();
-if (/[?&]test\b/.test(location.search)) { window.__induct = Induction; window.__maze = Maze; window.__lens = Lenses; window.__planets = Planets; window.__zeta = Riemann; window.__tess = Tess; window.__arch = Arch; window.__body = Body; window.__air = Air; window.__pulse = Pulse; window.__react = Reflex; window.__hist = Hist; window.__mol = Mol; window.__logic = Logic; window.__sound = Wave; window.__colour = Hue; }   // for the smoke tests
+if (/[?&]test\b/.test(location.search)) { window.__induct = Induction; window.__maze = Maze; window.__lens = Lenses; window.__planets = Planets; window.__zeta = Riemann; window.__tess = Tess; window.__arch = Arch; window.__body = Body; window.__air = Air; window.__pulse = Pulse; window.__react = Reflex; window.__hist = Hist; window.__mol = Mol; window.__logic = Logic; window.__sound = Wave; window.__colour = Hue; window.__create = Create; window.__swing = Swing; }   // for the smoke tests
 window.addEventListener("hashchange", route);
 route();

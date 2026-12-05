@@ -1,0 +1,134 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Make an experiment smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto;z-index:9}#result.hide{display:none}</style></head>
+<body>
+<!-- Making an experiment from a teacher's words (app/create.js, on the device:
+     no server), its checks on the card, running it in the Swing lab
+     (app/investigate.js) with a prediction, fair and unfair runs, two groups
+     pooled, the conclusion, and a student's remix. ?quiet hides this box;
+     ?show=made|bad|running|done|remix stops there for a screenshot. -->
+<iframe id="app" style="width:1180px;height:860px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var d, w;
+var $ = function(s) { return d.querySelector(s); };
+var text = function(s) { var e = $(s); return e ? e.textContent : ""; };
+var stop = function(name) { return q.get("show") === name; };
+
+/* A run as the lab would report it, with the pendulum as it's set up now. */
+function fakeRun(swing, deg, nudge) {
+  var p = swing.params(), s = swing.settings;
+  var T = 2 * Math.PI * Math.sqrt(p.L / p.g) * (1 + (nudge || 0));
+  return { T: T, L: p.L, g: p.g, ball: s.ball, air: s.air, deg: deg, vmax: Math.sqrt(2 * p.g * p.L * (1 - Math.cos(deg * Math.PI / 180))) };
+}
+
+f.onload = async function() {
+  try {
+    d = f.contentDocument; w = f.contentWindow;
+    ["physapp_experiments", "physapp_classTrials", "physapp_invGroup", "physapp_chat"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
+    check($('#screen-home a[href="#/create"]'), "the home screen has Make an experiment");
+    $('#screen-home a[href="#/create"]').click(); await wait(200);
+    check(!$("#screen-create").hidden && $("#screen-home").hidden, "it opens the Make screen");
+    check(d.querySelectorAll("#mk-try button").length === 3, "three prompts to try");
+
+    // 1. A fair test of length.
+    $("#mk-prompt").value = "Does a longer string swing slower?";
+    $("#mk-go").click(); await wait(300);
+    var card = $("#mk-card");
+    check(!card.hidden && card.classList.contains("ok"), "“Does a longer string swing slower?” passes: " + text(".make-verdict"));
+    check(d.querySelectorAll(".make-area").length >= 4, "the card shows physics, fair test, safety and age checks");
+    check(/T = 2π√\(L\/g\)/.test(card.textContent) && /Energy is kept/.test(card.textContent), "the physics checks are on the card");
+    check(/string length: 30 cm, 60 cm, 90 cm, 120 cm/.test(text(".make-facts")), "it changes the string: " + text(".make-facts dd"));
+
+    // 2. On Mars with a heavier bob.
+    $("#mk-prompt").value = "A pendulum on Mars with a heavier bob";
+    $("#mk-go").click(); await wait(300);
+    check(card.classList.contains("ok") && /Mars/.test(text(".make-q")) && /ball's mass/.test(text(".make-facts")), "“on Mars with a heavier bob” changes the ball, on Mars");
+    check(/won't change at all/.test(card.textContent), "the checker says the mass won't change the swing: a surprise worth testing");
+    if (stop("made")) return done(true, "stopped at made");
+
+    // 3. Turned down.
+    $("#mk-prompt").value = "Swing a rock from the ceiling fan";
+    $("#mk-go").click(); await wait(300);
+    check(card.classList.contains("bad") && /Turned down/.test(text(".make-verdict")), "the ceiling fan is turned down");
+    check(/ceiling fan/.test(text(".make-verdict")) && /hard, heavy or sharp/.test(card.textContent), "with the reasons: " + text(".make-verdict span"));
+    check(!/Run it/.test(card.textContent) && !d.querySelector(".make-facts"), "and it can't be run or saved, and no refused experiment is shown");
+    check(/Same physics, safely/.test(text(".make-actions")), "it offers the same physics, safely");
+    if (stop("bad")) return done(true, "stopped at bad");
+
+    // Not mechanics yet.
+    $("#mk-prompt").value = "Make a volcano erupt";
+    $("#mk-go").click(); await wait(200);
+    check(!$("#mk-msg").hidden && /pendulum/.test(text("#mk-msg")) && card.hidden, "a non-pendulum idea says what the lab can do for now");
+
+    // Run the length experiment in the lab.
+    $("#mk-prompt").value = "Does a longer string swing slower?";
+    $("#mk-go").click(); await wait(300);
+    var run = Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0];
+    run.click(); await wait(400);
+    var swing = w.__swing;
+    check(!$("#screen-swing").hidden && !$("#s-inv").hidden, "Run it opens Swing with the experiment card");
+    check(/Your experiment: Does a longer string/.test(text("#s-start-inv")) && w.getComputedStyle($("#s-inv")).display === "none", "the start card names the experiment first, and the card waits");
+    $("#s-touch").click(); await wait(100);
+    check(w.getComputedStyle($("#s-inv")).display !== "none", "with the finger on, the experiment card shows");
+    check(/longer string/.test(text("#s-inv-q")), "the card asks the question");
+    var start = Array.prototype.filter.call(d.querySelectorAll("#s-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0];
+    check(start.disabled, "it asks for a prediction before trial 1");
+    check(!swing.inv.run(fakeRun(swing, 10)), "a run before predicting doesn't count");
+    Array.prototype.filter.call(d.querySelectorAll("#s-inv-body .inv-choices button"), function(b) { return b.textContent === "more time"; })[0].click(); await wait(50);
+    Array.prototype.filter.call(d.querySelectorAll("#s-inv-body .inv-groups button"), function(b) { return b.textContent === "A"; })[0].click(); await wait(50);
+    Array.prototype.filter.call(d.querySelectorAll("#s-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(100);
+    check(Math.abs(swing.params().L - 0.3) < 1e-9 && /Trial 1 of 4: 30 cm/.test(text(".inv-now")), "trial 1 sets the string to 30 cm: " + text(".inv-now"));
+    if (stop("running")) return done(true, "stopped at running");
+
+    check(!swing.inv.run(fakeRun(swing, 30)), "pulled 30° instead of about 10°: doesn't count (the pull is kept the same)");
+    check(/kept the same/.test(text("#s-status")), "and the lab says why: " + text("#s-status"));
+    swing.settings.lengthCm = 50; swing.applyLength();
+    check(!swing.inv.run(fakeRun(swing, 10)), "string changed by hand mid-trial: doesn't count");
+    check(Math.abs(swing.params().L - 0.3) < 1e-9, "and the lab puts it back to 30 cm");
+    var lengths = [Math.round(swing.params().L * 100)];
+    // Trial 1 through the lab's own run-saving (Swing.addRun), as a real swing ends.
+    swing.ball.releaseDeg = 10; swing.vmax = 0.5;
+    var before = swing.runs.length;
+    swing.addRun(2 * Math.PI * Math.sqrt(swing.params().L / swing.params().g), swing.params()); await wait(30);
+    check(swing.runs.length === before + 1 && /Trial 2 of 4: 60 cm/.test(text(".inv-now")), "a run saved by the lab counts for trial 1 and moves on: " + text(".inv-now"));
+    for (var i = 1; i < 4; i++) { lengths.push(Math.round(swing.params().L * 100)); check(swing.inv.run(fakeRun(swing, 9 + i % 3)), "trial " + (i + 1) + " at " + lengths[i] + " cm counts"); await wait(30); }
+    check(lengths.join() === "30,60,90,120", "the lab set each length in turn: " + lengths.join(", "));
+    check(/got longer/.test(text(".inv-answer")) && /you were right/.test(text(".inv-verdict")), "conclusion: " + text(".inv-answer") + " / " + text(".inv-verdict"));
+
+    // Group B takes its turn on the same device: the class's results pool.
+    Array.prototype.filter.call(d.querySelectorAll("#s-inv-body button"), function(b) { return /Run it again/.test(b.textContent); })[0].click(); await wait(50);
+    Array.prototype.filter.call(d.querySelectorAll("#s-inv-body .inv-choices button"), function(b) { return b.textContent === "the same time"; })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#s-inv-body .inv-groups button"), function(b) { return b.textContent === "B"; })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#s-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(50);
+    for (var j = 0; j < 4; j++) { swing.inv.run(fakeRun(swing, 10, 0.006)); await wait(20); }
+    check(/disagreed/.test(text(".inv-verdict")), "group B predicted wrong and is told so kindly: " + text(".inv-verdict"));
+    check(/2 groups \(8 runs\)/.test(text("#s-inv-body .inv-fine")) && d.querySelectorAll(".inv-table tbody tr").length === 4, "both groups pooled: " + text("#s-inv-body .inv-fine"));
+    check(/A B/.test(text(".inv-table tbody tr td:last-child")), "each row lists the groups");
+    if (stop("done")) return done(true, "stopped at done");
+
+    // A student remixes it: the same test on the Moon.
+    Array.prototype.filter.call(d.querySelectorAll("#s-inv-body button"), function(b) { return /Remix/.test(b.textContent); })[0].click(); await wait(300);
+    check(!$("#screen-create").hidden && /Long string/.test(text("#mk-card h2")), "Remix opens the experiment on the Make screen");
+    Array.prototype.filter.call(d.querySelectorAll(".make-remix .seg button"), function(b) { return b.textContent === "Moon"; })[0].click(); await wait(200);
+    check(/Moon/.test(text("#mk-card h2")) && /on the Moon\?/.test(text(".make-q")) && /Remix of/.test(text(".make-from")) && /remixed by a student/.test(text(".make-tag")), "the remix is on the Moon and says where it came from: " + text("#mk-card h2"));
+    check($("#mk-card").classList.contains("ok"), "and it's checked again, and passes");
+    var vals = d.querySelectorAll(".make-vals button[aria-checked=true]");
+    for (var k = 0; k < vals.length - 2; k++) { Array.prototype.filter.call(d.querySelectorAll(".make-vals button[aria-checked=true]"), function() { return true; })[0].click(); await wait(150); }
+    check($("#mk-card").classList.contains("bad") && /Not ready yet/.test(text(".make-verdict")) && /at least 3/.test(text(".make-verdict")), "taking it down to 2 values fails the fair test: " + text(".make-verdict span"));
+    if (stop("remix")) return done(true, "stopped at remix");
+    check(d.querySelectorAll("#mk-list li").length >= 1 && /2 groups ran it/.test(text("#mk-list")), "the class's experiments list it, with 2 groups: " + text("#mk-list small"));
+
+    ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
+    done(true, log.length + " checks");
+  } catch (e) { done(false, e.message); }
+};
+f.src = "../app/index.html?test#/";
+</script>
+</body></html>

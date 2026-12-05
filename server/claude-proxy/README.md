@@ -26,6 +26,15 @@ settings the experiment declares, and the Worker checks them before the app gets
 4. In the app, open any experiment's 💬 chat, press **Set up** at the bottom, and
    paste the Worker's address. It's saved on that device.
 
+## Making experiments
+
+`POST <worker>/experiment` with `{prompt, grade?: [lo, hi]}` turns a teacher's words into an
+experiment description (the app's *Make an experiment* uses it when the chat's server address
+is set). Claude fills in the description through a strict tool, or turns the idea down; it
+never writes code, only chooses values for the lab's checked pendulum. The Worker then runs
+the same checks as the app (`core/experiment.js`: physics, fair test, safety, age) and
+returns `{desc, ok, checks}` or `{notYet}`. The app checks the description again itself.
+
 ## Settings
 
 - Model: `claude-opus-5-5`, effort `low` (short chat answers), up to 4,000 tokens per reply.

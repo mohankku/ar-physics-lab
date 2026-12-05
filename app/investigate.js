@@ -1,0 +1,166 @@
+/* Running a made experiment in the Swing lab: a card on the camera picture
+ * that takes the class through it. Predict first (and say which group you
+ * are), then one trial per value: the lab sets the pendulum up, the child
+ * swings it by hand, and the run counts only if it was a fair one (the
+ * settings weren't changed and the pull was kept the same). Then the
+ * conclusion: this group's results, every group's results pooled, and the
+ * prediction against what happened.
+ *
+ * Trials are kept on this device per experiment (store "classTrials"), so
+ * groups taking turns on one tablet pool together. Pooling across devices
+ * needs a class server: the next step. */
+import { PARTS, WORLDS, ballFor, trialValues, expected, poolTrials, conclude } from "../core/experiment.js";
+import { store, $ } from "./util.js";
+
+var GROUPS = ["A", "B", "C", "D", "E", "F"];
+var MAX_TRIALS = 400;
+/* What the 3 usual prediction choices claim, as a trend. */
+var CLAIMS = { "more time": "up", "higher": "up", "the same time": "same", "the same": "same", "less time": "down", "lower": "down" };
+
+function el(tag, cls, text) {
+  var e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text != null) e.textContent = text;
+  return e;
+}
+function button(text, cls, onClick) {
+  var b = el("button", cls || "pill-btn", text);
+  b.type = "button";
+  b.addEventListener("click", onClick);
+  return b;
+}
+
+export function classTrials(id) { return (store.get("classTrials", {})[id] || []).slice(); }
+function saveTrial(id, trial) {
+  var all = store.get("classTrials", {});
+  var list = (all[id] || []).concat([trial]);
+  all[id] = list.slice(-MAX_TRIALS);
+  store.set("classTrials", all);
+}
+
+/* lab: {applyTrial(values), toast(msg, kind), status(msg, cls)} */
+export function makeInvestigation(desc, lab) {
+  var part = PARTS[desc.part], inp = part.inputs[desc.change.key], out = part.outputs[desc.measure];
+  var box = $("s-inv"), body = $("s-inv-body");
+  var S = { desc: desc, phase: "predict", predicted: null, group: store.get("invGroup", "A"), i: 0, mine: [] };
+
+  function values(i) { return trialValues(desc, desc.change.values[i]); }
+  function trialText(i) {
+    var v = values(i), bits = [inp.show(desc.change.values[i])];
+    if (desc.change.key !== "pull") bits.push("pull about " + Math.round(v.pull) + "°");
+    return "Trial " + (i + 1) + " of " + desc.change.values.length + ": " + bits.join(" · ");
+  }
+
+  function render() {
+    box.hidden = false;
+    $("s-inv-q").textContent = desc.question;
+    body.textContent = "";
+    if (S.phase === "predict") {
+      body.appendChild(el("p", "inv-ask", desc.predict.ask));
+      var choices = el("div", "inv-choices");
+      desc.predict.choices.forEach(function(c) {
+        choices.appendChild(button(c, "pill-btn" + (S.predicted === c ? " accent" : ""), function() { S.predicted = c; render(); }));
+      });
+      body.appendChild(choices);
+      var g = el("div", "inv-groups");
+      g.appendChild(el("span", null, "Your group"));
+      GROUPS.forEach(function(x) {
+        var b = button(x, "inv-group", function() { S.group = x; store.set("invGroup", x); render(); });
+        b.setAttribute("aria-pressed", S.group === x ? "true" : "false");
+        g.appendChild(b);
+      });
+      body.appendChild(g);
+      var go = button("Start trial 1", "pill-btn accent", function() { S.phase = "trials"; lab.applyTrial(values(0)); render(); lab.status(trialText(0) + ". Grab the ball and let go.", "ok"); });
+      go.disabled = !S.predicted;
+      body.appendChild(go);
+      if (!S.predicted) body.appendChild(el("p", "inv-fine", "Predict first: scientists write down what they expect before they test it."));
+    } else if (S.phase === "trials") {
+      body.appendChild(el("p", "inv-now", trialText(S.i)));
+      var dots = el("ol", "inv-dots");
+      desc.change.values.forEach(function(v, k) {
+        var li = el("li", k < S.i ? "done" : k === S.i ? "now" : "", inp.show(v));
+        if (S.mine[k]) li.title = out.label + ": " + S.mine[k].measured.toFixed(3) + " " + out.unit;
+        dots.appendChild(li);
+      });
+      body.appendChild(dots);
+      body.appendChild(el("p", "inv-fine", "Kept the same: " + Object.keys(part.inputs).filter(function(k) { return k !== desc.change.key; })
+        .map(function(k) { return part.inputs[k].show(values(S.i)[k]); }).join(", ") + "."));
+    } else {
+      renderDone();
+    }
+  }
+
+  function renderDone() {
+    var pooled = poolTrials(desc, classTrials(desc.id)), c = conclude(desc, pooled);
+    body.appendChild(el("p", "inv-answer", c.say));
+    var claim = CLAIMS[S.predicted], verdict;
+    if (claim && c.trend) verdict = claim === c.trend ? "You predicted “" + S.predicted + "”: you were right!" : "You predicted “" + S.predicted + "”. The pendulum disagreed: that's how science finds things out.";
+    else verdict = "You predicted “" + S.predicted + "”. Was it right?";
+    body.appendChild(el("p", "inv-verdict", verdict));
+    var t = el("table", "drops inv-table");
+    var head = el("tr");
+    [inp.label, out.label + " (" + out.unit + ")", "the law says", "groups"].forEach(function(h) { head.appendChild(el("th", null, h)); });
+    var thead = el("thead"); thead.appendChild(head); t.appendChild(thead);
+    var tb = el("tbody");
+    pooled.rows.forEach(function(r) {
+      var tr = el("tr");
+      [r.label, r.mean.toFixed(3) + (r.n > 1 ? " ± " + r.sd.toFixed(3) : ""), r.law.toFixed(3), r.groups.join(" ") + (r.n > r.groups.length ? " (" + r.n + " runs)" : "")]
+        .forEach(function(x) { tr.appendChild(el("td", null, x)); });
+      tb.appendChild(tr);
+    });
+    t.appendChild(tb);
+    body.appendChild(t);
+    body.appendChild(el("p", "inv-fine", pooled.groups > 1
+      ? "Pooled from " + pooled.groups + " groups (" + pooled.n + " runs) on this device. " + out.lawText + ": " + out.lawBy + "."
+      : "Only your group so far. When other groups run it on this device, their runs join this table. " + out.lawText + ": " + out.lawBy + "."));
+    var row = el("div", "inv-choices");
+    row.appendChild(button("Run it again", "pill-btn", function() { S.phase = "predict"; S.i = 0; S.mine = []; S.predicted = null; render(); }));
+    row.appendChild(button("Remix it", "pill-btn accent", function() { location.hash = "#/create/remix/" + encodeURIComponent(desc.id); }));
+    body.appendChild(row);
+  }
+
+  /* A run finished in the lab. Returns true if it counted. */
+  function run(r) {
+    if (S.phase !== "trials") {
+      if (S.phase === "predict") lab.status("Make your prediction first (on the card), then start trial 1.", "err");
+      return false;
+    }
+    var v = values(S.i), want = WORLDS[v.gravity].g;
+    var ok = Math.abs(r.L - v.length) < 0.006 && (v.gravity === "earth" ? Math.abs(r.g - want) < 0.1 : Math.abs(r.g - want) < 0.01) &&
+      r.ball === ballFor(v.mass).key && r.air === !!v.air;
+    if (!ok) {
+      lab.applyTrial(v);
+      lab.toast("Didn't count", "warn");
+      lab.status("The settings were changed, so that wasn't a fair test. I've put them back: " + trialText(S.i) + ".", "err");
+      return false;
+    }
+    var aim = v.pull, tol = desc.change.key === "pull" ? 4 : 5;
+    if (Math.abs(r.deg - aim) > tol) {
+      lab.toast("Didn't count", "warn");
+      lab.status("You pulled it " + Math.round(r.deg) + "°, but this trial needs about " + Math.round(aim) + "° (" +
+        (desc.change.key === "pull" ? "that's what you're changing" : "kept the same, so it's a fair test") + "). Swing again.", "err");
+      return false;
+    }
+    var measured = desc.measure === "speed" ? r.vmax : r.T;
+    var trial = { group: S.group, value: desc.change.values[S.i], measured: measured, at: Date.now() };
+    S.mine[S.i] = trial;
+    saveTrial(desc.id, trial);
+    S.i++;
+    if (S.i >= desc.change.values.length) {
+      S.phase = "done";
+      lab.toast("All trials done!");
+      lab.status("Done! Read the answer on the card.", "ok");
+    } else {
+      lab.applyTrial(values(S.i));
+      lab.toast("Trial " + S.i + " done");
+      lab.status("That counted: " + measured.toFixed(3) + " " + out.unit + ". Now " + trialText(S.i).replace(/^T/, "t") + ".", "ok");
+    }
+    render();
+    return true;
+  }
+
+  function close() { box.hidden = true; body.textContent = ""; }
+
+  render();
+  return { run: run, close: close, state: S, expected: function(i) { return expected(desc, values(i)); } };
+}

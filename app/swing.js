@@ -14,6 +14,8 @@ import { makePanels } from "./panels.js";
 import { makeHandInput } from "./handinput.js";
 import { makeWorld } from "./worlds.js";
 import { Place } from "./place.js";
+import { makeInvestigation } from "./investigate.js";
+import { ballFor } from "../core/experiment.js";
 
 var R = AR.render;
 var MAX_RUNS = 30;
@@ -33,6 +35,8 @@ export var Swing = {
   saved: false,        // this release's run is already in the table
   runs: [],
   settings: null, skin: null,
+  inv: null,           // a made experiment being run (investigate.js)
+  vmax: 0,             // fastest speed this swing (m/s), at the passes through the middle
 
   loadSettings: function() {
     var s = store.get("swing2", {});
@@ -157,6 +161,7 @@ export var Swing = {
     } else if (ev.type === "released") {
       Sounds.release();
       this.saved = false;
+      this.vmax = 0;
       var deg = Math.abs(ev.angleDeg);
       this.status(deg < 2
         ? "Pull it further to the side before you let go."
@@ -165,6 +170,7 @@ export var Swing = {
   },
   onPass: function(pass, p) {
     if (Math.abs(this.ball.releaseDeg) < 2) return;
+    this.vmax = Math.max(this.vmax, Math.abs(this.ball.omega) * p.L);
     var size = Math.round(this.ball.amplitude(p) * 180 / Math.PI);
     if (pass.swings >= 1 && !this.saved) {
       $("s-status").textContent = "Swing " + pass.swings + " of " + this.settings.swings +
@@ -206,6 +212,50 @@ export var Swing = {
       (this.world.mystery() ? ", so g ≈ " + run.g.toFixed(2) + " m/s²." : ". The formula says " + theory.toFixed(3) + " s.") +
       " Now try a different string, or a bigger or smaller pull!", "ok");
     this.renderResults();
+    if (this.inv) this.inv.run({ T: T, L: p.L, g: p.g, ball: this.settings.ball, air: this.settings.air, deg: run.deg, vmax: this.vmax });
+  },
+
+  /* ---------- running a made experiment ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.inv) self.inv.close();
+    self.inv = makeInvestigation(desc, {
+      applyTrial: function(v) { self.applyTrial(v); },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    // Until the camera (or finger) is on, the start card says what's coming.
+    var note = $("s-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+  },
+  stopInvestigation: function() {
+    if (this.inv) this.inv.close();
+    this.inv = null;
+    $("s-start-inv").hidden = true;
+  },
+  /* Set the pendulum up for one trial: every input's value (core/experiment.js). */
+  applyTrial: function(v) {
+    var s = this.settings, worlds = { earth: "earth", moon: "1.62", mars: "3.71", jupiter: "24.79" };
+    s.gravity = worlds[v.gravity] || "earth";
+    this.world.set(s.gravity);
+    s.ball = ballFor(v.mass).key;
+    this.skin = R.makeBall(s.ball);
+    s.air = !!v.air;
+    $("s-air").checked = s.air;
+    // The screen must be tall enough to show the whole string.
+    var cm = Math.round(v.length * 100);
+    if (cm > this.maxLengthCm()) { s.view = Math.ceil(cm / ((1 - PIVOT.y - 0.06) * 100) * 10 + 1) / 10; $("s-view").value = s.view; }
+    s.lengthCm = cm;
+    $("s-length").value = cm;
+    [["s-gravity", s.gravity], ["s-ball", s.ball]].forEach(function(m) {
+      $(m[0]).querySelectorAll("button").forEach(function(b) { b.setAttribute("aria-checked", b.getAttribute("data-v") === m[1] ? "true" : "false"); });
+    });
+    this.saveSettings();
+    this.showWorld();
+    this.applyLength();
+    this.ballBack();
+    if (!this.live) this.drawIdle();
   },
   /* g from the slope of T₀² vs L through the origin: T₀² = (4π²/g)·L. */
   fitRuns: function() {
@@ -451,6 +501,7 @@ export var Swing = {
       self.status("The ball is still. Grab it and pull it aside.", "");
     });
     $("s-clear").addEventListener("click", function() { self.runs = []; self.renderResults(); });
+    $("s-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     $("s-reveal").addEventListener("click", function() { self.world.reveal(); self.renderResults(); });
     Place.onChange(function() { self.showWorld(); self.showTheory(); });
     document.addEventListener("keydown", function(e) {

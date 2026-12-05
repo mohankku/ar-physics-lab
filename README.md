@@ -324,6 +324,47 @@ wrapped for the app stores (e.g. Capacitor) without a rewrite. The classic page
 Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 <https://mohankku.github.io/physics>.
 
+## Making experiments (in progress: mechanics, the pendulum)
+
+The lab is becoming a platform: **teachers make experiments from a sentence, the lab
+checks them, students remix them, and the class's results pool.** ✏️ *Make an experiment*
+on the home screen (`#/create`).
+
+- **A description, not code.** A teacher's words become an experiment *description*
+  (`core/experiment.js`): plain data naming one checked *part* (for now the pendulum), the one
+  thing changed and its values, what's kept the same, what's measured, a prediction to make
+  first, and steps. The part holds the physics; a description can only choose values. Words
+  are read on the device (`core/prompt.js`: "does a longer string swing slower?", "a pendulum
+  on Mars with a heavier bob", lengths, angles, grades), or by Claude through the school's
+  server (`POST /experiment` on the chat proxy) into the same format.
+- **Checked before anyone runs it**, always on the device (a server's answer is never
+  trusted as checked):
+  - *Physics*: the part's simulation (RK4, the full nonlinear pendulum) against its law at
+    every trial (T = 2π√(L/g)·F(θ), within 0.2%); energy kept with no air and only lost with
+    air; the law's units worked out (a law is an expression tree, computed and dimension-checked);
+    16 extreme corners (shortest/longest string, lightest/heaviest ball, widest pull,
+    weakest/strongest gravity).
+  - *Fair test*: exactly one thing changed, across 3+ values the lab can show (a unit slip
+    like 80 m for 80 cm is caught and explained), everything else kept the same, something
+    measured, a prediction first, and whether the difference will be visible (or, like mass,
+    a surprise: the law says no change at all).
+  - *Safe*: the pendulum is virtual, but words can still send a child to climb, swing a rock
+    from a ceiling fan, put a cord near a neck, use fire, chemicals or mains power; real
+    materials off the safe list need a teacher's OK.
+  - *Right for the age*: the part and the maths suit the grades (younger classes see the
+    pattern, not the formula), reading level (Flesch–Kincaid), no unsuitable words.
+  An idea turned down for safety or age shows only the reasons and offers the same physics,
+  safely.
+- **Run it in the lab.** Swing takes the class through it on the camera picture
+  (`app/investigate.js`): predict first and pick a group (A–F), then one trial per value;
+  the lab sets the pendulum up each time, and a run counts only if it was fair (settings
+  untouched, the pull kept the same). Then the answer, the prediction against it, and every
+  group's runs pooled per value beside what the law says.
+- **Students remix values, never words** (the planet, what changes, which values); the remix
+  remembers what it came from and is checked again.
+- **Not yet:** pooling across devices needs a class server (trials are kept per device now);
+  ramps, throws and drops are the next parts; nothing has been tried with a real class.
+
 ## Layout
 
 ```
@@ -331,6 +372,8 @@ app/                the app (PWA): open app/
   index.html          home screen + the three experiment screens
   app.js              routing (#/, #/catch, #/throw, #/swing), install button, service worker
   reels.js            scroll between experiments like reels: one swipe = one experiment, through the home list
+  create.js           Make an experiment (#/create): a teacher's words → checked description → run, save, remix
+  investigate.js      a made experiment running in Swing: predict, fair trials, the class's pooled results
   home.js             the home screen's subjects: "By subject" rows (swipe, trackpad, arrows or mouse drag), "All", one subject
   catch.js            Catch & drop (core CatchBall)
   throw.js            Throw (core ThrowBall): flight arrows, distance, angle graph
@@ -497,6 +540,14 @@ RK4-integrated nonlinear swing), tracker, both simulations, both triggers, repla
 mapping, frame buffer, calibration, and the test bench's scenes. The camera tests
 need a browser: with the local server running, open <http://localhost:8000/tests/>
 to run everything.
+
+**Make an experiment smoke test (browser).** `tests/create-smoke.html` makes the three
+proof experiments on the device (a fair test of length; a heavier ball on Mars; a rock
+from a ceiling fan, turned down with its reasons), runs the first in Swing (no trial before
+a prediction; a wrong pull or a changed string doesn't count; one trial through the lab's own
+run-saving), pools two groups, and remixes it onto the Moon (checked again; 2 values fail).
+The unit tests (`tests/experiment.test.js`) cover the checker, the prompt reader, remixing,
+pooling, and the server route with Claude's reply faked.
 
 **Chat smoke test (browser).** `tests/chat-smoke.html?headless` chats with all six
 experiments and checks they really changed (worlds, speeds, string, air, ramp surface,

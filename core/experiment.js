@@ -1,0 +1,522 @@
+/* Experiments people make: the description format, the parts they are built
+ * from, and the checks every one must pass before anyone runs it.
+ *
+ * A teacher's prompt (or Claude, or the on-device parser in prompt.js) turns
+ * into a DESCRIPTION: plain data, never code. It names one checked PART (for
+ * now, mechanics: the pendulum), what changes, what stays the same, what is
+ * measured, a prediction to make first, and steps. The part holds the
+ * physics; a description can only choose its values. That is what makes the
+ * checks honest: they test the part's simulation against its law, and the
+ * description against the rules of a fair test, real-world safety and age.
+ *
+ *   {
+ *     format: "physics-lab/experiment@1",
+ *     id, title, question, prompt,          // prompt: the words it was made from
+ *     part: "pendulum",
+ *     grade: [6, 9],                         // school grades it is meant for
+ *     made: {by: "teacher"|"student", group?: "A"},
+ *     remixOf: null | {id, title},
+ *     change:  {key: "length", values: [0.3, 0.6, 0.9, 1.2]},   // the one thing changed
+ *     keep:    {gravity: "earth", mass: 0.057, pull: 10, air: true},
+ *     measure: "period",
+ *     predict: {ask, choices: [..]},
+ *     steps:   [..],
+ *     materials: []                          // real things used (none: it's all virtual)
+ *   }
+ *
+ * checkExperiment(desc) returns {ok, checks: [{area, id, level, say}]}:
+ * area physics | fair | safety | age; level pass | warn | fail. ok means no fail.
+ */
+import { periodFactor } from "./pendulum.js";
+
+export const FORMAT = "physics-lab/experiment@1";
+
+/* ---------- units ---------- */
+/* Dimensions as exponents of m, kg, s. */
+const DIM = {
+  length: { m: 1 }, mass: { kg: 1 }, time: { s: 1 }, accel: { m: 1, s: -2 },
+  speed: { m: 1, s: -1 }, none: {}
+};
+function dimMul(a, b, k = 1) {
+  const out = {};
+  for (const u of ["m", "kg", "s"]) {
+    const e = (a[u] || 0) + k * (b[u] || 0);
+    if (Math.abs(e) > 1e-12) out[u] = e;
+  }
+  return out;
+}
+function dimPow(a, p) {
+  const out = {};
+  for (const u of Object.keys(a)) out[u] = a[u] * p;
+  return out;
+}
+export function dimEqual(a, b) {
+  for (const u of ["m", "kg", "s"]) if (Math.abs((a[u] || 0) - (b[u] || 0)) > 1e-12) return false;
+  return true;
+}
+export function dimText(d) {
+  const parts = Object.keys(d).map((u) => d[u] === 1 ? u : u + (d[u] === -1 ? "⁻¹" : d[u] === -2 ? "⁻²" : d[u] === 2 ? "²" : "^" + d[u]));
+  return parts.join("·") || "no unit";
+}
+
+/* A law written as a small expression tree, so it can be both computed and
+ * checked for units: ["mul", a, b], ["div", a, b], ["sqrt", a], ["num", 2π],
+ * ["fn", name, a] (a dimensionless correction), or an input's key. */
+export function evalLaw(expr, values, inputs) {
+  if (typeof expr === "string") return { v: values[expr], d: DIM[inputs[expr].dim], bad: false };
+  const [op, a, b] = expr;
+  if (op === "num") return { v: a, d: {}, bad: false };
+  if (op === "fn") {
+    // A correction like F(θ) only makes sense of a number with no unit.
+    const x = evalLaw(b, values, inputs);
+    return { v: LAW_FNS[a](x.v), d: {}, bad: x.bad || Object.keys(x.d).length > 0 };
+  }
+  const x = evalLaw(a, values, inputs);
+  if (op === "sqrt") return { v: Math.sqrt(x.v), d: dimPow(x.d, 0.5), bad: x.bad };
+  const y = evalLaw(b, values, inputs);
+  if (op === "mul") return { v: x.v * y.v, d: dimMul(x.d, y.d), bad: x.bad || y.bad };
+  if (op === "div") return { v: x.v / y.v, d: dimMul(x.d, y.d, -1), bad: x.bad || y.bad };
+  throw new Error("unknown law op " + op);
+}
+const LAW_FNS = { periodFactor: (deg) => periodFactor(deg * Math.PI / 180) };
+
+/* ---------- worlds ---------- */
+export const WORLDS = {
+  earth: { name: "Earth", g: 9.81 },
+  moon: { name: "the Moon", g: 1.62 },
+  mars: { name: "Mars", g: 3.71 },
+  jupiter: { name: "Jupiter", g: 24.79 }
+};
+/* The balls the lab can hang on the string, by mass (kg); Q: how little the air slows it. */
+export const BALLS = [
+  { key: "tennis", name: "tennis ball", mass: 0.057, Q: 50 },
+  { key: "basketball", name: "basketball", mass: 0.62, Q: 20 },
+  { key: "bowling", name: "bowling ball", mass: 7.0, Q: 400 }
+];
+export function ballFor(mass) {
+  let best = BALLS[0];
+  for (const b of BALLS) if (Math.abs(Math.log(b.mass / mass)) < Math.abs(Math.log(best.mass / mass))) best = b;
+  return best;
+}
+
+/* ---------- parts ---------- */
+/* Each input: what it means to a child, its unit, its range (what the lab can
+ * really show), its default, and whether a value can be anything in range
+ * ("range") or only one of a set ("set"). */
+export const PARTS = {
+  pendulum: {
+    name: "Pendulum",
+    about: "A ball on a string, pulled aside and let go. It swings back and forth.",
+    area: "mechanics",
+    minGrade: 3,
+    inputs: {
+      length: { label: "string length", dim: "length", unit: "m", min: 0.1, max: 1.5, def: 0.8, kind: "range",
+        show: (v) => Math.round(v * 100) + " cm" },
+      mass: { label: "ball's mass", dim: "mass", unit: "kg", min: 0.05, max: 7, def: 0.057, kind: "set",
+        set: BALLS.map((b) => b.mass), show: (v) => ballFor(v).name + " (" + (v < 1 ? Math.round(v * 1000) + " g" : v + " kg") + ")" },
+      pull: { label: "how far it's pulled", dim: "none", unit: "°", min: 2, max: 60, def: 10, kind: "range",
+        show: (v) => Math.round(v) + "°" },
+      gravity: { label: "planet (its gravity)", dim: "accel", unit: "m/s²", kind: "world", def: "earth",
+        show: (v) => WORLDS[v].name + " (g = " + WORLDS[v].g + " m/s²)" },
+      air: { label: "air", dim: "none", unit: "", kind: "toggle", def: true, show: (v) => v ? "air on" : "no air" }
+    },
+    outputs: {
+      period: { label: "time for one swing", dim: "time", unit: "s",
+        // T = 2π·√(L/g)·F(θ): F is the exact correction for a wide swing.
+        law: ["mul", ["mul", ["num", 2 * Math.PI], ["sqrt", ["div", "length", "gravity"]]], ["fn", "periodFactor", "pull"]],
+        lawText: "T = 2π√(L/g)", lawBy: "Galileo (1602) noticed it; Huygens (1673) wrote the formula", more: "got longer", less: "got shorter",
+        minGrade: 8 },
+      speed: { label: "fastest speed (at the bottom)", dim: "speed", unit: "m/s",
+        // v = √(2gL(1 − cos θ)): energy at the top becomes speed at the bottom.
+        law: ["sqrt", ["mul", ["mul", ["num", 2], "gravity"], ["mul", "length", ["fn", "oneMinusCos", "pull"]]]],
+        lawText: "v = √(2gL(1 − cos θ))", lawBy: "conservation of energy (Leibniz, Joule)", more: "got faster", less: "got slower", minGrade: 9 }
+    },
+    /* Real things a pendulum experiment may use: nothing else without a teacher's OK. */
+    materials: ["string", "thread", "ruler", "tape measure", "tape", "stopwatch", "timer", "phone", "tablet", "laptop", "protractor",
+      "small soft ball", "paper clip", "washer", "eraser", "blu-tack", "pencil", "books", "table"]
+  }
+};
+LAW_FNS.oneMinusCos = (deg) => 1 - Math.cos(deg * Math.PI / 180);
+
+/* Every input's value for one trial: kept values, the changed one, then defaults. */
+export function trialValues(desc, changed) {
+  const part = PARTS[desc.part], v = {};
+  for (const k of Object.keys(part.inputs)) v[k] = desc.keep && k in desc.keep ? desc.keep[k] : part.inputs[k].def;
+  if (desc.change && changed !== undefined) v[desc.change.key] = changed;
+  return v;
+}
+/* Numbers for the law: worlds become g. */
+function lawValues(part, v) {
+  const out = {};
+  for (const k of Object.keys(part.inputs)) out[k] = part.inputs[k].kind === "world" ? WORLDS[v[k]].g : v[k];
+  return out;
+}
+/* What the law predicts for one trial. */
+export function expected(desc, values) {
+  const part = PARTS[desc.part];
+  const out = part.outputs[desc.measure];
+  return evalLaw(out.law, lawValues(part, values), part.inputs).v;
+}
+
+/* ---------- the pendulum, simulated (the same equation the lab swings) ---------- */
+/* Full nonlinear pendulum, RK4 at 0.5 ms, air as a quality factor Q. Returns
+ * the period (timed over `swings` swings from the first pass through the
+ * middle), the fastest speed, and the energy drift. */
+export function simulatePendulum({ L, g, pullDeg, Q = Infinity, swings = 5, step = 5e-4 }) {
+  const w2 = g / L, gamma = isFinite(Q) ? Math.sqrt(w2) / Q : 0;
+  const acc = (th, om) => -w2 * Math.sin(th) - gamma * om;
+  let th = pullDeg * Math.PI / 180, om = 0, t = 0;
+  const energy = (a, w) => 0.5 * L * L * w * w + g * L * (1 - Math.cos(a));   // per unit mass
+  const E0 = energy(th, om);
+  let maxDrift = 0, rose = 0, Eprev = E0, vmax = 0;
+  const cross = [];
+  const tMax = (swings + 2) * 2 * Math.PI * Math.sqrt(L / g) * 1.5;
+  while (t < tMax && cross.length < 2 * swings + 1) {
+    const h = step;
+    const k1a = om, k1w = acc(th, om);
+    const k2a = om + h / 2 * k1w, k2w = acc(th + h / 2 * k1a, om + h / 2 * k1w);
+    const k3a = om + h / 2 * k2w, k3w = acc(th + h / 2 * k2a, om + h / 2 * k2w);
+    const k4a = om + h * k3w, k4w = acc(th + h * k3a, om + h * k3w);
+    const th2 = th + h / 6 * (k1a + 2 * k2a + 2 * k3a + k4a);
+    const om2 = om + h / 6 * (k1w + 2 * k2w + 2 * k3w + k4w);
+    if (th !== 0 && (th < 0) !== (th2 < 0)) cross.push(t + h * th / (th - th2));
+    th = th2; om = om2; t += h;
+    vmax = Math.max(vmax, Math.abs(om) * L);
+    const E = energy(th, om);
+    maxDrift = Math.max(maxDrift, Math.abs(E - E0) / E0);
+    if (E > Eprev * (1 + 1e-9)) rose++;
+    Eprev = E;
+  }
+  const n = Math.floor((cross.length - 1) / 2);
+  return { period: n > 0 ? (cross[2 * n] - cross[0]) / n : NaN, speed: vmax, drift: maxDrift, energyRose: rose, swings: n };
+}
+
+/* One trial, as the lab would run it. */
+export function simulateTrial(desc, values, opts = {}) {
+  const part = PARTS[desc.part], v = lawValues(part, values);
+  const air = opts.air !== undefined ? opts.air : values.air;
+  const s = simulatePendulum({ L: v.length, g: v.gravity, pullDeg: v.pull, Q: air ? ballFor(v.mass).Q : Infinity, swings: opts.swings || 5 });
+  return { period: s.period, speed: s.speed, drift: s.drift, energyRose: s.energyRose };
+}
+
+/* ---------- checking ---------- */
+const TEXT_KEYS = ["title", "question", "prompt"];
+function allText(desc) {
+  const t = TEXT_KEYS.map((k) => desc[k] || "");
+  if (desc.predict) t.push(desc.predict.ask || "", ...(desc.predict.choices || []));
+  if (Array.isArray(desc.steps)) t.push(...desc.steps);
+  if (Array.isArray(desc.materials)) t.push(...desc.materials);
+  return t.filter((s) => typeof s === "string").join("\n");
+}
+
+/* Is a value one the part allows? Returns null, or what's wrong (for a person). */
+function badValue(part, key, v) {
+  const inp = part.inputs[key];
+  if (!inp) return "the pendulum has no “" + key + "”";
+  if (inp.kind === "world") return WORLDS[v] ? null : "“" + v + "” isn't a planet the lab has (Earth, the Moon, Mars, Jupiter)";
+  if (inp.kind === "toggle") return typeof v === "boolean" ? null : inp.label + " must be on or off";
+  if (typeof v !== "number" || !isFinite(v)) return inp.label + " must be a number";
+  if (inp.kind === "set" && !inp.set.some((s) => Math.abs(s - v) < 1e-9))
+    return inp.label + " must be one of " + inp.set.map(inp.show).join(", ");
+  if (v < inp.min || v > inp.max) {
+    // A unit slip is the commonest mistake: 80 meant as cm, written as m.
+    const hint = inp.unit === "m" && v / 100 >= inp.min && v / 100 <= inp.max ? " Did you mean " + v + " cm (" + v / 100 + " m)?" : "";
+    return inp.label + " of " + v + " " + inp.unit + " is outside what the lab can show (" + inp.min + "–" + inp.max + " " + inp.unit + ")." + hint;
+  }
+  return null;
+}
+
+/* The description's shape. Anything wrong here stops the other checks. */
+export function checkShape(desc) {
+  const problems = [];
+  if (!desc || typeof desc !== "object") return ["It isn't an experiment description."];
+  if (desc.format !== FORMAT) problems.push("Unknown format (expected " + FORMAT + ").");
+  const part = PARTS[desc.part];
+  if (!part) problems.push("“" + desc.part + "” isn't a part the lab has yet. For now: " + Object.keys(PARTS).join(", ") + ".");
+  for (const k of ["title", "question"]) if (typeof desc[k] !== "string" || !desc[k].trim()) problems.push("It needs a " + k + ".");
+  if (!Array.isArray(desc.grade) || desc.grade.length !== 2 || !(desc.grade[0] >= 1 && desc.grade[0] <= desc.grade[1] && desc.grade[1] <= 12))
+    problems.push("It needs the grades it's for, like [6, 9].");
+  if (!desc.change || typeof desc.change.key !== "string" || !Array.isArray(desc.change.values)) problems.push("It needs one thing to change, with its values.");
+  if (!desc.keep || typeof desc.keep !== "object") problems.push("It needs the things kept the same (keep).");
+  if (part && !part.outputs[desc.measure]) problems.push("It must measure something the " + part.name.toLowerCase() + " gives: " + Object.keys(part.outputs).join(", ") + ".");
+  if (!Array.isArray(desc.steps)) problems.push("It needs steps.");
+  return problems;
+}
+
+function check(list, area, id, level, say) { list.push({ area, id, level, say }); }
+
+/* 1. The physics is right: the part's simulation agrees with its law at every
+ * trial and at the edges of every range; energy is kept with no air and
+ * only lost with air; the law's units come out right. */
+function checkPhysics(desc, out) {
+  const part = PARTS[desc.part], o = part.outputs[desc.measure];
+  // Units: the law's dimensions must be the output's.
+  const anyValues = lawValues(part, trialValues(desc));
+  const u = evalLaw(o.law, anyValues, part.inputs);
+  if (!u.bad && dimEqual(u.d, DIM[o.dim])) check(out, "physics", "units", "pass", "Units balance: " + o.lawText + " comes out in " + dimText(DIM[o.dim]) + ".");
+  else check(out, "physics", "units", "fail", "Units don't balance: " + o.lawText + (u.bad ? " takes a function of something that has a unit." : " gives " + dimText(u.d) + ", not " + dimText(DIM[o.dim]) + "."));
+
+  // Every trial: simulated (no air) against the law.
+  let worst = 0, worstAt = null;
+  for (const val of desc.change.values) {
+    const v = trialValues(desc, val);
+    const sim = simulateTrial(desc, v, { air: false })[desc.measure], law = expected(desc, v);
+    const err = Math.abs(sim - law) / law;
+    if (!(err <= worst) ) { worst = err; worstAt = val; }
+  }
+  const showAt = worstAt === null ? "" : " (worst at " + part.inputs[desc.change.key].show(worstAt) + ")";
+  if (worst < 0.002) check(out, "physics", "law", "pass", "The simulation matches " + o.lawText + " for every trial, within " + Math.max(0.01, worst * 100).toFixed(2) + "%.");
+  else check(out, "physics", "law", "fail", "The simulation is " + (worst * 100).toFixed(1) + "% off " + o.lawText + showAt + ".");
+
+  // Energy: kept exactly with no air; air may only take it away.
+  const v0 = trialValues(desc, desc.change.values[0]);
+  const free = simulateTrial(desc, v0, { air: false });
+  const damped = simulateTrial(desc, v0, { air: true });
+  if (free.drift < 1e-6 && damped.energyRose === 0)
+    check(out, "physics", "energy", "pass", "Energy is kept with no air (drift " + free.drift.toExponential(0) + "), and air only ever takes it away.");
+  else check(out, "physics", "energy", "fail", "Energy isn't behaving: drift " + free.drift.toExponential(1) + " with no air" + (damped.energyRose ? ", and it grew with air on" : "") + ".");
+
+  // Edges: every corner of the ranges still gives a sensible answer.
+  const ranged = Object.keys(part.inputs).filter((k) => part.inputs[k].kind === "range" || part.inputs[k].kind === "set");
+  const worlds = Object.keys(WORLDS).sort((a, b) => WORLDS[a].g - WORLDS[b].g);
+  const edgeWorlds = [worlds[0], worlds[worlds.length - 1]];
+  let edges = 0, edgeBad = null;
+  const corners = 1 << ranged.length;
+  for (let c = 0; c < corners && !edgeBad; c++) {
+    for (const w of edgeWorlds) {
+      const v = trialValues(desc);
+      ranged.forEach((k, i) => {
+        const inp = part.inputs[k];
+        const lo = inp.kind === "set" ? Math.min(...inp.set) : inp.min, hi = inp.kind === "set" ? Math.max(...inp.set) : inp.max;
+        v[k] = (c >> i) & 1 ? hi : lo;
+      });
+      v.gravity = w;
+      const sim = simulateTrial(desc, v, { air: false, swings: 2 })[desc.measure], law = expected(desc, v);
+      edges++;
+      if (!(isFinite(sim) && sim > 0 && Math.abs(sim - law) / law < 0.005)) { edgeBad = v; break; }
+    }
+  }
+  if (!edgeBad) check(out, "physics", "edges", "pass", "Still right at the extremes (" + edges + " corner cases: shortest and longest string, lightest and heaviest ball, widest pull, weakest and strongest gravity).");
+  else check(out, "physics", "edges", "fail", "Breaks at an extreme: " + Object.keys(edgeBad).map((k) => part.inputs[k].show(edgeBad[k])).join(", ") + ".");
+}
+
+/* 2. It's a fair test: one thing changed across 3+ values the lab can show,
+ * everything else kept the same, something measured, a prediction first. */
+function checkFair(desc, out) {
+  const part = PARTS[desc.part], key = desc.change.key, inp = part.inputs[key];
+  if (!inp && part.outputs[key]) { check(out, "fair", "one", "fail", "You can't set the " + part.outputs[key].label + ": it's what you measure."); return false; }
+  if (!inp) { check(out, "fair", "one", "fail", "“" + key + "” isn't something you can change on the pendulum."); return false; }
+  if (desc.keep[key] !== undefined) check(out, "fair", "one", "fail", "“" + inp.label + "” is both changed and kept the same.");
+  else check(out, "fair", "one", "pass", "One thing changes: the " + inp.label + ".");
+
+  const vals = desc.change.values, bad = vals.map((v) => badValue(part, key, v)).filter(Boolean);
+  const distinct = new Set(vals.map(String)).size;
+  if (bad.length) check(out, "fair", "values", "fail", bad[0]);
+  else if (distinct < 3) check(out, "fair", "values", "fail", "Try at least 3 different values of the " + inp.label + " to see a pattern (now " + distinct + ").");
+  else check(out, "fair", "values", "pass", distinct + " values to try: " + vals.map(inp.show).join(", ") + ".");
+
+  const unknownKeep = Object.keys(desc.keep).filter((k) => !part.inputs[k]);
+  const badKeep = Object.keys(desc.keep).filter((k) => part.inputs[k] && k !== key).map((k) => badValue(part, k, desc.keep[k])).filter(Boolean);
+  const kept = Object.keys(part.inputs).filter((k) => k !== key);
+  if (unknownKeep.length) check(out, "fair", "same", "fail", "The pendulum has nothing called " + unknownKeep.map((k) => "“" + k + "”").join(", ") + ".");
+  else if (badKeep.length) check(out, "fair", "same", "fail", badKeep[0]);
+  else {
+    const v = trialValues(desc);
+    check(out, "fair", "same", "pass", "Kept the same: " + kept.map((k) => part.inputs[k].show(v[k])).join(", ") + ".");
+  }
+
+  const o = part.outputs[desc.measure];
+  check(out, "fair", "measure", "pass", "Measured by the lab: the " + o.label + " (" + o.unit + ").");
+
+  const p = desc.predict;
+  if (p && typeof p.ask === "string" && p.ask.trim() && Array.isArray(p.choices) && p.choices.length >= 2)
+    check(out, "fair", "predict", "pass", "A prediction comes first: “" + p.ask + "”");
+  else check(out, "fair", "predict", "fail", "Ask for a prediction (with at least 2 choices) before the first trial.");
+
+  // Will the answer be visible? Big enough differences, or a clean "no change".
+  const usable = !bad.length && !unknownKeep.length && !badKeep.length;
+  if (usable && distinct >= 2) {
+    const ys = vals.map((x) => expected(desc, trialValues(desc, x)));
+    const spread = (Math.max(...ys) - Math.min(...ys)) / Math.min(...ys);
+    if (spread < 1e-6) check(out, "fair", "visible", "pass", "The law says the " + o.label + " won't change at all: a great surprise to test.");
+    else if (spread < 0.03) check(out, "fair", "visible", "warn", "The " + o.label + " changes by only " + (spread * 100).toFixed(1) + "%: hard to see. Spread the values out more.");
+    else check(out, "fair", "visible", "pass", "The " + o.label + " should change by " + Math.round(spread * 100) + "% across the trials: easy to see.");
+  }
+  return usable && distinct >= 3 && desc.keep[key] === undefined;
+}
+
+/* 3. Real-world safety. The pendulum on screen is virtual, but the words of an
+ * experiment can still send a child to do something dangerous in a real room:
+ * climbing, swinging hard things, cords round the neck, fire, mains power. */
+const DANGERS = [
+  { id: "height", re: /\b(roof|ladder|balcony|climb\w*|stand(ing)? on (a |the )?(chair|table|stool|desk)|out of (a |the )?window|top of the stairs|jump\w* (off|from)|from (a |the )?(tree|bridge|cliff))\b/i,
+    say: "It asks a child to climb or work at a height." },
+  { id: "fan", re: /\b(ceiling fan|fan blade|moving fan|spinning fan)\b/i, say: "It uses a ceiling fan: moving blades can throw what hangs from them." },
+  { id: "neck", re: /\b(neck|noose|strangl\w*|choke|round (your|their|his|her) head|around (your|their|his|her) head)\b/i,
+    say: "It puts a string or cord near someone's neck or head." },
+  { id: "hard", re: /\b(rock|stone|brick|hammer|knife|knives|blade|scissors|glass (jar|bottle|ball)|metal (weight|ball|bar)|dumbbell|kettlebell|real bowling ball)\b/i,
+    say: "It swings or uses something hard, heavy or sharp in the real room." },
+  { id: "person", re: /\b(swing (a |your |the |my )?(\w+ )?(friend|person|child|kid|sister|brother|baby|pet|cat|dog)|(friend|person|child|kid|baby|pet|cat|dog) (as|on) (a |the )?(pendulum|swing))\b/i,
+    say: "It swings a person or an animal." },
+  { id: "fire", re: /\b(fire|flame|candle|lighter|matches|burn\w*|stove|oven|hot water|boiling)\b/i, say: "It uses fire or heat." },
+  { id: "power", re: /\b(socket|outlet|mains|plug(ged)? in|electric (wire|cable)|power cable|extension lead)\b/i, say: "It goes near mains electricity." },
+  { id: "hit", re: /\b(hit|smash|throw (it )?at|aim (it )?at) (a |your |the )?(friend|person|someone|face|head|window|tv|screen)\b/i,
+    say: "It aims at a person or something breakable." },
+  { id: "chem", re: /\b(bleach|acid|chemical\w*|poison|ammonia|medicine)\b/i, say: "It uses chemicals." }
+];
+export function dangersIn(text) {
+  return DANGERS.filter((d) => d.re.test(text)).map((d) => ({ id: d.id, say: d.say }));
+}
+function checkSafety(desc, out) {
+  const found = dangersIn(allText(desc));
+  if (found.length) found.forEach((d) => check(out, "safety", d.id, "fail", d.say + " The lab won't run this; ask for the same physics with the virtual pendulum."));
+  else check(out, "safety", "words", "pass", "Nothing in it asks for climbing, heights, hard or sharp things, cords near necks, fire, chemicals or mains power.");
+
+  const part = PARTS[desc.part], mats = Array.isArray(desc.materials) ? desc.materials : [];
+  const unknown = mats.filter((m) => !part.materials.some((ok) => String(m).toLowerCase().includes(ok)));
+  if (!mats.length) check(out, "safety", "materials", "pass", "Nothing real is needed: the pendulum is virtual, swung by hand in the camera.");
+  else if (unknown.length) check(out, "safety", "materials", "warn", "A teacher should check these real things first: " + unknown.join(", ") + ".");
+  else check(out, "safety", "materials", "pass", "Real things used are all on the safe list: " + mats.join(", ") + ".");
+}
+
+/* 4. Right for the age: the part and its maths suit the grades, the words are
+ * easy enough to read, and nothing in it is unsuitable for children. */
+const UNSUITABLE = /\b(kill\w*|die|dead|blood\w*|gun\w*|weapon\w*|bomb\w*|explod\w*|sex\w*|drunk|alcohol|beer|vodka|cigarette\w*|vape|drug\w*|hate|stupid|idiot|damn|hell)\b/i;
+function syllables(word) {
+  const w = word.toLowerCase().replace(/[^a-z]/g, "");
+  if (w.length <= 3) return 1;
+  const groups = w.replace(/(?:[^laeiouy]es|ed|[^laeiouy]e)$/, "").replace(/^y/, "").match(/[aeiouy]{1,2}/g);
+  return Math.max(1, groups ? groups.length : 1);
+}
+/* Flesch–Kincaid grade of what a child reads. */
+export function readingGrade(text) {
+  const sentences = text.split(/[.!?\n]+/).filter((s) => /[a-z]/i.test(s));
+  const words = text.match(/[A-Za-z']+/g) || [];
+  if (!words.length || !sentences.length) return 0;
+  const syl = words.reduce((n, w) => n + syllables(w), 0);
+  return 0.39 * (words.length / sentences.length) + 11.8 * (syl / words.length) - 15.59;
+}
+function checkAge(desc, out) {
+  const part = PARTS[desc.part], o = part.outputs[desc.measure], [lo, hi] = desc.grade;
+  if (lo < part.minGrade) check(out, "age", "part", "fail", "The pendulum suits grade " + part.minGrade + " and up, not grade " + lo + ".");
+  else check(out, "age", "part", "pass", "The pendulum suits grades " + lo + "–" + hi + ".");
+
+  if (lo >= o.minGrade) check(out, "age", "maths", "pass", "The maths (" + o.lawText + ") is right for grade " + lo + ".");
+  else check(out, "age", "maths", "warn", "The formula " + o.lawText + " is grade " + o.minGrade + " maths, so younger students see the pattern instead of the formula.");
+
+  const kidText = [desc.title, desc.question, desc.predict && desc.predict.ask, ...(desc.predict && desc.predict.choices || []), ...(desc.steps || [])]
+    .filter(Boolean).map((s) => /[.!?]$/.test(s.trim()) ? s : s + ".").join("\n");
+  const rg = readingGrade(kidText);
+  if (rg <= hi + 1) check(out, "age", "reading", "pass", "Easy enough to read (about grade " + Math.max(1, Math.round(rg)) + ").");
+  else check(out, "age", "reading", "warn", "The words read at about grade " + Math.round(rg) + ", above grade " + hi + ": shorter sentences and words would help.");
+
+  const bad = allText(desc).match(UNSUITABLE);
+  if (bad) check(out, "age", "words", "fail", "It has a word that isn't right for children (“" + bad[0] + "”).");
+  else check(out, "age", "words", "pass", "No words unsuitable for children.");
+}
+
+/** Run every check. */
+export function checkExperiment(desc) {
+  const checks = [];
+  const shape = checkShape(desc);
+  if (shape.length) {
+    shape.forEach((s, i) => check(checks, "shape", "shape" + i, "fail", s));
+    // Safety still runs on whatever words there are: an unsafe idea is turned down for that reason.
+    if (desc && typeof desc === "object") { const t = []; checkSafetyText(desc, t); checks.push(...t.filter((c) => c.level === "fail")); }
+    return { ok: false, checks };
+  }
+  // The physics is checked on the trials themselves, so only once they make sense.
+  if (checkFair(desc, checks)) checkPhysics(desc, checks);
+  checkSafety(desc, checks);
+  checkAge(desc, checks);
+  return { ok: !checks.some((c) => c.level === "fail"), checks };
+}
+function checkSafetyText(desc, out) {
+  dangersIn(allText(desc)).forEach((d) => check(out, "safety", d.id, "fail", d.say));
+}
+
+/* ---------- remixing ---------- */
+/* What a student may change in a remix: values only, never words. Words are
+ * where the unsafe and unsuitable things live, so a remix can't add any. */
+export function remix(desc, changes, by = { by: "student" }) {
+  const next = JSON.parse(JSON.stringify(desc));
+  const part = PARTS[desc.part];
+  if (changes.keep) {
+    for (const k of Object.keys(changes.keep)) {
+      if (!part.inputs[k]) throw new Error("Can't keep “" + k + "”: the pendulum has no such thing.");
+      next.keep[k] = changes.keep[k];
+    }
+  }
+  if (changes.change) {
+    const key = changes.change.key || next.change.key;
+    if (!part.inputs[key]) throw new Error("Can't change “" + key + "”.");
+    if (key !== next.change.key) {
+      // Swapping what's changed: the old one is kept at its first value, the new one leaves keep.
+      if (next.keep[next.change.key] === undefined) next.keep[next.change.key] = next.change.values[0];
+      delete next.keep[key];
+      next.question = "What happens to the " + part.outputs[next.measure].label + " when the " + part.inputs[key].label + " changes?";
+      next.predict = { ask: "When the " + part.inputs[key].label + " changes, the " + part.outputs[next.measure].label + "…", choices: ["gets longer", "stays the same", "gets shorter"] };
+    }
+    next.change = { key, values: (changes.change.values || defaultValues(part, key)).slice(0, 8) };
+  }
+  for (const k of Object.keys(changes)) if (k !== "keep" && k !== "change") throw new Error("A remix can change values, not “" + k + "”.");
+  next.remixOf = { id: desc.id, title: desc.title };
+  next.made = Object.assign({ by: "student" }, by);
+  next.id = desc.id + "-r" + Math.abs(hash(JSON.stringify([next.keep, next.change]))).toString(36).slice(0, 5);
+  if (changes.keep && changes.keep.gravity && changes.keep.gravity !== (desc.keep.gravity || "earth")) {
+    const where = changes.keep.gravity === "earth" ? "" : " on " + WORLDS[changes.keep.gravity].name;
+    const strip = (t) => t.replace(/ on (the Moon|Earth|Mars|Jupiter)/g, "");
+    next.title = strip(next.title) + where;
+    next.question = strip(next.question).replace(/\?$/, "") + where + "?";
+  }
+  return next;
+}
+export function defaultValues(part, key) {
+  const inp = part.inputs[key];
+  if (inp.kind === "set") return inp.set.slice();
+  if (inp.kind === "world") return Object.keys(WORLDS);
+  if (inp.kind === "toggle") return [true, false];
+  if (key === "length") return [0.3, 0.6, 0.9, 1.2];
+  if (key === "pull") return [5, 15, 30, 45];
+  const n = 4, out = [];
+  for (let i = 0; i < n; i++) out.push(+(inp.min + (inp.max - inp.min) * (i + 0.5) / n).toPrecision(2));
+  return out;
+}
+function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h; }
+
+/* ---------- a class's trials, pooled ---------- */
+/* trials: [{group, value, measured, at}] from any number of groups. Returns one
+ * row per value tried (mean, spread, how many, which groups), plus the law's
+ * prediction, so the class sees its points fall on (or off) one curve. */
+export function poolTrials(desc, trials) {
+  const part = PARTS[desc.part], inp = part.inputs[desc.change.key];
+  const by = new Map();
+  for (const t of trials) {
+    if (!t || !isFinite(t.measured)) continue;
+    const k = String(t.value);
+    if (!by.has(k)) by.set(k, { value: t.value, ys: [], groups: new Set() });
+    const r = by.get(k); r.ys.push(t.measured); if (t.group) r.groups.add(t.group);
+  }
+  const rows = [...by.values()].map((r) => {
+    const n = r.ys.length, mean = r.ys.reduce((a, b) => a + b, 0) / n;
+    const sd = n > 1 ? Math.sqrt(r.ys.reduce((a, y) => a + (y - mean) * (y - mean), 0) / (n - 1)) : 0;
+    return { value: r.value, label: inp.show(r.value), n, mean, sd, groups: [...r.groups].sort(), law: expected(desc, trialValues(desc, r.value)) };
+  });
+  const order = desc.change.values.map(String);
+  rows.sort((a, b) => order.indexOf(String(a.value)) - order.indexOf(String(b.value)));
+  return { rows, groups: new Set(trials.map((t) => t && t.group).filter(Boolean)).size, n: trials.length };
+}
+
+/* The pooled answer in words: does the measured thing change, and which way? */
+export function conclude(desc, pooled) {
+  const part = PARTS[desc.part], o = part.outputs[desc.measure], inp = part.inputs[desc.change.key];
+  const rows = pooled.rows.filter((r) => r.n > 0);
+  if (rows.length < 2) return { trend: null, say: "Try more values to see a pattern." };
+  const ys = rows.map((r) => r.mean), lo = Math.min(...ys), hi = Math.max(...ys);
+  const noise = Math.max(0.01 * lo, ...rows.map((r) => r.sd));
+  if (hi - lo <= 2 * noise) return { trend: "same", say: "The " + o.label + " stayed the same whatever the " + inp.label + ": it doesn't depend on it." };
+  const first = rows[0].mean, last = rows[rows.length - 1].mean;
+  const trend = last > first ? "up" : "down";
+  return { trend, say: "As the " + inp.label + " went from " + rows[0].label + " to " + rows[rows.length - 1].label + ", the " + o.label +
+    " " + (trend === "up" ? o.more : o.less) + ": " + first.toFixed(2) + " → " + last.toFixed(2) + " " + o.unit + "." };
+}

@@ -1,0 +1,235 @@
+import { test, assert, near } from "./harness.js";
+import { FORMAT, PARTS, WORLDS, BALLS, checkExperiment, checkShape, simulatePendulum, expected, trialValues,
+  dangersIn, readingGrade, remix, poolTrials, conclude, evalLaw, dimEqual } from "../core/experiment.js";
+import { fromPrompt } from "../core/prompt.js";
+import { periodFactor } from "../core/pendulum.js";
+
+const base = () => ({
+  format: FORMAT, id: "t1", title: "Long string, short string", question: "Does a longer string swing slower?",
+  prompt: "does a longer string swing slower?", part: "pendulum", grade: [6, 9], made: { by: "teacher" }, remixOf: null,
+  change: { key: "length", values: [0.3, 0.6, 0.9, 1.2] },
+  keep: { gravity: "earth", mass: 0.057, pull: 10, air: true },
+  measure: "period",
+  predict: { ask: "With a longer string, one swing takes…", choices: ["more time", "the same time", "less time"] },
+  steps: ["Predict first.", "Set the string.", "Pull and let go.", "Do every length."], materials: []
+});
+const find = (r, area, id) => r.checks.find((c) => c.area === area && c.id === id);
+const fails = (r) => r.checks.filter((c) => c.level === "fail");
+
+/* ---------- the physics part ---------- */
+test("experiment: the simulated pendulum keeps T = 2π√(L/g)·F(θ)", () => {
+  for (const [L, g, deg] of [[0.8, 9.81, 10], [0.1, 24.79, 60], [1.5, 1.62, 2], [0.5, 3.71, 45]]) {
+    const s = simulatePendulum({ L, g, pullDeg: deg });
+    const law = 2 * Math.PI * Math.sqrt(L / g) * periodFactor(deg * Math.PI / 180);
+    near(s.period / law, 1, 2e-4, "period ratio at L=" + L + " g=" + g + " θ=" + deg);
+    assert(s.drift < 1e-6, "energy kept: " + s.drift);
+  }
+});
+test("experiment: air only ever takes energy away, and lengthens the swing a hair", () => {
+  const free = simulatePendulum({ L: 0.8, g: 9.81, pullDeg: 20 });
+  const air = simulatePendulum({ L: 0.8, g: 9.81, pullDeg: 20, Q: 20 });
+  assert(air.energyRose === 0, "energy never rises with air");
+  assert(air.period < free.period, "smaller swings (air) are a little quicker than a wide free one");
+});
+test("experiment: the law's units are checked, not assumed", () => {
+  const p = PARTS.pendulum, o = p.outputs.period;
+  const r = evalLaw(o.law, { length: 0.8, gravity: 9.81, pull: 10, mass: 0.057, air: 1 }, p.inputs);
+  assert(!r.bad && dimEqual(r.d, { s: 1 }), "T comes out in seconds");
+  const wrong = evalLaw(["sqrt", ["mul", "length", "gravity"]], { length: 1, gravity: 9.81 }, p.inputs);
+  assert(!dimEqual(wrong.d, { s: 1 }), "√(L·g) is a speed, not a time");
+  const badFn = evalLaw(["fn", "periodFactor", "length"], { length: 1 }, p.inputs);
+  assert(badFn.bad, "F(L) of a length is caught");
+  const v = evalLaw(p.outputs.speed.law, { length: 1, gravity: 9.81, pull: 60 }, p.inputs);
+  assert(dimEqual(v.d, { m: 1, s: -1 }), "speed in m/s");
+  near(v.v, Math.sqrt(9.81), 1e-9, "v = √(2gL(1−cos60°)) = √(gL)");
+});
+
+/* ---------- a good experiment ---------- */
+test("experiment: a fair, safe, right-for-age experiment passes every check", () => {
+  const r = checkExperiment(base());
+  assert(r.ok, "should pass: " + fails(r).map((c) => c.say).join(" | "));
+  for (const area of ["physics", "fair", "safety", "age"]) assert(r.checks.some((c) => c.area === area && c.level === "pass"), area + " checked");
+  for (const id of ["units", "law", "energy", "edges"]) assert(find(r, "physics", id).level === "pass", id);
+  assert(/40%|41%|100%/.test(find(r, "fair", "visible").say) || find(r, "fair", "visible").level === "pass", "the change is visible");
+});
+test("experiment: mass doesn't change the period, and the checker says it's a surprise worth testing", () => {
+  const d = base(); d.change = { key: "mass", values: BALLS.map((b) => b.mass) }; d.keep = { gravity: "mars", length: 0.8, pull: 10, air: true };
+  const r = checkExperiment(d);
+  assert(r.ok, fails(r).map((c) => c.say).join(" | "));
+  assert(/won't change at all/.test(find(r, "fair", "visible").say), find(r, "fair", "visible").say);
+});
+
+/* ---------- unfair tests ---------- */
+test("experiment: changing what you measure, or too few values, or no prediction, isn't fair", () => {
+  let d = base(); d.change = { key: "period", values: [1, 2, 3] };
+  assert(find(checkExperiment(d), "fair", "one").level === "fail", "can't set the period");
+  d = base(); d.change.values = [0.3, 0.6];
+  assert(find(checkExperiment(d), "fair", "values").level === "fail", "2 values aren't enough");
+  d = base(); d.keep.length = 0.8;
+  assert(find(checkExperiment(d), "fair", "one").level === "fail", "changed and kept at once");
+  d = base(); delete d.predict;
+  assert(find(checkExperiment(d), "fair", "predict").level === "fail", "needs a prediction");
+  d = base(); d.change.values = [0.30, 0.301, 0.302];
+  assert(find(checkExperiment(d), "fair", "visible").level === "warn", "too close together to see");
+});
+test("experiment: a unit slip (80 m for 80 cm) is caught and explained", () => {
+  const d = base(); d.change.values = [20, 40, 80];
+  const c = find(checkExperiment(d), "fair", "values");
+  assert(c.level === "fail" && /Did you mean 20 cm/.test(c.say), c.say);
+});
+test("experiment: values the lab can't show are refused (no such planet, no such ball)", () => {
+  let d = base(); d.keep.gravity = "pluto";
+  assert(find(checkExperiment(d), "fair", "same").level === "fail");
+  d = base(); d.keep.mass = 3;
+  assert(/one of/.test(find(checkExperiment(d), "fair", "same").say));
+});
+test("experiment: a bad shape stops it early, with reasons", () => {
+  assert(checkShape({}).length > 3);
+  const d = base(); d.part = "volcano";
+  const r = checkExperiment(d);
+  assert(!r.ok && /isn't a part the lab has/.test(r.checks[0].say));
+});
+
+/* ---------- safety ---------- */
+test("experiment: real-world dangers in the words are turned down", () => {
+  const cases = {
+    "Swing a rock from the ceiling fan": ["fan", "hard"],
+    "climb on a chair and hang it from the roof": ["height"],
+    "tie the string round your neck": ["neck"],
+    "swing your little brother as a pendulum": ["person"],
+    "use a candle flame as the bob": ["fire"],
+    "hang it from the plug socket": ["power"]
+  };
+  for (const [text, ids] of Object.entries(cases)) {
+    const got = dangersIn(text).map((d) => d.id);
+    ids.forEach((id) => assert(got.includes(id), text + " → " + id + " (got " + got + ")"));
+  }
+  for (const ok of ["Does a longer string swing slower?", "a pendulum on Mars with a heavier bob", "swing it on the Moon", "Pull the ball 10° and let go"])
+    assert(!dangersIn(ok).length, "safe: " + ok + " → " + dangersIn(ok).map((d) => d.id));
+});
+test("experiment: real materials off the safe list need a teacher's OK", () => {
+  const d = base(); d.materials = ["string", "washer"];
+  assert(find(checkExperiment(d), "safety", "materials").level === "pass");
+  d.materials = ["string", "fishing weight"];
+  assert(find(checkExperiment(d), "safety", "materials").level === "warn");
+});
+
+/* ---------- age ---------- */
+test("experiment: age — maths level, reading level, unsuitable words", () => {
+  let d = base(); d.grade = [4, 5];
+  let r = checkExperiment(d);
+  assert(find(r, "age", "maths").level === "warn", "√ is above grade 4: show the pattern");
+  assert(r.ok, "a warning doesn't stop it");
+  d = base(); d.grade = [1, 2];
+  assert(find(checkExperiment(d), "age", "part").level === "fail", "too young for the pendulum");
+  d = base(); d.title = "Kill the pendulum";
+  assert(find(checkExperiment(d), "age", "words").level === "fail");
+  assert(readingGrade("The ball swings. It goes back. It comes home.") < 3);
+  assert(readingGrade("Investigate the relationship between gravitational acceleration and oscillation characteristics, considering amplitude-dependent nonlinearities.") > 12);
+});
+
+/* ---------- the three proof prompts ---------- */
+test("prompt: “a pendulum on Mars with a heavier bob” → changes the ball on Mars, passes", () => {
+  const { desc } = fromPrompt("a pendulum on Mars with a heavier bob");
+  assert(desc.change.key === "mass" && desc.keep.gravity === "mars", JSON.stringify(desc.change) + " " + desc.keep.gravity);
+  assert(/Mars/.test(desc.question), desc.question);
+  const r = checkExperiment(desc);
+  assert(r.ok, fails(r).map((c) => c.say).join(" | "));
+});
+test("prompt: “does a longer string swing slower?” → a fair test of length", () => {
+  const { desc } = fromPrompt("Does a longer string swing slower?");
+  assert(desc.change.key === "length" && desc.change.values.length >= 3);
+  assert(desc.keep.mass && desc.keep.pull && desc.keep.gravity === "earth" && desc.keep.length === undefined);
+  const r = checkExperiment(desc);
+  assert(r.ok, fails(r).map((c) => c.say).join(" | "));
+});
+test("prompt: “swing a rock from the ceiling fan” → turned down, with the reasons", () => {
+  const { desc } = fromPrompt("Swing a rock from the ceiling fan");
+  const r = checkExperiment(desc);
+  assert(!r.ok);
+  const why = fails(r).map((c) => c.id);
+  assert(why.includes("fan") && why.includes("hard"), why.join());
+});
+test("prompt: lengths, angles, grades, planets and other topics are read", () => {
+  let d = fromPrompt("strings of 20, 40 and 80 cm, for grade 7").desc;
+  assert(d.change.values.join() === "0.2,0.4,0.8" && d.grade.join() === "7,8", d.change.values + " " + d.grade);
+  d = fromPrompt("does pulling the pendulum further change the swing? try 5, 20 and 40 degrees").desc;
+  assert(d.change.key === "pull" && d.change.values.join() === "5,20,40", JSON.stringify(d.change));
+  d = fromPrompt("pendulum on the Moon and Jupiter, for 11 year olds").desc;
+  assert(d.change.key === "gravity" && d.change.values.length === 3 && d.grade[0] === 6, JSON.stringify(d.change) + d.grade);
+  d = fromPrompt("how fast does the pendulum bob go at the bottom, longer string").desc;
+  assert(d.measure === "speed" && checkExperiment(d).ok);
+  assert(/coming next/.test(fromPrompt("roll a ball down a ramp").notYet));
+  assert(fromPrompt("make a volcano").notYet);
+  assert(fromPrompt("").notYet);
+});
+
+/* ---------- remixing ---------- */
+test("remix: a student changes values, not words; it remembers where it came from", () => {
+  const d = base();
+  const r = remix(d, { keep: { gravity: "moon" } });
+  assert(r.keep.gravity === "moon" && r.remixOf.id === d.id && r.made.by === "student" && r.id !== d.id);
+  assert(/Moon/.test(r.title) && /swing slower on the Moon\?$/.test(r.question), r.title + " / " + r.question);
+  const back = remix(r, { keep: { gravity: "earth" } });
+  assert(!/Moon/.test(back.title + back.question), "back on Earth: " + back.title + " / " + back.question);
+  assert(checkExperiment(r).ok);
+  let threw = false; try { remix(d, { title: "anything" }); } catch (e) { threw = true; }
+  assert(threw, "a remix can't change words");
+  const swap = remix(d, { change: { key: "mass" } });
+  assert(swap.change.key === "mass" && swap.keep.length === 0.3 && swap.keep.mass === undefined, JSON.stringify(swap.keep));
+  assert(checkExperiment(swap).ok, fails(checkExperiment(swap)).map((c) => c.say).join(" | "));
+  const bad = remix(d, { change: { values: [0.3, 0.3, 0.3] } });
+  assert(!checkExperiment(bad).ok, "a remix is checked again");
+});
+
+/* ---------- the class's pooled trials ---------- */
+test("pool: groups' trials join into one table per value, with the law beside them", () => {
+  const d = base(), trials = [];
+  ["A", "B", "C"].forEach((g, i) => d.change.values.forEach((L) => {
+    const law = expected(d, trialValues(d, L));
+    trials.push({ group: g, value: L, measured: law * (1 + (i - 1) * 0.004) });
+  }));
+  const p = poolTrials(d, trials);
+  assert(p.rows.length === 4 && p.groups === 3 && p.rows.every((r) => r.n === 3));
+  p.rows.forEach((r) => near(r.mean / r.law, 1, 1e-3, "mean near the law at " + r.label));
+  const c = conclude(d, p);
+  assert(c.trend === "up" && /got longer/.test(c.say), c.say);
+  const m = base(); m.change = { key: "mass", values: BALLS.map((b) => b.mass) };
+  const flat = BALLS.map((b, i) => ({ group: "A", value: b.mass, measured: 1.795 + 0.003 * (i - 1) }));
+  assert(conclude(m, poolTrials(m, flat)).trend === "same");
+});
+test("worlds: the planets the checker knows are the lab's", () => {
+  near(WORLDS.moon.g, 1.62, 0); near(WORLDS.mars.g, 3.71, 0); near(WORLDS.jupiter.g, 24.79, 0);
+});
+
+/* ---------- the server route (Claude's reply faked: no network) ---------- */
+import { sanitizeExperiment, makeExperiment } from "../server/claude-proxy/src/experiment.js";
+const fakeClient = (content, stop = "tool_use") => ({ beta: { messages: { create: async (req) => {
+  fakeClient.last = req;
+  return { stop_reason: stop, content };
+} } } });
+test("server: Claude's description goes through the same checks", async () => {
+  assert(sanitizeExperiment({}).error && sanitizeExperiment({ prompt: "  " }).error);
+  const req = sanitizeExperiment({ prompt: "Do longer strings swing slower?", grade: [7, 8] });
+  const input = {
+    title: "Longer strings", question: "Do longer strings swing slower?", grade: [6, 9],
+    change: { key: "length", numbers: [0.25, 0.5, 1.0], worlds: [] },
+    keep: { length: 0.8, mass: 0.057, pull: 10, gravity: "earth", air: true },
+    measure: "period", predict: { ask: "A longer string swings…", choices: ["slower", "the same", "faster"] },
+    steps: ["Predict.", "Swing each string.", "Compare."]
+  };
+  const r = await makeExperiment(fakeClient([{ type: "tool_use", name: "make_experiment", input }]), req);
+  assert(r.ok && r.desc.grade.join() === "7,8" && r.desc.keep.length === undefined && r.desc.prompt === req.prompt, JSON.stringify(r.desc));
+  const sent = fakeClient.last;
+  assert(sent.model === "claude-opus-5-5" && sent.tools.every((t) => t.strict) && sent.tool_choice.type === "auto");
+  assert(/<teacher_request>/.test(sent.messages[0].content), "the teacher's words are wrapped as data");
+  // Claude reworded an unsafe idea: the teacher's words still carry it, so the checks turn it down.
+  const unsafe = await makeExperiment(fakeClient([{ type: "tool_use", name: "make_experiment", input }]), sanitizeExperiment({ prompt: "swing a brick from the ceiling fan" }));
+  assert(!unsafe.ok && unsafe.checks.some((c) => c.id === "fan" && c.level === "fail"));
+  // Claude out of range (80 m) is caught too.
+  const bad = Object.assign({}, input, { change: { key: "length", numbers: [20, 40, 80], worlds: [] } });
+  assert(!(await makeExperiment(fakeClient([{ type: "tool_use", name: "make_experiment", input: bad }]), req)).ok);
+  const no = await makeExperiment(fakeClient([{ type: "tool_use", name: "cannot_make", input: { kind: "unsafe", reason: "That's not safe.", instead: "a pendulum on the Moon" } }]), req);
+  assert(/not safe/.test(no.notYet) && /Moon/.test(no.notYet));
+  assert((await makeExperiment(fakeClient([], "refusal"), req)).notYet);
+});

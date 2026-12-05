@@ -10,8 +10,12 @@
  * Request:  {experiment, audience: "school"|"engineer", title, about, state, params: [{key, label, type,
  *            options?: [{value, label}], unit?, min?, max?}], messages: [{role, content}]}
  * Response: {text, settings: {key: value}}  or  {error}
+ *
+ * POST /experiment makes a checked experiment from a teacher's words
+ * (see experiment.js).
  */
 import Anthropic from "@anthropic-ai/sdk";
+import { sanitizeExperiment, makeExperiment } from "./experiment.js";
 
 const MODEL = "claude-opus-5-5";
 const MAX_MESSAGES = 12;
@@ -35,12 +39,13 @@ export default {
 
     let body;
     try { body = await request.json(); } catch { return json({ error: "Bad JSON" }, 400, cors); }
-    const req = sanitize(body);
+    const making = new URL(request.url).pathname.replace(/\/+$/, "").endsWith("/experiment");
+    const req = making ? sanitizeExperiment(body) : sanitize(body);
     if (req.error) return json({ error: req.error }, 400, cors);
 
     const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
     try {
-      return json(await converse(client, req), 200, cors);
+      return json(making ? await makeExperiment(client, req) : await converse(client, req), 200, cors);
     } catch (err) {
       if (err instanceof Anthropic.RateLimitError) return json({ error: "Lots of questions right now: try again in a minute." }, 429, cors);
       if (err instanceof Anthropic.APIConnectionError) return json({ error: "Couldn't reach the AI service." }, 502, cors);

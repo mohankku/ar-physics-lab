@@ -39,7 +39,10 @@
           <p>Real experiments with your camera and your hands.</p>
         </div>
       </div>
-      <button class="install-btn" id="btn-install" type="button" hidden>Install app</button>
+      <div class="home-actions">
+        <a class="make-btn" href="#/create">✏️ Make an experiment</a>
+        <button class="install-btn" id="btn-install" type="button" hidden>Install app</button>
+      </div>
     </header>
 
     <main class="cards">
@@ -470,6 +473,38 @@
     </footer>
   </section>
 
+  <!-- ============ Make an experiment (teachers create, students remix) ============ -->
+  <section class="screen home make" id="screen-create" aria-label="Make an experiment" hidden>
+    <header class="home-head">
+      <div class="brand">
+        <a class="round-btn flat" href="#/" aria-label="Back to experiments"><svg class="ic"><use href="#i-back"/></svg></a>
+        <div>
+          <h1>Make an experiment</h1>
+          <p>Teachers describe it. The lab checks it before anyone runs it. Students remix it.</p>
+        </div>
+      </div>
+    </header>
+    <main class="make-main">
+      <form class="make-form" id="mk-form">
+        <label class="make-label" for="mk-prompt">What should the class find out?</label>
+        <textarea id="mk-prompt" rows="3" maxlength="600" placeholder="Does a longer string swing slower?"></textarea>
+        <div class="make-row">
+          <label class="make-grades">Grades <select id="mk-lo" aria-label="From grade"></select> to <select id="mk-hi" aria-label="To grade"></select></label>
+          <button class="pill-btn accent" type="submit" id="mk-go">Make it</button>
+        </div>
+        <div class="make-try" id="mk-try"><span>Try:</span></div>
+        <p class="make-fine" id="mk-source"></p>
+        <p class="make-fine">For now: mechanics, with the pendulum. Ramps, throws and drops come next.</p>
+      </form>
+      <p class="make-msg" id="mk-msg" role="status" hidden></p>
+      <article class="make-card" id="mk-card" aria-live="polite" hidden></article>
+      <section class="make-lib" id="mk-lib" hidden>
+        <h2>Your class's experiments</h2>
+        <ul id="mk-list"></ul>
+      </section>
+    </main>
+  </section>
+
   <!-- ============ Experiment 1: Catch & drop ============ -->
   <section class="screen exp" id="screen-catch" aria-label="Catch and drop" hidden>
     <div class="exp-main">
@@ -757,8 +792,14 @@
 
         <div class="toast" id="s-toast" aria-live="polite"></div>
 
+        <div class="inv" id="s-inv" aria-label="Your experiment" hidden>
+          <div class="inv-head"><b id="s-inv-q"></b><button class="inv-x" id="s-inv-x" type="button" aria-label="Stop this experiment"><svg class="ic"><use href="#i-close"/></svg></button></div>
+          <div id="s-inv-body"></div>
+        </div>
+
         <div class="start-card" id="s-start">
           <h2>Swing</h2>
+          <p class="start-inv" id="s-start-inv" hidden></p>
           <ol class="steps">
             <li><span>✊</span>Make a fist on the ball to grab it</li>
             <li><span>↔️</span>Pull it to the side</li>
