@@ -132,8 +132,7 @@ ScreenView.prototype.start = function() {
     self.drag = { x: e.clientX, y: e.clientY };
   };
   this.onUp = function() { self.drag = null; };
-  // Zoom is a pinch (ctrl + wheel); a plain scroll moves to the next experiment (reels.js).
-  this.onWheel = function(e) { if (!e.ctrlKey) return; e.preventDefault(); self.dist = Math.max(0.35, Math.min(1.6, self.dist * Math.exp(Math.max(-0.1, Math.min(0.1, e.deltaY * 0.01))))); };
+  this.onWheel = function(e) { e.preventDefault(); self.dist = Math.max(0.35, Math.min(1.6, self.dist * (e.deltaY > 0 ? 1.08 : 0.93))); };
   c.addEventListener("pointerdown", this.onDown); c.addEventListener("pointermove", this.onMove);
   c.addEventListener("pointerup", this.onUp); c.addEventListener("pointercancel", this.onUp);
   c.addEventListener("wheel", this.onWheel, { passive: false });
