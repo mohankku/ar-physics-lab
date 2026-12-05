@@ -303,9 +303,22 @@ WORDS.fill = {
     : (measure === "volume" ? { q: "Which holds more water: the cone or the sphere", t: "Cone or sphere" } : { q: "How many cones, and how many spheres, fill the cylinder", t: "Archimedes' tombstone" }),
   hand: () => "Fill it at the tap and pour it into the cylinder until the cylinder is full."
 };
+WORDS.molecule = {
+  match: /\b(molecules?|ethane|ethene|ethyne|ethylene|acetylene|double bonds?|triple bonds?|bond angles?|vsepr|carbons?|chemical bonds?)\b/i,
+  prefix: "mol", main: "angle",
+  measureOf: () => "angle",
+  timing: "The lab measures the angle at a carbon.",
+  compare: { link: /./ },
+  cues: {},
+  first: "link",
+  keep: {},
+  wording: {},
+  wordFor: () => ({ q: "Do double and triple bonds change a molecule's shape", t: "Single, double, triple" }),
+  hand: () => "Build the molecule shown: two carbons, the bond between them, hydrogens on every free bond."
+};
 /* Which part's words are looked for first: the most particular first
  * ("a satellite is always falling" is an orbit, not a drop). */
-const ORDER = ["reaction", "orbit", "coil", "heart", "lens", "tube", "fill", "prism", "light", "ramp", "projectile", "drop", "pendulum"];
+const ORDER = ["molecule", "reaction", "orbit", "coil", "heart", "lens", "tube", "fill", "prism", "light", "ramp", "projectile", "drop", "pendulum"];
 const OTHER = [
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];

@@ -2260,8 +2260,14 @@
           <button class="pill-btn" id="mol-plan-x" type="button">✕ Close</button>
         </div>
 
+        <div class="inv" id="mol-inv" aria-label="Your experiment" hidden>
+          <div class="inv-head"><b id="mol-inv-q"></b><button class="inv-x" id="mol-inv-x" type="button" aria-label="Stop this experiment"><svg class="ic"><use href="#i-close"/></svg></button></div>
+          <div id="mol-inv-body"></div>
+        </div>
+
         <div class="start-card" id="mol-start">
           <h2>Build a molecule</h2>
+          <p class="start-inv" id="mol-start-inv" hidden></p>
           <p class="lead">Pinch atoms out of the tray and bring them together to bond. Hydrogen makes 1 bond, oxygen 2, nitrogen 3, carbon 4. Pinch a bond to make it double; pull an end atom away to break it off. Choose a question:</p>
           <div class="q-questions" id="mol-questions"></div>
           <div class="by-row"><span>Build with</span>

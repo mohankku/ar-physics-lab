@@ -604,3 +604,18 @@ test("fill: sliced and poured, a cone fills its cylinder in 3 and a sphere in 1�
   const v = fromPrompt("How much water does a sphere hold as it gets bigger?").desc;
   assert(v.measure === "volume" && v.keep.shape === "sphere" && /bigger sphere/.test(v.question) && checkExperiment(v).ok, v.question);
 });
+
+/* ---------- the fourteenth part: two carbons ---------- */
+import { simulateSpread } from "../core/experiment.js";
+test("molecule: equal electron pairs pushing apart settle at 180°, 120° and 109.47°; single, double, triple", () => {
+  near(simulateSpread(2).angle, 180, 1e-6, "two pairs");
+  near(simulateSpread(3).angle, 120, 1e-6, "three pairs");
+  near(simulateSpread(4).angle, Math.acos(-1 / 3) * 180 / Math.PI, 1e-6, "four pairs");
+  assert(simulateSpread(4).drift < 1e-9, "every angle the same");
+  const d = fromPrompt("Do double and triple bonds change the shape of a molecule?").desc;
+  const c = checkExperiment(d);
+  assert(d.part === "molecule" && d.change.values.join() === "single,double,triple" && c.ok, JSON.stringify(c.checks.filter((x) => x.level === "fail")));
+  assert(c.checks.some((x) => x.id === "same" && /Nothing else to keep/.test(x.say)));
+  const k = conclude(d, poolTrials(d, d.change.values.map((v) => ({ group: "A", value: v, measured: expected(d, trialValues(d, v)) }))));
+  assert(k.trend === "least:single" && /biggest with a triple bond/.test(k.say), k.say);
+});

@@ -108,8 +108,13 @@ export const PRISM_GLASS = {
 };
 export const LIGHT_COLOURS = { red: 650, orange: 600, yellow: 580, green: 530, blue: 470, violet: 410 };
 export const PRISM_APEX = 60;
+/* Two carbons, and the bond between them: how many directions each carbon's electrons point. */
+export const LINK_DOMAINS = { single: 4, double: 3, triple: 2 };
+export const LINK_MOLECULE = { single: { f: "C2H6", name: "ethane" }, double: { f: "C2H4", name: "ethene" }, triple: { f: "C2H2", name: "ethyne" } };
 const LAW_FNS = {
   periodFactor: (deg) => periodFactor(deg * RAD),
+  // Equal electron domains spread as far apart as they can: 4 → a tetrahedron, 3 → a flat triangle, 2 → a line.
+  spread: (_, link) => ({ 4: Math.acos(-1 / 3) / RAD, 3: 120, 2: 180 })[LINK_DOMAINS[link]],
   sin: (deg) => Math.sin(deg * RAD), asin: (x) => Math.abs(x) <= 1 ? Math.asin(x) / RAD : NaN, sin2: (deg) => Math.sin(2 * deg * RAD), sinSq: (deg) => Math.pow(Math.sin(deg * RAD), 2),
   // The share of g a ball gets down a slope of this surface: 5/7·(sinθ − k·cosθ) rolling, sinθ − μ·cosθ sliding.
   rampShare: (deg, surface) => rampAccel(1, deg, SURFACES[surface]).a,
@@ -531,6 +536,30 @@ export const PARTS = {
     },
     materials: ["ruler", "metre ruler", "meter stick", "phone", "tablet", "laptop", "table", "chair"]
   },
+  molecule: {
+    name: "Two carbons", noun: "molecule",
+    about: "Two carbon atoms joined by a single, double or triple bond, with hydrogens on every other bond: ethane, ethene and ethyne. Build each one by hand and measure the angle at a carbon.",
+    area: "chemistry",
+    minGrade: 6,
+    lab: "molecule",
+    hand: null, handTol: 0,
+    action: "Build the molecule: two carbons, the bond between them made single, double or triple (pinch it), and hydrogens on every free bond.",
+    inputs: {
+      link: { label: "bond between the carbons", dim: "none", kind: "pick", def: "single", options: ["single", "double", "triple"], values: ["single", "double", "triple"], prep: "with",
+        show: (v) => "a " + v + " bond (" + LINK_MOLECULE[v].name + ")" }
+    },
+    outputs: {
+      angle: { label: "angle H–C–C", ask: "the angle at a carbon", smallest: "makes the narrowest angle at a carbon", dim: "none", unit: "°",
+        law: ["fn", "spread", ["num", 0], "link"],
+        lawText: "electron pairs spread as far apart as they can: 4 directions → 109.5°, 3 → 120°, 2 → 180°",
+        lawBy: "Sidgwick and Powell (1940), Gillespie and Nyholm (1957): electron pairs repel, so molecules take the shape that keeps them farthest apart",
+        more: "got wider", less: "got narrower", minGrade: 9 }
+    },
+    energyLead: "Every direction is equal",
+    energyText: "the electron pairs, pushing apart on a sphere, settle with every angle between them the same.",
+    materials: ["modelling clay", "play dough", "toothpicks", "cocktail sticks", "marshmallows", "gumdrops", "molecule kit", "paper", "phone", "tablet"],
+    simulate: (v, raw) => simulateSpread(LINK_DOMAINS[raw.link])
+  },
   fill: {
     name: "Cone, sphere and cylinder", noun: "glass solids",
     about: "A glass cone, sphere and cylinder, all as wide as each other and as tall as they are wide. Fill the cone or the sphere at the tap and pour it into the cylinder until it's full: Archimedes' tombstone.",
@@ -876,6 +905,28 @@ export function tracePrism({ angle, nm, material }) {
 }
 export function simulatePrism(o) { const r = tracePrism(o); return { dev: r.dev, drift: r.drift, energyRose: 0 }; }
 
+/* ---------- electron pairs pushing apart ---------- */
+/* n equal electron pairs on a sphere round the atom, each pushing every
+ * other away (strength ∝ 1/distance²), moved a little at a time until they
+ * settle. The angle between two of them is the bond angle; with equal
+ * pairs every angle between them must come out the same. */
+export function simulateSpread(n) {
+  let d = [];
+  for (let i = 0; i < n; i++) { const z = 1 - 2 * (i + 0.5) / n, r = Math.sqrt(1 - z * z), t = i * 2.399963 + 0.4; d.push([r * Math.cos(t), r * Math.sin(t), z]); }
+  for (let it = 0; it < 4000; it++) {
+    const g = d.map(() => [0, 0, 0]);
+    for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) if (i !== j) {
+      const v = [d[i][0] - d[j][0], d[i][1] - d[j][1], d[i][2] - d[j][2]], L = Math.hypot(v[0], v[1], v[2]);
+      for (let k = 0; k < 3; k++) g[i][k] += v[k] / (L * L * L);
+    }
+    const step = 0.2 * Math.pow(0.999, it);
+    d = d.map((p, i) => { const x = [p[0] + step * g[i][0], p[1] + step * g[i][1], p[2] + step * g[i][2]], L = Math.hypot(x[0], x[1], x[2]); return [x[0] / L, x[1] / L, x[2] / L]; });
+  }
+  const angles = [];
+  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) angles.push(Math.acos(Math.max(-1, Math.min(1, d[i][0] * d[j][0] + d[i][1] * d[j][1] + d[i][2] * d[j][2]))) / RAD);
+  return { angle: angles[0], drift: (Math.max(...angles) - Math.min(...angles)) / 180, energyRose: 0 };
+}
+
 /* ---------- the solids, sliced and poured ---------- */
 /* Each vessel's volume from 400 thin slices of its own shape (the lab's
  * water-surface radius at each height, Simpson's rule), then poured, full
@@ -1165,8 +1216,8 @@ function checkPhysics(desc, out) {
       if (!(isFinite(sim) && sim >= 0 && Math.abs(sim - law) <= 0.005 * Math.abs(law) + 1e-9)) { edgeBad = v; break; }
     }
   }
-  if (!edgeBad) check(out, "physics", "edges", "pass", "Still right at the extremes (" + edges + " corner cases: the smallest and biggest " +
-    ranged.map((k) => part.inputs[k].label).join(", ") + pickKeys.map((k) => ", every " + part.inputs[k].label).join("") + (hasG ? ", on the weakest and strongest gravity" : "") + ").");
+  if (!edgeBad) check(out, "physics", "edges", "pass", "Still right at the extremes (" + edges + " corner cases: " +
+    [ranged.length ? "the smallest and biggest " + ranged.map((k) => part.inputs[k].label).join(", ") : null].concat(pickKeys.map((k) => "every " + part.inputs[k].label)).filter(Boolean).join(", ") + (hasG ? ", on the weakest and strongest gravity" : "") + ").");
   else check(out, "physics", "edges", "fail", "Breaks at an extreme: " + Object.keys(edgeBad).map((k) => part.inputs[k].show(edgeBad[k])).join(", ") + ".");
 }
 
@@ -1208,7 +1259,7 @@ function checkFair(desc, out) {
       kept.map((k) => part.inputs[k].show(part.inputs[k].def)).join(", ") + ").");
   else {
     const v = trialValues(desc);
-    check(out, "fair", "same", "pass", "Kept the same: " + kept.map((k) => part.inputs[k].show(v[k])).join(", ") + ".");
+    check(out, "fair", "same", "pass", kept.length ? "Kept the same: " + kept.map((k) => part.inputs[k].show(v[k])).join(", ") + "." : "Nothing else to keep the same: the " + part.noun + " has just this one thing to change.");
   }
 
   const o = part.outputs[desc.measure];

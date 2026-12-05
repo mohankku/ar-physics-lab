@@ -324,7 +324,7 @@ wrapped for the app stores (e.g. Capacitor) without a rewrite. The classic page
 Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 <https://mohankku.github.io/physics>.
 
-## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens, straw pipe, prism, reaction time, heart and breath, Archimedes)
+## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens, straw pipe, prism, reaction time, heart and breath, Archimedes, two carbons)
 
 The lab is becoming a platform: **teachers make experiments from a sentence, the lab
 checks them, students remix them, and the class's results pool.** Two pages, with tabs
@@ -383,7 +383,12 @@ cylinder (runs in Archimedes' tombstone: fill and pour until the cylinder is ful
 counting the pours; changed: the shape poured or the size; measured: the pours, or the water it
 holds). Checked by slicing each vessel's own shape into 400 layers (Simpson's rule) and pouring
 the result: 3 cones and 1½ spheres at every size, while the water grows as r³; every drop poured
-must arrive. "Does a bigger cone take more pours?" is flagged as a surprise: the law says no change. A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
+must arrive. "Does a bigger cone take more pours?" is flagged as a surprise: the law says no change. And
+two carbons (runs in Build a molecule: build ethane, ethene and ethyne by hand; the lab measures
+the angle H–C–C on the finished molecule, and a different molecule doesn't count for the trial).
+Checked by letting equal electron pairs push apart on a sphere until they settle: 180°, 120° and
+109.47°, every angle between them equal (VSEPR). The lone-pair angles (107°, 104.5°) are measured
+values, not a law, so they stay in the lab's own investigation. A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
 input the child sets by hand and how precisely, and which lab runs it; the checker, the
 prompt reader, Claude's tool and the investigation card all work from that.
 
@@ -423,7 +428,7 @@ prompt reader, Claude's tool and the investigation card all work from that.
 - **Students remix values, never words** (the planet, what changes, which values); the remix
   remembers what it came from and is checked again.
 - **Not yet:** pooling across devices needs a class server (trials are kept per device now);
-  the molecule is the next part; nothing has been tried with a real class.
+  the tesseract is the next part; nothing has been tried with a real class.
 
 ## Layout
 

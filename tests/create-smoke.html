@@ -6,7 +6,7 @@
      no server), its checks on the card, running it in the Swing lab
      (app/investigate.js) with a prediction, fair and unfair runs, two groups
      pooled, the conclusion, and a student's remix. ?quiet hides this box;
-     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone|lens|lensdone|straw|strawdone|prism|prismdone|heart|fill stops there for a screenshot. -->
+     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone|lens|lensdone|straw|strawdone|prism|prismdone|heart|fill|mol stops there for a screenshot. -->
 <iframe id="app" style="width:1180px;height:860px"></iframe>
 <pre id="result">running…</pre>
 <script type="module">
@@ -464,6 +464,26 @@ f.onload = async function() {
     check(/stayed the same/.test(text("#a-inv-body .inv-answer")) && /disagreed/.test(text("#a-inv-body .inv-verdict")), "the answer: " + text("#a-inv-body .inv-answer"));
     Ar.speed = 1;
     if (stop("fill")) return done(true, "stopped at fill");
+
+    // The fourteenth part: two carbons, single, double and triple.
+    w.location.hash = "#/create"; await wait(200);
+    $("#mk-prompt").value = "Do double and triple bonds change the shape of a molecule?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Two carbons/.test(text(".make-tag")) && /Every direction is equal/.test(text("#mk-card")),
+      "“double and triple bonds” passes; the pairs settle with every angle equal: " + text(".make-facts dd"));
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var Mo = w.__mol;
+    check(!$("#screen-molecule").hidden && /double and triple/.test(text("#mol-start-inv")), "Run it opens Build a molecule, naming the experiment");
+    Array.prototype.filter.call(d.querySelectorAll("#mol-inv-body .inv-choices button"), function(b) { return /triple/.test(b.textContent); })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#mol-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    check(/single bond \(ethane\)/.test(text("#mol-status")) && Mo.frags.length === 0, "trial 1: build ethane, on a clear board: " + text("#mol-status"));
+    Mo.build("ethene", 0.5, 0.5);
+    check(Mo.made.state.i === 0 && /needs ethane/.test(text("#mol-status")), "ethene isn't counted for the ethane trial: " + text("#mol-status"));
+    Mo.frags = []; Mo.build("ethane", 0.5, 0.5);
+    check(Mo.made.state.i === 1 && Math.abs(Mo.made.state.mine[0].measured - 109.5) < 0.6 && /ethene/.test(text("#mol-status")), "ethane built: its angle measured (" + Mo.made.state.mine[0].measured.toFixed(1) + "°); trial 2 is ethene");
+    Mo.build("ethene", 0.5, 0.5); Mo.build("ethyne", 0.5, 0.5);
+    check(Mo.made.state.phase === "done" && /narrowest|smallest/.test(text("#mol-inv-body .inv-answer")) && /wider|you were wrong|disagreed/.test(text("#mol-inv-body")), "the answer: " + text("#mol-inv-body .inv-answer"));
+    if (stop("mol")) return done(true, "stopped at mol");
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");

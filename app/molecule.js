@@ -15,6 +15,8 @@ import { BONES, label } from "../lab/catchview.js";
 import { store, $, keepAwake } from "./util.js";
 import { makePanels } from "./panels.js";
 import { makeHandInput } from "./handinput.js";
+import { makeInvestigation } from "./investigate.js";
+import { LINK_MOLECULE } from "../core/experiment.js";
 
 var E = M.ELEMENTS, V = M.vec;
 var TRAY_X = 0.075, TRAY_Y0 = 0.25, TRAY_DY = 0.115;
@@ -265,8 +267,44 @@ export var Mol = {
     var msg = "✓ " + rec.icon + " " + rec.show + (rec.name ? ", " + rec.name : ": a finished molecule (not one I know the name of)") + (a ? ": " + a.shape.name + ", " + rec.angleName + " " + a.model.toFixed(1) + "°" : "");
     this.toast(msg, "ok");
     this.status(msg + (rec.note ? " " + rec.note : ""), "ok");
+    if (this.madeFound(rec)) return;
     this.found(rec);
     this.renderResults();
+  },
+  /* ---------- a made experiment: build each molecule, the lab measures its angle ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.made) self.made.close();
+    self.made = makeInvestigation(desc, {
+      prefix: "mol",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function() { return true; },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    var note = $("mol-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+  },
+  stopInvestigation: function() {
+    if (this.made) this.made.close();
+    this.made = null;
+    $("mol-start-inv").hidden = true;
+  },
+  applyTrial: function(v) {
+    var want = LINK_MOLECULE[v.link], e = M.byName(want.name);
+    this.frags = []; this.held = null;
+    if (!this.mode) this.begin();
+    this.status("Build " + (e ? M.subscript(e.show) + " " : "") + want.name + ": two carbons joined by a " + v.link + " bond" + (v.link !== "single" ? " (pinch the bond between them to make it " + v.link + ")" : "") + ", then a hydrogen on every free bond.", "");
+  },
+  /* A finished molecule during a trial: the one it needs is measured; another isn't. */
+  madeFound: function(rec) {
+    var t = this.made && this.made.target();
+    if (!t) return false;
+    var want = LINK_MOLECULE[t.values.link];
+    if (rec.key !== want.f) { this.status("✓ " + rec.show + " is finished, but this trial needs " + want.name + " (" + M.subscript(want.f) + "). Take it apart (pull atoms off) or ✕ clear, and build " + want.name + ".", "warn"); return true; }
+    this.made.run({ hand: null, outputs: { angle: rec.model } });
+    return true;
   },
   found: function(rec) {
     var inv = this.inv;
@@ -592,6 +630,7 @@ export var Mol = {
   },
 
   /* ---- chat and tests: build a known molecule on the bench ---- */
+  made: null,
   build: function(name, x, y) {
     var e = M.byName(name);
     if (!e) return null;
@@ -625,6 +664,7 @@ export var Mol = {
     by.addEventListener("click", function(e) { var b = e.target.closest("button"); if (!b) return; self.settings.by = b.getAttribute("data-v"); self.saveSettings(); markBy(); });
     markBy();
     $("mol-predict-next").addEventListener("click", function() { self.predicted(); });
+    $("mol-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     $("mol-method-back").addEventListener("click", function() { self.showPlan("predict"); });
     $("mol-method-go").addEventListener("click", function() { self.go(); });
     $("mol-plan-x").addEventListener("click", function() { $("mol-plan").hidden = true; if (self.inv && self.inv.stage === "predict") { self.inv = null; self.renderResults(); $("mol-start").hidden = false; } });
