@@ -32,6 +32,7 @@ import { rampAccel, SURFACES } from "./gesture.js";
 import { MATERIALS, refract } from "./optics.js";
 import { PLANETS } from "./orbit.js";
 import { InductionRig, MAGNETS, COIL, MU0, geometryFactor } from "./induction.js";
+import { traceRay } from "./lens.js";
 
 export const FORMAT = "physics-lab/experiment@1";
 
@@ -437,6 +438,42 @@ export const PARTS = {
     energyText: "the flux that goes in comes back out: a pass in and a pass out have equal and opposite areas.",
     materials: ["magnet", "coil", "wire", "meter", "multimeter", "paper", "pencil", "ruler", "phone", "tablet", "laptop", "table"],
     simulate: (v, raw) => simulateCoil({ speed: raw.speed, N: raw.turns, m: MAGNETS[raw.magnet].m })
+  },
+  lens: {
+    name: "Lens", noun: "lens",
+    about: "A convex lens on a bench between something in the camera picture and your eye. Slide it: it makes an image, upside down, somewhere along the bench.",
+    area: "light",
+    minGrade: 5,
+    lab: "lens",
+    hand: "u", handTol: 0.01,
+    action: "Drag the lens along the bench to the dashed mark, then press 📸 Save.",
+    inputs: {
+      u: { label: "distance from the object to the lens", dim: "length", unit: "m", min: 0.06, max: 0.9, def: 0.3, kind: "range",
+        values: [0.15, 0.2, 0.3, 0.5], choices: [0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.8], show: (v) => Math.round(v * 100) + " cm" },
+      f: { label: "lens (its focal length)", dim: "length", unit: "m", min: 0.05, max: 0.25, def: 0.1, kind: "set", set: [0.05, 0.1, 0.25],
+        show: (v) => "+" + Math.round(v * 100) + " cm lens" }
+    },
+    outputs: {
+      v: { label: "distance from the lens to the image", ask: "where the image forms", dim: "length", unit: "m",
+        law: ["div", ["mul", "u", "f"], ["sub", "u", "f"]],
+        lawText: "1/u + 1/v = 1/f", lawBy: "Kepler (1611) worked out how lenses make images; Halley (1693) wrote the lens formula for any lens",
+        more: "got farther", less: "got closer", minGrade: 10 },
+      mag: { label: "how many times bigger the image is", ask: "how big the image is", dim: "none", unit: "×",
+        law: ["div", "f", ["sub", "u", "f"]],
+        lawText: "size = v/u = f/(u − f)", lawBy: "Kepler (1611): the image is as many times bigger as it is farther from the lens than the object",
+        more: "got bigger", less: "got smaller", minGrade: 9 }
+    },
+    /* A real image, on the bench. */
+    reach: (v) => {
+      if (v.u <= v.f * 1.02) return "the lens is " + Math.round(v.u * 100) + " cm from the object, inside its focal length (" + Math.round(v.f * 100) +
+        " cm): there it's a magnifying glass, with no image on the bench to measure";
+      const im = v.u * v.f / (v.u - v.f);
+      return im > 4 ? "the image would form " + im.toFixed(1) + " m past the lens, beyond the bench: move the lens farther from the object" : null;
+    },
+    energyLead: "Light is kept",
+    energyText: "the rays' spread and the picture's size trade off exactly (the optical invariant).",
+    materials: ["lens", "magnifying glass", "ruler", "tape measure", "paper", "screen", "torch", "flashlight", "candle", "toy", "book", "phone", "tablet", "laptop", "table"],
+    simulate: (v, raw) => simulateLens({ u: raw.u, f: raw.f })
   }
 };
 LAW_FNS.oneMinusCos = (deg) => 1 - Math.cos(deg * Math.PI / 180);
@@ -569,6 +606,25 @@ export function simulateProjectile({ speed, angleDeg, g, step = 5e-4 }) {
     drift = Math.max(drift, Math.abs(0.5 * (vx * vx + vy * vy) + g * y - E0) / E0);
   }
   return { range: x, apex, time: t, drift };
+}
+
+/* ---------- the lens, by tracing rays ---------- */
+/* Two rays from the object's tip through the lens (the bench's own ray
+ * tracer); where they cross again is the image: its place and its height.
+ * The optical (Lagrange) invariant y₁·θ₂ − y₂·θ₁ must be the same at the
+ * object and at the image. */
+export function simulateLens({ u, f }) {
+  const h = 0.01, lens = [{ x: u, f }], far = 100;
+  const r1 = traceRay(lens, far, h, 0), r2 = traceRay(lens, far, h, -0.05);
+  const at = (r) => r.pts[1];                       // the ray at the lens: [x, y]
+  const y1 = at(r1)[1], y2 = at(r2)[1];
+  const t = (y2 - y1) / (r1.u - r2.u);              // past the lens, where they meet
+  if (!(t > 0)) return { v: NaN, mag: NaN, drift: 0, energyRose: 0 };
+  const yi = y1 + r1.u * t;
+  // Invariant from two rays: one from the tip, one from the foot of the object (y = 0).
+  const foot = traceRay(lens, far, 0, 0.05), H0 = h * 0.05 - 0 * 0;
+  const yf = at(foot)[1] + foot.u * t, Hi = yi * foot.u - yf * r1.u;
+  return { v: t, mag: Math.abs(yi / h), drift: Math.abs(Hi - H0) / Math.abs(H0), energyRose: 0 };
 }
 
 /* ---------- the coil, simulated ---------- */

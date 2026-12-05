@@ -468,3 +468,27 @@ test("coil: prompts; nothing set by hand; two magnets compare both; air on/off i
   assert(checkExperiment(one).checks.some((x) => x.id === "values" && x.level === "fail" && /Compare both/.test(x.say)));
   assert(checkExperiment(fromPrompt("Does air change how long a swing takes?").desc).ok, "air on and off: two values are enough");
 });
+
+/* ---------- the eighth part: a lens on the bench ---------- */
+import { simulateLens } from "../core/experiment.js";
+test("lens: two traced rays agree with the lens formula; the optical invariant holds", () => {
+  for (const [u, f] of [[0.3, 0.1], [0.15, 0.1], [0.06, 0.05], [0.9, 0.25]]) {
+    const s = simulateLens({ u, f });
+    near(s.v, u * f / (u - f), 1e-9, "v at u=" + u + ", f=" + f);
+    near(s.mag, f / (u - f), 1e-9, "size at u=" + u + ", f=" + f);
+    assert(s.drift < 1e-9, "invariant drift " + s.drift);
+  }
+  const d = fromPrompt("Where does the image form as a lens moves away from the object?").desc;
+  assert(d.part === "lens" && d.measure === "v" && d.change.key === "u" && d.keep.f === 0.1 && checkExperiment(d).ok);
+  const c = conclude(d, poolTrials(d, d.change.values.map((v) => ({ group: "A", value: v, measured: expected(d, trialValues(d, v)) }))));
+  assert(c.trend === "down" && /got closer/.test(c.say), c.say);
+});
+test("lens: size and stronger lenses; no image inside the focal length or past the bench", () => {
+  const m = fromPrompt("Does a stronger lens make a bigger image?").desc;
+  assert(m.measure === "mag" && m.change.key === "f" && checkExperiment(m).ok);
+  const inside = Object.assign({}, m, { change: { key: "u", values: [0.08, 0.2, 0.3] }, keep: { f: 0.1 } });
+  assert(checkExperiment(inside).checks.some((x) => x.id === "values" && x.level === "fail" && /magnifying glass/.test(x.say)));
+  const far = Object.assign({}, m, { change: { key: "u", values: [0.26, 0.4, 0.6] }, keep: { f: 0.25 } });
+  assert(checkExperiment(far).checks.some((x) => x.id === "values" && x.level === "fail" && /beyond the bench/.test(x.say)));
+  assert(!checkExperiment(fromPrompt("a lens at 5, 10 and 20 cm from the object").desc).ok, "5 cm is off the bench's range");
+});

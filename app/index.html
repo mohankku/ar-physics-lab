@@ -1576,8 +1576,14 @@
         <div class="pop" id="g-tray" aria-label="Add a lens" hidden></div>
         <div class="pop" id="g-presets" aria-label="Try a famous setup" hidden></div>
 
+        <div class="inv" id="g-inv" aria-label="Your experiment" hidden>
+          <div class="inv-head"><b id="g-inv-q"></b><button class="inv-x" id="g-inv-x" type="button" aria-label="Stop this experiment"><svg class="ic"><use href="#i-close"/></svg></button></div>
+          <div id="g-inv-body"></div>
+        </div>
+
         <div class="start-card" id="g-start">
           <h2>Lens bench</h2>
+          <p class="start-inv" id="g-start-inv" hidden></p>
           <ol class="steps">
             <li><span>🎯</span>Point the camera at something and box it</li>
             <li><span>🔍</span>Put lenses between it and your eye, and slide them</li>

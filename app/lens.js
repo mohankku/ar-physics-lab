@@ -13,6 +13,7 @@ import { Sounds } from "../lab/sounds.js";
 import { store, $, keepAwake } from "./util.js";
 import { makePanels } from "./panels.js";
 import { startCamera, stopCamera, cameraError } from "./camera.js";
+import { makeInvestigation } from "./investigate.js";
 
 var CAM_FOV = 0.8;             // rad: about how tall the camera's view is (for how blurry things look)
 var MAX_ZOOM = 60;
@@ -38,6 +39,7 @@ export var Lenses = {
   box: null, picking: true, drag: null,
   v: null, solved: {}, records: [], fromPreset: false,
   testSource: null, _ui: {}, _toolsKey: "",
+  inv: null,             // a made experiment being run (investigate.js)
 
   loadSettings: function() {
     var s = store.get("lens", {});
@@ -99,6 +101,9 @@ export var Lenses = {
     return lens;
   },
   moveLens: function(lens, x) {
+    var t = this.inv && this.inv.target();
+    // Running an experiment: the lens clicks onto the mark when it's close (like a ruler's notch).
+    if (t && Math.abs(x - t.values.u) < Math.max(0.006, this.L() * 0.006)) x = t.values.u;
     lens.x = clamp(Math.round(x * 1000) / 1000, 0.005, this.L() - 0.002);
     this.touched();
   },
@@ -145,6 +150,13 @@ export var Lenses = {
   },
   describe: function(v) {
     if (this.picking) return { msg: "🎯 Drag a box around something in the picture (or tap it).", cls: "" };
+    var t = this.inv && this.inv.target();
+    if (t && this.lenses.length === 1) {   // a trial: where's the lens, and where's its image on the bench
+      var l = this.lenses[0], im = v.final, at = Math.abs(l.x - t.values.u) < 0.0005;
+      var img = im && im.real && isFinite(im.x) && im.x > l.x ? "Its image is " + fmtLen(im.x - l.x) + " past the lens, " + fmtMag(Math.abs(im.m)).slice(1) + "× the size, upside down." : "It makes no image on the bench here.";
+      return at ? { msg: "On the mark. " + img + " Press 📸 Save.", cls: "ok" }
+        : { msg: "The lens is " + fmtLen(l.x) + " from the object: drag it to the dashed mark (" + fmtLen(t.values.u) + "). " + img, cls: "" };
+    }
     if (!this.lenses.length) return { msg: "No lenses: this is how big it looks from " + fmtLen(this.L()) + " away. Add a lens.", cls: "" };
     if (v.reason === "behindEye") return { msg: "Blurry: the lenses bring the light to a point behind your eye, and your eye can't focus that. Slide a lens toward the object, or use a weaker one.", cls: "warn" };
     if (v.reason === "atEye") return { msg: "Blurry: the image lands right in your eye. Slide a lens.", cls: "warn" };
@@ -169,12 +181,69 @@ export var Lenses = {
   },
   save: function(challenge) {
     var v = this.v || this.evaluate();
+    if (this.inv && !challenge && this.inv.target()) return this.saveTrial(v);
     this.records.push({
       lenses: AR.sortLenses(this.lenses).map(function(l) { return { f: l.f, x: l.x }; }),
       L: this.L(), M: v.M, upright: v.upright, sharp: v.sharp, challenge: challenge || null
     });
     this.renderResults();
     if (!challenge) { this.toast("📸 Saved: " + fmtMag(v.M) + (v.upright ? "" : ", upside down") + (v.sharp ? "" : ", blurry") + ".", "ok"); Sounds.release(); }
+  },
+
+  /* ---------- running a made experiment ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.inv) self.inv.close();
+    self.inv = makeInvestigation(desc, {
+      prefix: "g",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function(v) { return self.matches(v); },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    var note = $("g-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+  },
+  stopInvestigation: function() {
+    if (this.inv) this.inv.close();
+    this.inv = null;
+    $("g-start-inv").hidden = true;
+  },
+  /* One lens on the bench, the trial's one. */
+  matches: function(v) {
+    return this.lenses.length === 1 && Math.abs(this.lenses[0].f - v.f) < 1e-9;
+  },
+  /* Set up one trial: just the trial's lens, away from the mark, and a bench long enough for the image. */
+  applyTrial: function(v) {
+    var k = AR.LENS_KINDS.filter(function(q) { return Math.abs(q.f - v.f) < 1e-9; })[0], im = v.u * v.f / (v.u - v.f);
+    var L = AR.BENCH_LENGTHS.filter(function(b) { return b >= v.u + (isFinite(im) && im > 0 ? im : 0) + 0.05; })[0] || AR.BENCH_LENGTHS[AR.BENCH_LENGTHS.length - 1];
+    this.lenses = [];
+    this.setDistance(L, true);
+    var lens = k && this.addLens(k.key);
+    if (lens) this.moveLens(lens, v.u < L / 2 ? Math.min(L * 0.85, v.u + L * 0.3) : Math.max(0.02, v.u - L * 0.3));
+    this.fromPreset = false;
+  },
+  /* 📸 Save during a trial: where the lens is, and where the image is and how big. */
+  saveTrial: function(v) {
+    var lens = this.lenses[0], im = v.final;
+    if (this.lenses.length !== 1) { this.inv.run({ hand: NaN, outputs: { v: NaN, mag: NaN } }); return; }
+    var real = im && im.real && isFinite(im.x) && im.x > lens.x;
+    this.inv.run({ hand: lens.x, outputs: { v: real ? im.x - lens.x : NaN, mag: real ? Math.abs(im.m) : NaN } });
+    Sounds.release();
+  },
+  /* The dashed mark on the bench where this trial's lens goes. */
+  drawTarget: function(ctx, lay) {
+    var t = this.inv && this.inv.target();
+    if (!t) return;
+    var x = this.benchX(lay, t.values.u), y0 = lay.picH;
+    ctx.save();
+    ctx.strokeStyle = "rgba(111, 227, 165, 0.95)"; ctx.lineWidth = 2; ctx.setLineDash([6, 5]);
+    ctx.beginPath(); ctx.moveTo(x, y0 + 4); ctx.lineTo(x, y0 + lay.stripH - 22); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "700 13px system-ui, sans-serif"; ctx.fillStyle = "#6fe3a5"; ctx.textAlign = x > lay.W * 0.7 ? "right" : "left";
+    ctx.fillText("lens here: " + Math.round(t.values.u * 100) + " cm", x + (x > lay.W * 0.7 ? -6 : 6), y0 + 16);
+    ctx.restore();
   },
 
   /* ---- controls ---- */
@@ -550,6 +619,7 @@ export var Lenses = {
     ctx.font = "24px system-ui, sans-serif"; ctx.textAlign = "center";
     ctx.fillText("👁", X(L) + 18, lay.ya + 8);
     ctx.restore();
+    this.drawTarget(ctx, lay);
   },
 
   init: function() {
@@ -569,6 +639,7 @@ export var Lenses = {
     $("g-freeze").addEventListener("click", function() { self.freeze(); });
     $("g-save").addEventListener("click", function() { self.save(); });
     $("g-clear").addEventListener("click", function() { self.records = []; self.solved = {}; self.renderResults(); });
+    $("g-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     var cv = $("g-canvas");
     cv.addEventListener("pointerdown", function(e) { self.down(e); });
     cv.addEventListener("pointermove", function(e) { self.move(e); });

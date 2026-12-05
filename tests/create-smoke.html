@@ -6,7 +6,7 @@
      no server), its checks on the card, running it in the Swing lab
      (app/investigate.js) with a prediction, fair and unfair runs, two groups
      pooled, the conclusion, and a student's remix. ?quiet hides this box;
-     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone stops there for a screenshot. -->
+     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone|lens|lensdone stops there for a screenshot. -->
 <iframe id="app" style="width:1180px;height:860px"></iframe>
 <pre id="result">running…</pre>
 <script type="module">
@@ -315,6 +315,36 @@ f.onload = async function() {
     [200, 400, 800].forEach(function(N) { check(mi.inv.run(pass(N)), N + " turns: counts"); });
     check(/got bigger/.test(text("#m-inv-body .inv-answer")) && /you were right/.test(text("#m-inv-body .inv-verdict")), "the answer: " + text("#m-inv-body .inv-answer"));
     if (stop("coildone")) return done(true, "stopped at coildone");
+
+    // The eighth part: a lens on the bench.
+    w.location.hash = "#/create"; await wait(200);
+    $("#mk-prompt").value = "Where does the image form as a lens moves away from the object?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Lens/.test(text(".make-tag")) && /Light is kept/.test(text("#mk-card")),
+      "“where does the image form?” passes, and light is kept: " + text(".make-facts dd"));
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var G = w.__lens;
+    check(!$("#screen-lens").hidden && /image form/.test(text("#g-start-inv")), "Run it opens the lens bench, naming the experiment");
+    var pic = d.createElement("canvas"); pic.width = 640; pic.height = 480;
+    var px = pic.getContext("2d"); px.fillStyle = "#94a3b8"; px.fillRect(0, 0, 640, 480); px.fillStyle = "#facc15"; px.beginPath(); px.arc(330, 220, 60, 0, 7); px.fill();
+    G.useSource(pic); G.begin(); G.box = { u0: 0.4, v0: 0.3, u1: 0.6, v1: 0.6 }; G.picking = false;
+    Array.prototype.filter.call(d.querySelectorAll("#g-inv-body .inv-choices button"), function(b) { return /closer/.test(b.textContent); })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#g-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    check(G.lenses.length === 1 && G.lenses[0].f === 0.1 && Math.abs(G.lenses[0].x - 0.15) > 0.05 && G.L() === 0.6 && /dashed mark/.test(text("#g-status")),
+      "trial 1: one +10 cm lens, away from the mark, on a 60 cm bench; " + text("#g-status"));
+    G.moveLens(G.lenses[0], 0.153);
+    check(G.lenses[0].x === 0.15, "near the mark, the lens clicks onto it");
+    G.evaluate(); G.readouts();
+    check(/On the mark\. Its image is 30 cm past the lens/.test(text("#g-status")), "on the mark, it says where the image is: " + text("#g-status"));
+    if (stop("lens")) { G.evaluate(); G.draw(); return done(true, "stopped at lens"); }
+    G.evaluate(); $("#g-save").click(); await wait(50);
+    check(G.inv.state.i === 1 && Math.abs(G.inv.state.mine[0].measured - 0.3) < 0.002 && G.L() === 0.6,
+      "📸 Save counts: the image " + (G.inv.state.mine[0].measured * 100).toFixed(1) + " cm past the lens; trial 2 set up");
+    G.moveLens(G.lenses[0], 0.26); G.evaluate(); $("#g-save").click(); await wait(50);
+    check(G.inv.state.i === 1 && /needs about 20 cm/.test(text("#g-status")), "the lens at 26 cm when the trial needs 20: doesn't count: " + text("#g-status"));
+    [0.2, 0.3, 0.5].forEach(function(u) { check(G.inv.run({ hand: u, outputs: { v: u * 0.1 / (u - 0.1), mag: 0.1 / (u - 0.1) } }), "lens at " + u * 100 + " cm: counts"); });
+    check(/got closer/.test(text("#g-inv-body .inv-answer")) && /you were right/.test(text("#g-inv-body .inv-verdict")), "the answer: " + text("#g-inv-body .inv-answer"));
+    if (stop("lensdone")) { G.evaluate(); G.draw(); return done(true, "stopped at lensdone"); }
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");

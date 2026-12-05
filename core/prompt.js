@@ -177,9 +177,26 @@ WORDS.coil = {
   },
   hand: () => "Pinch the magnet: the lab slides it through the coil at the trial's speed."
 };
+WORDS.lens = {
+  match: /\b(lens\w*|magnif\w*|focal|focus\w*|images?|telescope|microscope|projector|camera obscura)\b/i,
+  prefix: "lens", main: "v",
+  measureOf: (t) => /\b(bigger|smaller|size|magnif\w*|how big|enlarg\w*)\b/i.test(t) ? "mag" : "v",
+  timing: "The lab finds the image.",
+  compare: { f: /\b(stronger|weaker|fatter|thinner|focal|different lens\w*|which lens)\b/i,
+    u: /\b(closer|nearer|farther|further|distance|move\w*|slid\w*)\b/i },
+  cues: {},
+  first: "u",
+  keep: { u: 0.3, f: 0.1 },
+  wording: {},
+  wordFor: (key, measure) => key === "f"
+    ? (measure === "mag" ? { q: "Does a stronger lens make a bigger image", t: "Strong lens, weak lens" } : { q: "Does a stronger lens make the image closer", t: "Strong lens, weak lens" })
+    : (measure === "mag" ? { q: "How big is the image as the lens moves away from the object", t: "How big is the image?" }
+      : { q: "Where does the image form as the lens moves away from the object", t: "Where is the image?" }),
+  hand: () => "Drag the lens along the bench to the dashed mark, and press 📸 Save."
+};
 /* Which part's words are looked for first: the most particular first
  * ("a satellite is always falling" is an orbit, not a drop). */
-const ORDER = ["orbit", "coil", "light", "ramp", "projectile", "drop", "pendulum"];
+const ORDER = ["orbit", "coil", "lens", "light", "ramp", "projectile", "drop", "pendulum"];
 const OTHER = [
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];
@@ -240,7 +257,7 @@ export function fromPrompt(text, opts = {}) {
   const keep = Object.assign({}, W.keep, part.inputs.gravity ? { gravity: worlds.length === 1 ? worlds[0] : "earth" } : {});
   if ("air" in keep) keep.air = !NO_AIR.test(text);
   const lengths = lengthsIn(text), angles = anglesIn(text);
-  const lengthKey = ["length", "height", "distance"].find((k) => part.inputs[k]);
+  const lengthKey = ["length", "height", "distance", "u"].find((k) => part.inputs[k]);
   let values = defaultValues(part, key);
   if (key === "gravity") {
     values = worlds.length >= 2 ? worlds.slice() : ["earth", "moon", "mars", "jupiter"];
