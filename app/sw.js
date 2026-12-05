@@ -3,7 +3,7 @@
  * - Hand tracker (MediaPipe library + model) and three.js (the laser maze's
  *   room view), versioned URLs that never change: cache first, saved the first time the camera is used.
  * Bump VERSION when the PRECACHE list changes. */
-var VERSION = "v41";
+var VERSION = "v42";
 var APP_CACHE = "physlab-app-" + VERSION;
 var LIB_CACHE = "physlab-lib-v1";
 

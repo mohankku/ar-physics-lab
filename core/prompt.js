@@ -257,9 +257,40 @@ WORDS.reaction = {
   })[key],
   hand: () => "Catch the ruler as soon as it drops: many times each way, taking turns."
 };
+/* "10, 20 and 30 star jumps", "after 30 and 60 seconds". */
+function numsBefore(text, unitRe) {
+  const out = [], re = new RegExp("(\\d+(?:\\.\\d+)?)((?:\\s*(?:,|and|or)\\s*\\d+(?:\\.\\d+)?)*)\\s*" + unitRe, "gi");
+  let m;
+  while ((m = re.exec(text))) (m[1] + m[2]).match(/\d+(?:\.\d+)?/g).forEach((n) => out.push(+n));
+  return out;
+}
+WORDS.heart = {
+  match: /\b(heart\w*|pulses?|heartbeats?|breath\w*|exercis\w*|star ?jumps?|jumping jacks?|workouts?|fitness)\b/i,
+  prefix: "heart", main: "hr",
+  measureOf: (t) => /\bbreath\w*/i.test(t) && !/\bheart|pulse/i.test(t) ? "br" : "hr",
+  timing: "The camera reads your pulse.",
+  compare: { wait: /\b(rest\w*|recover\w*|slows? down again|back to normal|wait\w*|calm\w* down|afterwards|later)\b/i,
+    jumps: /\b(exercis\w*|star ?jumps?|jumping jacks?|jump\w*|workouts?|run\w*|more)\b/i },
+  cues: {},
+  first: "jumps",
+  keep: { jumps: 0, wait: 0 },
+  wording: {},
+  wordFor: (key, measure) => {
+    const what = measure === "br" ? "you breathe" : "your heart beats";
+    return key === "wait" ? { q: "Does " + (measure === "br" ? "your breathing" : "your heart") + " slow down again when you rest after exercise", t: "Getting back to normal" }
+      : { q: "Does exercise make " + what.replace(/^you /, "you ").replace("your heart beats", "your heart beat") + " faster", t: "Star jumps and your " + (measure === "br" ? "breathing" : "heart") };
+  },
+  valuesFrom: (text, key) => {
+    const v = key === "jumps" ? numsBefore(text, "(?:star ?jumps?|jumping jacks?|jumps?)") : numsBefore(text, "(?:s|secs?|seconds?)\\b");
+    return v.length >= 2 ? v : null;
+  },
+  keepFor: (key) => key === "wait" ? { jumps: 20 } : {},
+  hand: (key, keep) => key === "wait" ? "Do " + keep.jumps + " star jumps, then rest for the time shown and sit still facing the camera."
+    : "Do the star jumps shown, then sit still facing the camera straight away."
+};
 /* Which part's words are looked for first: the most particular first
  * ("a satellite is always falling" is an orbit, not a drop). */
-const ORDER = ["reaction", "orbit", "coil", "lens", "tube", "prism", "light", "ramp", "projectile", "drop", "pendulum"];
+const ORDER = ["reaction", "orbit", "coil", "heart", "lens", "tube", "prism", "light", "ramp", "projectile", "drop", "pendulum"];
 const OTHER = [
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];
@@ -369,6 +400,8 @@ export function fromPrompt(text, opts = {}) {
     if (key === "width" && ws.length >= 2) values = ws;
     else if (ws.length === 1) keep.width = ws[0];
   }
+  if (W.valuesFrom) { const v = W.valuesFrom(text, key); if (v) values = v; }
+  if (W.keepFor) Object.assign(keep, W.keepFor(key));
   if (key === "air") values = [true, false];
   // Two surfaces named still compares all three: a fair test needs 3 values.
   if (part.inputs.material && mats.length === 1 && key !== "material") keep.material = mats[0];

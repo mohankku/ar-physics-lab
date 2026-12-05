@@ -2599,8 +2599,14 @@
           <button class="pill-btn" id="p-finger-x" type="button">✕ Close</button>
         </div>
 
+        <div class="inv" id="p-inv" aria-label="Your experiment" hidden>
+          <div class="inv-head"><b id="p-inv-q"></b><button class="inv-x" id="p-inv-x" type="button" aria-label="Stop this experiment"><svg class="ic"><use href="#i-close"/></svg></button></div>
+          <div id="p-inv-body"></div>
+        </div>
+
         <div class="start-card" id="p-start">
           <h2>Your heart and breath</h2>
+          <p class="start-inv" id="p-start-inv" hidden></p>
           <ol class="steps">
             <li><span>💡</span>Sit facing the camera in good light (a window or a lamp in front of you)</li>
             <li><span>🧘</span>Keep still and breathe normally: your pulse shows in about 10 seconds</li>

@@ -324,7 +324,7 @@ wrapped for the app stores (e.g. Capacitor) without a rewrite. The classic page
 Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 <https://mohankku.github.io/physics>.
 
-## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens, straw pipe, prism, reaction time)
+## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens, straw pipe, prism, reaction time, heart and breath)
 
 The lab is becoming a platform: **teachers make experiments from a sentence, the lab
 checks them, students remix them, and the class's results pool.** Two pages, with tabs
@@ -372,7 +372,13 @@ its own investigations: hearing or seeing, choosing or not, your usual hand or t
 or not). A body has no law to predict it, so a *human* part checks its instrument instead (the
 dropped ruler as a timer, t = √(2d/g), against a simulated fall) and the fair test (both ways,
 many trials each in A B B A order after random waits, everything else as usual); the class's
-trials are the answer. Its remix offers only which thing is compared. A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
+trials are the answer. Its remix offers only which thing is compared. Heart and breath is the second
+(runs in Your heart and breath: do the star jumps shown, rest for the time shown, then sit still
+while the camera reads a fresh pulse; changed: how many star jumps, or how long you rest after).
+Its instrument check feeds made-up faces flickering 60 to 180 times a minute (with noise and
+changing light) and made-up breathing chests through the lab's own readers; a body varies by
+about 6 beats a minute anyway, so smaller differences count as none, and there's no "law says"
+column. Star jumps carry a care note (a clear space; stop if dizzy). A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
 input the child sets by hand and how precisely, and which lab runs it; the checker, the
 prompt reader, Claude's tool and the investigation card all work from that.
 
@@ -412,7 +418,7 @@ prompt reader, Claude's tool and the investigation card all work from that.
 - **Students remix values, never words** (the planet, what changes, which values); the remix
   remembers what it came from and is checked again.
 - **Not yet:** pooling across devices needs a class server (trials are kept per device now);
-  your pulse is the next part; nothing has been tried with a real class.
+  Archimedes is the next part; nothing has been tried with a real class.
 
 ## Layout
 

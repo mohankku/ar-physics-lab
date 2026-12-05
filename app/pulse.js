@@ -12,6 +12,7 @@ import { Sounds } from "../lab/sounds.js";
 import { store, $, keepAwake } from "./util.js";
 import { makePanels } from "./panels.js";
 import { startCamera, stopCamera, cameraError } from "./camera.js";
+import { makeInvestigation } from "./investigate.js";
 
 var PW = 640;                          // frames are measured at this width
 var FS = 30;                           // signals are resampled to 30 a second
@@ -36,6 +37,7 @@ export var Pulse = {
   hr: null, br: null, shownHr: null, phase: 0, lastT: 0, jumps: null, jumpsAt: 0, restHr: null, peak: null, upAt: 0,
   okFor: { hr: 0, br: 0 }, done: {}, rows: [], finger: null, light: null, still: true,
   testSource: null, testPose: null, _ui: {}, _bufs: null,
+  made: null, trial: null,   // a made experiment (investigate.js) and where this trial is: jump → rest → measure
 
   loadSettings: function() {
     var s = store.get("pulse", {});
@@ -197,6 +199,59 @@ export var Pulse = {
     this.renderResults();
   },
 
+  /* ---------- a made experiment: star jumps, a rest, then the pulse ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.made) self.made.close();
+    self.madeDesc = desc;
+    self.made = makeInvestigation(desc, {
+      prefix: "p",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function() { return true; },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    var note = $("p-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+  },
+  stopInvestigation: function() {
+    if (this.made) this.made.close();
+    this.made = null; this.trial = null;
+    $("p-start-inv").hidden = true;
+  },
+  applyTrial: function(v) {
+    var now = (this.lastT || performance.now() / 1000);
+    this.trial = { jumps: v.jumps, wait: v.wait, phase: v.jumps ? "jump" : "rest", base: this.jumps ? this.jumps.count : 0, until: now + (v.jumps ? 0 : 5) };
+  },
+  /* Move the trial along: the jumps counted, the rest timed, then a fresh reading. */
+  trialStep: function(t) {
+    var tr = this.trial, m = this.made && this.made.state && this.made.target();
+    if (!tr || !m) return;
+    var measure = this.made && this.madeMeasure();
+    if (tr.phase === "jump") {
+      if ((this.jumps ? this.jumps.count : 0) - tr.base >= tr.jumps) { tr.phase = "rest"; tr.until = t + tr.wait; Sounds.grab(); }
+    } else if (tr.phase === "rest") {
+      if (t >= tr.until) { tr.phase = "measure"; tr.from = t; this.hrSince = t; this.chest = []; this.okFor.hr = 0; this.okFor.br = 0; }
+    } else if (tr.phase === "measure") {
+      var hr = this.hr, br = this.br;
+      var ready = measure === "br" ? this.okFor.br > 3 && br && br.ok : this.okFor.hr > 3 && hr && hr.ok;
+      if (ready) {
+        this.trial = null;
+        this.madeSaid = t;
+        this.made.run({ hand: null, outputs: { hr: hr && hr.ok ? hr.bpm : NaN, br: br && br.ok ? br.perMin : NaN } });
+      }
+    }
+  },
+  madeMeasure: function() { var d = this.made && this.madeDesc; return d ? d.measure : "hr"; },
+  trialText: function(t) {
+    var tr = this.trial;
+    if (!tr || !this.made) return null;
+    if (tr.phase === "jump") { var n = Math.max(0, (this.jumps ? this.jumps.count : 0) - tr.base); return { msg: "⭐ Do " + tr.jumps + " star jumps, facing the camera: " + n + " so far.", cls: "" }; }
+    if (tr.phase === "rest") return { msg: tr.jumps ? "Now sit still and rest: measuring in " + Math.max(0, Math.ceil(tr.until - t)) + " s." : "Sit still and breathe normally: measuring in " + Math.max(0, Math.ceil(tr.until - t)) + " s.", cls: "" };
+    return { msg: "Measuring your " + (this.madeMeasure() === "br" ? "breathing" : "pulse") + ": keep still, facing the camera, with light on your face…", cls: "ok" };
+  },
+
   /* ---- feel your own pulse ---- */
   fingerStart: function() {
     $("p-finger").hidden = false; $("p-finger-intro").hidden = false; $("p-finger-count").hidden = true; $("p-finger-ask").hidden = true;
@@ -228,6 +283,7 @@ export var Pulse = {
     this.measure(now);
     if (this.hr && this.hr.ok) this.phase += dt * this.shownHr / 60;
     this.check(t, dt);
+    this.trialStep(t);
     this.readouts(t);
     this.draw(t);
   },
@@ -250,6 +306,9 @@ export var Pulse = {
     else if (!hr.ok) msg = "Still measuring… keep still, with light on your face.";
     else { msg = "Your heart: " + Math.round(this.shownHr) + " a minute" + (br && br.ok ? " · breathing: " + Math.round(br.perMin) + " a minute" : "") + (this.done.jumps ? "" : ". Now try " + JUMPS + " star jumps!"); cls = "ok"; }
     if (n && t - this.jumpsAt < 1.5 && n < JUMPS) { msg = "⭐ " + n + " of " + JUMPS + " star jumps"; cls = "ok"; }
+    var tm = this.trialText(t);
+    if (tm) { msg = tm.msg; cls = tm.cls; }
+    if (this.made && t - (this.madeSaid || -1e9) < 3) return;
     this.status(msg, cls);
   },
 
@@ -380,6 +439,7 @@ export var Pulse = {
     var self = this;
     this.loadSettings();
     this.panels = makePanels($("screen-pulse"), "pulse", function() { self.renderResults(); });
+    $("p-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     $("p-go").addEventListener("click", function() { self.start(); });
     $("p-finger-btn").addEventListener("click", function() { self.fingerStart(); });
     $("p-finger-go").addEventListener("click", function() { self.fingerGo(); });

@@ -570,3 +570,20 @@ test("two-option comparisons get their physics checked too (they used to skip it
   const air = fromPrompt("Does air change how long a swing takes?").desc;
   assert(checkExperiment(air).checks.some((x) => x.id === "energy" && x.level === "pass"));
 });
+
+/* ---------- the twelfth part, about your body: heart and breath ---------- */
+test("heart: the pulse and breathing readers are checked on made-up faces and chests; a care note; star jumps and rest", () => {
+  const d = fromPrompt("Does doing 10, 20 and 40 star jumps change your pulse?").desc;
+  const c = checkExperiment(d);
+  assert(d.part === "heart" && d.change.key === "jumps" && d.change.values.join() === "10,20,40" && d.measure === "hr" && c.ok, JSON.stringify(c.checks.filter((x) => x.level === "fail")));
+  assert(c.checks.some((x) => x.id === "law" && /pulse reader is right/.test(x.say)) && c.checks.some((x) => x.id === "breath" && x.level === "pass"));
+  assert(c.checks.some((x) => x.id === "care" && x.level === "warn" && /dizzy/.test(x.say)));
+  assert(d.predict.ask === "With more star jumps first, your heart rate…" && claimOf(d, "gets faster") === "up");
+  const up = conclude(d, poolTrials(d, [[10, 96], [20, 112], [40, 130]].map(([v, m]) => ({ group: "A", value: v, measured: m }))));
+  assert(up.trend === "up" && /96 → 130 a minute/.test(up.say), up.say);
+  const flat = conclude(d, poolTrials(d, [[10, 96], [20, 99], [40, 93]].map(([v, m]) => ({ group: "A", value: v, measured: m }))));
+  assert(flat.trend === "same" && /varies anyway/.test(flat.say), "a few beats is just a body varying: " + flat.say);
+  const r = fromPrompt("How fast does your heart slow down again after exercise? 0, 30, 60 and 120 seconds").desc;
+  assert(r.change.key === "wait" && r.keep.jumps === 20 && r.change.values.join() === "0,30,60,120" && checkExperiment(r).ok);
+  assert(fromPrompt("Does exercise make you breathe faster?").desc.measure === "br");
+});

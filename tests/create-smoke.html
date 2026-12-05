@@ -6,7 +6,7 @@
      no server), its checks on the card, running it in the Swing lab
      (app/investigate.js) with a prediction, fair and unfair runs, two groups
      pooled, the conclusion, and a student's remix. ?quiet hides this box;
-     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone|lens|lensdone|straw|strawdone|prism|prismdone stops there for a screenshot. -->
+     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone|lens|lensdone|straw|strawdone|prism|prismdone|heart stops there for a screenshot. -->
 <iframe id="app" style="width:1180px;height:860px"></iframe>
 <pre id="result">running…</pre>
 <script type="module">
@@ -416,6 +416,31 @@ f.onload = async function() {
     Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
     check(!$("#screen-react").hidden && !$("#q-plan").hidden && /hearing faster than seeing.*teacher's experiment/.test(text("#q-plan-q")) && w.__react.inv.def.id === "hearsee",
       "Run it opens Reaction time on its own hearing-or-seeing investigation: " + text("#q-plan-q"));
+
+    // The twelfth part: your heart, before and after star jumps.
+    w.location.hash = "#/create"; await wait(200);
+    $("#mk-prompt").value = "Does doing 10, 20 and 40 star jumps change your pulse?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Heart and breath/.test(text(".make-tag")) && /pulse reader is right/.test(text("#mk-card")) && /dizzy/.test(text("#mk-card")),
+      "“10, 20 and 40 star jumps” passes: the pulse reader is checked on made-up faces, with a care note: " + text(".make-facts dd"));
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var Pf = w.__pulse;
+    check(!$("#screen-pulse").hidden && /heart beat faster/.test(text("#p-start-inv")), "Run it opens Your heart and breath, naming the experiment");
+    Array.prototype.filter.call(d.querySelectorAll("#p-inv-body .inv-choices button"), function(b) { return /faster/.test(b.textContent); })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#p-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    var pt = 100;
+    Pf.mode = "live"; Pf.jumps = { up: false, count: 0 }; Pf.trial.base = 0;
+    check(Pf.trial.phase === "jump" && Pf.trial.jumps === 10 && /Do 10 star jumps/.test(Pf.trialText(pt).msg), "trial 1: do 10 star jumps: " + Pf.trialText(pt).msg);
+    Pf.jumps = { up: false, count: 10 }; Pf.trialStep(pt);
+    check(Pf.trial.phase === "rest", "10 jumps counted: rest (0 s), then measure");
+    Pf.trialStep(pt + 0.1);
+    check(Pf.trial.phase === "measure" && /Measuring your pulse/.test(Pf.trialText(pt + 0.2).msg), "measuring a fresh pulse after the jumps");
+    Pf.hr = { ok: true, bpm: 104, quality: 0.8 }; Pf.okFor.hr = 3.5; Pf.trialStep(pt + 7);
+    check(Pf.made.state.i === 1 && Pf.made.state.mine[0].measured === 104 && Pf.trial.jumps === 20, "the pulse read after 10 jumps counts (104 a minute); trial 2: 20 jumps");
+    check(Pf.made.run({ hand: null, outputs: { hr: 121 } }) && Pf.made.run({ hand: null, outputs: { hr: 138 } }), "20 and 40 jumps: count");
+    check(/got faster: 104 → 138 a minute/.test(text("#p-inv-body .inv-answer")) && /you were right/.test(text("#p-inv-body .inv-verdict")) && !/law says/.test(text("#p-inv-body")),
+      "the answer, with no 'law says' column for a body: " + text("#p-inv-body .inv-answer"));
+    if (stop("heart")) return done(true, "stopped at heart");
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");

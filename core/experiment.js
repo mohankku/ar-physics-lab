@@ -33,6 +33,7 @@ import { MATERIALS, refract } from "./optics.js";
 import { PLANETS } from "./orbit.js";
 import { InductionRig, MAGNETS, COIL, MU0, geometryFactor } from "./induction.js";
 import { traceRay } from "./lens.js";
+import { heartRate, breathRate } from "./vitals.js";
 
 export const FORMAT = "physics-lab/experiment@1";
 
@@ -487,7 +488,7 @@ export const PARTS = {
    * answer. What's checked is the instrument (here a dropped ruler as a
    * timer) and the fair test; the lab runs its own trials (A B B A). */
   reaction: {
-    name: "Reaction time", noun: "reaction test", human: true,
+    name: "Reaction time", noun: "reaction test", human: true, keepUsual: true,
     about: "A ruler drops at a random moment and you catch it; how far it fell gives your reaction time. Compare two ways of reacting: seeing or hearing, choosing or not, your usual hand or the other, busy or not.",
     area: "body",
     minGrade: 3,
@@ -520,9 +521,69 @@ export const PARTS = {
         const s = simulateDrop({ h: d, g: 9.81 }), law = Math.sqrt(2 * d / 9.81);
         worst = Math.max(worst, Math.abs(s.time - law) / law); drift = Math.max(drift, s.drift);
       }
-      return { worst, drift };
+      return [
+        worst < 0.002 ? { id: "law", level: "pass", say: "The instrument is right: the ruler's fall as a timer, t = √(2d/g), matches a simulated fall within " + Math.max(0.01, worst * 100).toFixed(2) + "%." }
+          : { id: "law", level: "fail", say: "The ruler timer is " + (worst * 100).toFixed(1) + "% off a simulated fall." },
+        drift < 1e-6 ? { id: "energy", level: "pass", say: "Energy is kept in the simulated fall (drift " + drift.toExponential(0) + ")." }
+          : { id: "energy", level: "fail", say: "Energy isn't behaving in the simulated fall: drift " + drift.toExponential(1) + "." }
+      ];
     },
     materials: ["ruler", "metre ruler", "meter stick", "phone", "tablet", "laptop", "table", "chair"]
+  },
+  heart: {
+    name: "Heart and breath", noun: "pulse reader", human: true,
+    about: "The camera reads your pulse from the tiny flicker of colour in your face as each heartbeat pushes blood into your skin, and your breathing from your chest. Do star jumps first, or rest after them, and see what your heart does.",
+    area: "body",
+    minGrade: 3,
+    lab: "pulse",
+    hand: null, handTol: 0,
+    action: "Do the star jumps, then sit still facing the camera while it reads your pulse.",
+    care: "Star jumps: a clear space, stop if you feel dizzy, and anyone with a heart or breathing condition watches instead.",
+    noise: { hr: 6, br: 2 },
+    predict: (key, measure) => {
+      const o = PARTS.heart.outputs[measure], will = (t) => t.replace(/^got /, "gets ");
+      return { ask: (key === "wait" ? "The longer you rest after the jumps, " : "With more star jumps first, ") + "your " + o.label + "…",
+        choices: [will(o.more), "stays the same", will(o.less)], claims: ["up", "same", "down"] };
+    },
+    inputs: {
+      jumps: { label: "star jumps just before", dim: "none", unit: "", kind: "set", set: [0, 10, 20, 30, 40], values: [0, 10, 20, 30], def: 0,
+        show: (v) => v ? v + " star jumps" : "no star jumps" },
+      wait: { label: "rest after the jumps", dim: "time", unit: "s", kind: "set", set: [0, 30, 60, 120], values: [0, 30, 60, 120], def: 0,
+        show: (v) => v ? "after " + v + " s rest" : "straight away" }
+    },
+    outputs: {
+      hr: { label: "heart rate", ask: "your heart rate", dim: "freq", unit: "a minute", law: null,
+        lawText: "the pulse in your skin's colour (the POS method)", lawBy: "Wang and others (2017): the plane-orthogonal-to-skin way to find a pulse in a face's colour",
+        more: "got faster", less: "got slower", minGrade: 6 },
+      br: { label: "breathing rate", ask: "your breathing rate", dim: "freq", unit: "a minute", law: null,
+        lawText: "your chest rising and falling", lawBy: "the rhythm in your chest's movement, found by its strongest beat",
+        more: "got faster", less: "got slower", minGrade: 6 }
+    },
+    /* The instrument: made-up skin colours and chests with a known rhythm, read by the lab's own code. */
+    instrument: () => {
+      const rng = (seed) => { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); };
+      let hrWorst = 0, brWorst = 0;
+      for (const bpm of [60, 90, 130, 180]) {
+        const r = rng(bpm), x = [];
+        for (let i = 0; i < 300; i++) {
+          const t = i / 30, beat = Math.sin(2 * Math.PI * bpm / 60 * t) + 0.3 * Math.sin(4 * Math.PI * bpm / 60 * t), drift = 3 * Math.sin(2 * Math.PI * 0.05 * t), n = () => (r() - 0.5) * 0.6;
+          x.push([180 + drift - 0.15 * beat + n(), 120 + drift - 0.45 * beat + n(), 100 + drift - 0.1 * beat + n()]);
+        }
+        hrWorst = Math.max(hrWorst, Math.abs(heartRate(x, 30).bpm - bpm));
+      }
+      for (const per of [10, 20, 35]) {
+        const r = rng(per), y = [];
+        for (let i = 0; i < 900; i++) { const t = i / 30; y.push(4 * Math.sin(2 * Math.PI * per / 60 * t) + 0.5 * t / 30 + (r() - 0.5) * 1.5); }
+        brWorst = Math.max(brWorst, Math.abs(breathRate(y, 30).perMin - per));
+      }
+      return [
+        hrWorst < 2 ? { id: "law", level: "pass", say: "The pulse reader is right: made-up faces flickering 60 to 180 times a minute, with noise and changing light, are read within " + hrWorst.toFixed(1) + " beats a minute." }
+          : { id: "law", level: "fail", say: "The pulse reader is " + hrWorst.toFixed(1) + " beats a minute off a made-up face." },
+        brWorst < 1 ? { id: "breath", level: "pass", say: "The breathing reader is right: made-up chests breathing 10 to 35 times a minute are read within " + Math.max(0.1, brWorst).toFixed(1) + "." }
+          : { id: "breath", level: "fail", say: "The breathing reader is " + brWorst.toFixed(1) + " breaths a minute off a made-up chest." }
+      ];
+    },
+    materials: ["phone", "tablet", "laptop", "chair", "stopwatch", "timer", "water bottle"]
   },
   prism: {
     name: "Prism", noun: "prism",
@@ -655,6 +716,7 @@ export function claimOf(desc, choice) {
 export function expected(desc, values) {
   const part = PARTS[desc.part];
   const out = part.outputs[desc.measure];
+  if (!out.law) return NaN;   // a body: no law predicts it
   return evalLaw(out.law, lawValues(part, values), part.inputs).v;
 }
 
@@ -1057,12 +1119,9 @@ function checkPhysics(desc, out) {
 
 /* 1b. A human part: no law predicts a body, so the instrument is checked instead. */
 function checkInstrument(desc, out) {
-  const part = PARTS[desc.part], o = part.outputs[desc.measure], r = part.instrument();
-  check(out, "physics", "units", "pass", "Units balance: " + o.lawText + " comes out in " + dimText(DIM[o.dim]) + ".");
-  if (r.worst < 0.002) check(out, "physics", "law", "pass", "The instrument is right: " + o.lawText + " matches a simulated fall within " + Math.max(0.01, r.worst * 100).toFixed(2) + "%.");
-  else check(out, "physics", "law", "fail", "The instrument is " + (r.worst * 100).toFixed(1) + "% off " + o.lawText + ".");
-  if (r.drift < 1e-6) check(out, "physics", "energy", "pass", "Energy is kept in the simulated fall (drift " + r.drift.toExponential(0) + ").");
-  else check(out, "physics", "energy", "fail", "Energy isn't behaving in the simulated fall: drift " + r.drift.toExponential(1) + ".");
+  const part = PARTS[desc.part], o = part.outputs[desc.measure];
+  check(out, "physics", "units", "pass", "Units: " + o.label + " in " + (o.unit === "a minute" ? "times a minute" : dimText(DIM[o.dim])) + ".");
+  part.instrument().forEach((c) => check(out, "physics", c.id, c.level, c.say));
   check(out, "physics", "body", "pass", "Your body is the answer: no law predicts it, so the class's own trials decide.");
 }
 
@@ -1091,7 +1150,7 @@ function checkFair(desc, out) {
   const kept = Object.keys(part.inputs).filter((k) => k !== key);
   if (unknownKeep.length) check(out, "fair", "same", "fail", "The " + part.noun + " has nothing called " + unknownKeep.map((k) => "“" + k + "”").join(", ") + ".");
   else if (badKeep.length) check(out, "fair", "same", "fail", badKeep[0]);
-  else if (part.human && kept.some((k) => desc.keep[k] !== undefined && desc.keep[k] !== part.inputs[k].def))
+  else if (part.keepUsual && kept.some((k) => desc.keep[k] !== undefined && desc.keep[k] !== part.inputs[k].def))
     check(out, "fair", "same", "fail", "The " + part.noun + " changes one thing at a time and keeps everything else as usual (" +
       kept.map((k) => part.inputs[k].show(part.inputs[k].def)).join(", ") + ").");
   else {
@@ -1109,7 +1168,9 @@ function checkFair(desc, out) {
 
   // Will the answer be visible? Big enough differences, or a clean "no change".
   const usable = !bad.length && !far.length && !unknownKeep.length && !badKeep.length;
-  if (usable && distinct >= 2 && part.human) check(out, "fair", "visible", "pass", "Many trials of each, taken in turns (A B B A) after a random wait, so practice, tiredness and guessing affect both alike.");
+  if (usable && distinct >= 2 && part.human) check(out, "fair", "visible", "pass", part.keepUsual
+    ? "Many trials of each, taken in turns (A B B A) after a random wait, so practice, tiredness and guessing affect both alike."
+    : "A body varies from moment to moment (a heart rate by about " + part.noise[desc.measure] + " a minute), so only differences bigger than that count.");
   else if (usable && distinct >= 2) {
     const ys = vals.map((x) => expected(desc, trialValues(desc, x)));
     const spread = (Math.max(...ys) - Math.min(...ys)) / Math.min(...ys);
@@ -1149,8 +1210,9 @@ function checkSafety(desc, out) {
   else check(out, "safety", "words", "pass", "Nothing in it asks for climbing, heights, hard or sharp things, cords near necks, fire, chemicals or mains power.");
 
   const part = PARTS[desc.part], mats = Array.isArray(desc.materials) ? desc.materials : [];
+  if (part.care) check(out, "safety", "care", "warn", part.care);
   const unknown = mats.filter((m) => !part.materials.some((ok) => String(m).toLowerCase().includes(ok)));
-  if (!mats.length) check(out, "safety", "materials", "pass", "Nothing real is needed: the " + part.noun + " is virtual, moved by hand in the camera.");
+  if (!mats.length) check(out, "safety", "materials", "pass", part.human ? "Nothing real is needed: just you and the camera." : "Nothing real is needed: the " + part.noun + " is virtual, moved by hand in the camera.");
   else if (unknown.length) check(out, "safety", "materials", "warn", "A teacher should check these real things first: " + unknown.join(", ") + ".");
   else check(out, "safety", "materials", "pass", "Real things used are all on the safe list: " + mats.join(", ") + ".");
 }
@@ -1178,6 +1240,7 @@ function checkAge(desc, out) {
   else check(out, "age", "part", "pass", "The " + part.noun + " suits grades " + lo + "–" + hi + ".");
 
   if (lo >= o.minGrade) check(out, "age", "maths", "pass", "The maths (" + o.lawText + ") is right for grade " + lo + ".");
+  else if (part.human) check(out, "age", "maths", "pass", "How the " + part.noun + " works (" + o.lawText + ") is for grade " + o.minGrade + " and up; younger students read the numbers.");
   else check(out, "age", "maths", "warn", "The formula " + o.lawText + " is grade " + o.minGrade + " maths, so younger students see the pattern instead of the formula.");
 
   const kidText = [desc.title, desc.question, desc.predict && desc.predict.ask, ...(desc.predict && desc.predict.choices || []), ...(desc.steps || [])]
@@ -1298,6 +1361,7 @@ const withUnit = (v, unit) => v.toFixed(2) + (unit === "°" ? "°" : " " + unit)
 
 export function conclude(desc, pooled) {
   const part = PARTS[desc.part], o = part.outputs[desc.measure], inp = part.inputs[desc.change.key];
+  const fmtU = (v, unit) => part.human ? Math.round(v) + " " + unit : withUnit(v, unit);
   const rows = pooled.rows.filter((r) => r.n > 0);
   if (rows.length < 2) return { trend: null, say: "Try more values to see a pattern." };
   // Planets in order of their gravity, weakest first, so "up" means "up as gravity gets stronger".
@@ -1310,8 +1374,9 @@ export function conclude(desc, pooled) {
   // what can be told apart: a difference smaller than that is no difference.
   // Each value has its own: near light's critical angle a little aim changes a lot.
   const hand = part.hand, tol = part.handTol || 0;
+  const floor = part.noise ? part.noise[desc.measure] || 0 : 0;   // how much a body varies anyway
   const noiseOf = (r) => {
-    if (!hand) return Math.max(0.01 * Math.abs(r.mean), r.sd);
+    if (!hand) return Math.max(0.01 * Math.abs(r.mean), r.sd, floor);
     const v = trialValues(desc, r.value), y0 = expected(desc, v);
     const up = Object.assign({}, v, { [hand]: v[hand] + tol }), down = Object.assign({}, v, { [hand]: Math.max(1e-6, v[hand] - tol) });
     const sens = [expected(desc, up), expected(desc, down)].filter(isFinite).map((y) => Math.abs(y - y0));
@@ -1324,6 +1389,7 @@ export function conclude(desc, pooled) {
   if (!apart(top, bottom)) {
     // The law may still say it changes, by less than the lab can tell apart.
     const law = rows.map((r) => expected(desc, trialValues(desc, r.value))), spread = (Math.max(...law) - Math.min(...law)) / Math.max(...law.map(Math.abs));
+    if (part.human) return { trend: "same", say: cap(O) + " was about the same whatever the " + inp.label + ": the differences were smaller than how much it varies anyway." };
     return { trend: "same", say: spread > 1e-6
       ? cap(O) + " hardly changed with the " + inp.label + ": the law says by " + (spread * 100).toFixed(1) + "%, less than the lab can tell apart."
       : cap(O) + " stayed the same whatever the " + inp.label + ": it doesn't depend on it." };
@@ -1331,19 +1397,19 @@ export function conclude(desc, pooled) {
   if (inp.kind === "pick" || inp.compare === "pick") {
     const least = rows[bottom], most = rows[top];
     const on = " " + (inp.prep || "on") + " ";
-    return { trend: "least:" + least.value, say: cap(O) + " was smallest" + on + least.label + " (" + withUnit(lo, o.unit) +
-      ") and biggest" + on + most.label + " (" + withUnit(hi, o.unit) + ")." };
+    return { trend: "least:" + least.value, say: cap(O) + " was smallest" + on + least.label + " (" + fmtU(lo, o.unit) +
+      ") and biggest" + on + most.label + " (" + fmtU(hi, o.unit) + ")." };
   }
   const first = rows[0].mean, last = rows[n - 1].mean;
   // A peak (or a dip) in the middle, clearly above (below) both ends.
   if (top > 0 && top < n - 1 && apart(top, 0) && apart(top, n - 1) && hi > Math.max(first, last))
-    return { trend: "peak", at: rows[top].value, say: cap(O) + " was greatest at " + rows[top].label + ": " + withUnit(hi, o.unit) +
+    return { trend: "peak", at: rows[top].value, say: cap(O) + " was greatest at " + rows[top].label + ": " + fmtU(hi, o.unit) +
       ", more than at " + rows[0].label + " (" + first.toFixed(2) + ") or " + rows[n - 1].label + " (" + last.toFixed(2) + ")." };
   if (bottom > 0 && bottom < n - 1 && apart(bottom, 0) && apart(bottom, n - 1) && lo < Math.min(first, last))
-    return { trend: "dip", at: rows[bottom].value, say: cap(O) + " was smallest at " + rows[bottom].label + ": " + withUnit(lo, o.unit) + "." };
+    return { trend: "dip", at: rows[bottom].value, say: cap(O) + " was smallest at " + rows[bottom].label + ": " + fmtU(lo, o.unit) + "." };
   const trend = last > first ? "up" : "down";
   if (byG) return { trend, say: "As gravity got stronger (" + rows.map((r) => WORLDS[r.value].name).join(", ") + "), " + O + " " +
-    (trend === "up" ? o.more : o.less) + ": " + first.toFixed(2) + " → " + withUnit(last, o.unit) + "." };
+    (trend === "up" ? o.more : o.less) + ": " + (part.human ? Math.round(first) : first.toFixed(2)) + " → " + fmtU(last, o.unit) + "." };
   return { trend, say: "As the " + inp.label + " went from " + rows[0].label + " to " + rows[n - 1].label + ", " + O +
-    " " + (trend === "up" ? o.more : o.less) + ": " + first.toFixed(2) + " → " + withUnit(last, o.unit) + "." };
+    " " + (trend === "up" ? o.more : o.less) + ": " + (part.human ? Math.round(first) : first.toFixed(2)) + " → " + fmtU(last, o.unit) + "." };
 }

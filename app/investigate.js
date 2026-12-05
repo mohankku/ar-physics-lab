@@ -101,12 +101,14 @@ export function makeInvestigation(desc, lab) {
     body.appendChild(el("p", "inv-verdict", verdict));
     var t = el("table", "drops inv-table");
     var head = el("tr");
-    [inp.label, out.label + " (" + out.unit + ")", "the law says", "groups"].forEach(function(h) { head.appendChild(el("th", null, h)); });
+    var lawCol = !!out.law;   // a body has no law to show beside it
+    [inp.label, out.label + " (" + out.unit + ")"].concat(lawCol ? ["the law says"] : []).concat(["groups"]).forEach(function(h) { head.appendChild(el("th", null, h)); });
     var thead = el("thead"); thead.appendChild(head); t.appendChild(thead);
     var tb = el("tbody");
     pooled.rows.forEach(function(r) {
       var tr = el("tr");
-      [r.label, r.mean.toFixed(3) + (r.n > 1 ? " ± " + r.sd.toFixed(3) : ""), r.law.toFixed(3), r.groups.join(" ") + (r.n > r.groups.length ? " (" + r.n + " runs)" : "")]
+      var dp = out.law ? 3 : 0;
+      [r.label, r.mean.toFixed(dp) + (r.n > 1 ? " ± " + r.sd.toFixed(dp) : "")].concat(lawCol ? [r.law.toFixed(3)] : []).concat([r.groups.join(" ") + (r.n > r.groups.length ? " (" + r.n + " runs)" : "")])
         .forEach(function(x) { tr.appendChild(el("td", null, x)); });
       tb.appendChild(tr);
     });
@@ -162,7 +164,7 @@ export function makeInvestigation(desc, lab) {
     } else {
       lab.applyTrial(values(S.i));
       lab.toast("Trial " + S.i + " done");
-      lab.status("That counted: " + measured.toFixed(3) + " " + out.unit + ". Now " + trialText(S.i).replace(/^T/, "t") + ".", "ok");
+      lab.status("That counted: " + measured.toFixed(out.law ? 3 : 0) + " " + out.unit + ". Now " + trialText(S.i).replace(/^T/, "t") + ".", "ok");
     }
     render();
     return true;
