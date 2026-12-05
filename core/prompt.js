@@ -194,13 +194,37 @@ WORDS.lens = {
       : { q: "Where does the image form as the lens moves away from the object", t: "Where is the image?" }),
   hand: () => "Drag the lens along the bench to the dashed mark, and press 📸 Save."
 };
+WORDS.tube = {
+  match: /\b(straws?|pipes?|tubes?|pan ?pipes?|organ pipes?|bottles?|flutes?|recorders?|sounds?|wave ?lengths?)\b/i,
+  prefix: "tube", main: "f",
+  measureOf: (t) => /\b(wave ?lengths?|how long (is )?(a|one|the) wave|longer waves?|shorter waves?)\b/i.test(t) ? "wavelength" : "f",
+  timing: "The lab listens for the note.",
+  compare: { temp: /\b(warm\w*|cold\w*|colder|hotter|hot|temperature|°\s*C|degrees|weather|winter|summer)\b/i,
+    width: /\b(wider|thinner|narrower|fatter|thicker|width|diameter|wide|narrow)\b/i,
+    length: /\b(longer|shorter|length|cut|long|short)\b/i },
+  cues: {},
+  first: "length",
+  keep: { length: 0.15, width: 0.006, temp: 20 },
+  wording: {},
+  wordFor: (key, measure) => {
+    const wave = measure === "wavelength";
+    if (key === "temp") return wave ? { q: "Does the same straw make longer waves on a warm day", t: "Warm air, cold air: the waves" }
+      : { q: "Does a straw play a higher note on a warm day", t: "Warm air, cold air" };
+    if (key === "width") return wave ? { q: "Does a wider straw make longer waves", t: "Wide straw, thin straw: the waves" }
+      : { q: "Does a wider straw play a different note", t: "Wide straw, thin straw" };
+    return wave ? { q: "Does a shorter straw make shorter waves", t: "Long straw, short straw: the waves" }
+      : { q: "Does a shorter straw play a higher note", t: "Long straw, short straw" };
+  },
+  hand: (key, keep) => key === "length" ? "Cut the straw to the dashed line, and tap it to blow across the top."
+    : "Cut the straw to " + Math.round(keep.length * 100) + " cm (the dashed line), and tap it to blow across the top."
+};
 /* Which part's words are looked for first: the most particular first
  * ("a satellite is always falling" is an orbit, not a drop). */
-const ORDER = ["orbit", "coil", "lens", "light", "ramp", "projectile", "drop", "pendulum"];
+const ORDER = ["orbit", "coil", "lens", "tube", "light", "ramp", "projectile", "drop", "pendulum"];
 const OTHER = [
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];
-const MADE = "pendulums, falling balls, throws and ramps";
+const MADE = "pendulums, falling balls, throws, ramps, light, orbits, magnets and coils, lenses and straw pipes";
 
 function gradeFrom(text, opt) {
   if (Array.isArray(opt)) return opt;
@@ -221,6 +245,19 @@ function lengthsIn(text) {
     const nums = (m[1] + m[2]).match(/\d+(?:\.\d+)?/g).map(Number);
     nums.forEach((n) => out.push(+(n * unit).toFixed(3)));
   }
+  return out;
+}
+/* Temperatures: "0, 20 and 40 °C". Widths: "4, 6 and 12 mm". */
+function tempsIn(text) {
+  const out = [], re = /(-?\d+(?:\.\d+)?)((?:\s*(?:,|and|or)\s*-?\d+(?:\.\d+)?)*)\s*(?:°\s*C|degrees? c\w*|celsius)/gi;
+  let m;
+  while ((m = re.exec(text))) (m[1] + m[2]).match(/-?\d+(?:\.\d+)?/g).forEach((n) => out.push(+n));
+  return out;
+}
+function mmIn(text) {
+  const out = [], re = /(\d+(?:\.\d+)?)((?:\s*(?:,|and|or)\s*\d+(?:\.\d+)?)*)\s*(?:mm|millimet\w*)\b/gi;
+  let m;
+  while ((m = re.exec(text))) (m[1] + m[2]).match(/\d+(?:\.\d+)?/g).forEach((n) => out.push(+(n / 1000).toFixed(4)));
   return out;
 }
 function anglesIn(text) {
@@ -256,7 +293,7 @@ export function fromPrompt(text, opts = {}) {
 
   const keep = Object.assign({}, W.keep, part.inputs.gravity ? { gravity: worlds.length === 1 ? worlds[0] : "earth" } : {});
   if ("air" in keep) keep.air = !NO_AIR.test(text);
-  const lengths = lengthsIn(text), angles = anglesIn(text);
+  const lengths = lengthsIn(text), angles = part.inputs.temp ? [] : anglesIn(text);
   const lengthKey = ["length", "height", "distance", "u"].find((k) => part.inputs[k]);
   let values = defaultValues(part, key);
   if (key === "gravity") {
@@ -281,6 +318,16 @@ export function fromPrompt(text, opts = {}) {
   if (part.inputs.pull) {
     if (key === "pull" && angles.length >= 2) values = angles;
     else if (angles.length === 1) keep.pull = angles[0];
+  }
+  if (part.inputs.temp) {
+    const ts = tempsIn(text);
+    if (key === "temp" && ts.length >= 2) values = ts;
+    else if (ts.length === 1) keep.temp = ts[0];
+  }
+  if (part.inputs.width) {
+    const ws = mmIn(text);
+    if (key === "width" && ws.length >= 2) values = ws;
+    else if (ws.length === 1) keep.width = ws[0];
   }
   if (key === "air") values = [true, false];
   // Two surfaces named still compares all three: a fair test needs 3 values.

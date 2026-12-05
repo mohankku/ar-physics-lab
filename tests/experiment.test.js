@@ -492,3 +492,29 @@ test("lens: size and stronger lenses; no image inside the focal length or past t
   assert(checkExperiment(far).checks.some((x) => x.id === "values" && x.level === "fail" && /beyond the bench/.test(x.say)));
   assert(!checkExperiment(fromPrompt("a lens at 5, 10 and 20 cm from the object").desc).ok, "5 cm is off the bench's range");
 });
+
+/* ---------- the ninth part: a straw pipe ---------- */
+import { simulateTube } from "../core/experiment.js";
+test("straw: the air column, slice by slice, rings at Bernoulli's quarter wave with Rayleigh's end; energy kept; hertz", () => {
+  for (const [L, w, T] of [[0.3, 0.004, 0], [0.15, 0.006, 20], [0.07, 0.012, 40]]) {
+    const s = simulateTube({ L, w, T }), law = (331.3 + 0.606 * T) / (4 * (L + 0.3 * w));
+    near(s.f / law, 1, 0.002, "f at L=" + L + ", w=" + w + ", T=" + T);
+    assert(s.drift < 1e-9, "energy drift " + s.drift);
+  }
+  const d = fromPrompt("Does a shorter straw play a higher note?").desc;
+  const c = checkExperiment(d);
+  assert(d.part === "tube" && d.change.key === "length" && c.ok && c.checks.some((x) => x.id === "units" && /hertz/.test(x.say)));
+  const k = conclude(d, poolTrials(d, d.change.values.slice().reverse().map((v) => ({ group: "A", value: v, measured: expected(d, trialValues(d, v)) }))));
+  assert(k.trend === "down" && claimOf(d, "gets lower") === "down" && /went from 7 cm to 24 cm, the note got lower/.test(k.say), "rows run longest first still read shortest first: " + k.say);
+});
+test("straw: warm air, waves, widths; a tiny effect is called tiny, not none", () => {
+  const t = fromPrompt("Does a straw play a higher note on a warm day? 0, 20 and 40 °C").desc;
+  assert(t.change.key === "temp" && t.change.values.join() === "0,20,40" && checkExperiment(t).ok);
+  const wv = fromPrompt("Do longer straws make longer waves?").desc;
+  assert(wv.measure === "wavelength" && checkExperiment(wv).ok);
+  const wd = fromPrompt("Does a wider straw change the note? 4, 6 and 12 mm").desc;
+  assert(wd.change.key === "width" && wd.change.values.join() === "0.004,0.006,0.012" && checkExperiment(wd).ok);
+  const k = conclude(wd, poolTrials(wd, wd.change.values.map((v) => ({ group: "A", value: v, measured: expected(wd, trialValues(wd, v)) }))));
+  assert(k.trend === "same" && /hardly changed.*1\.6%/.test(k.say), k.say);
+  assert(!checkExperiment(fromPrompt("pan pipes at 2, 10, 30 and 40 cm").desc).ok);
+});

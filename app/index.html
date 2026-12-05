@@ -2011,8 +2011,14 @@
           <button class="pill-btn" id="sd-plan-x" type="button">✕ Close</button>
         </div>
 
+        <div class="inv" id="sd-inv" aria-label="Your experiment" hidden>
+          <div class="inv-head"><b id="sd-inv-q"></b><button class="inv-x" id="sd-inv-x" type="button" aria-label="Stop this experiment"><svg class="ic"><use href="#i-close"/></svg></button></div>
+          <div id="sd-inv-body"></div>
+        </div>
+
         <div class="start-card" id="sd-start">
           <h2>See your sound</h2>
+          <p class="start-inv" id="sd-start-inv" hidden></p>
           <p class="lead">Sing, whistle or tap a glass: your sound wave comes out of your mouth, life-size, and the app measures its pitch. Choose a question to investigate:</p>
           <div class="q-questions" id="sd-questions"></div>
           <div class="by-row"><span>Use</span>

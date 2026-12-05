@@ -6,7 +6,7 @@
      no server), its checks on the card, running it in the Swing lab
      (app/investigate.js) with a prediction, fair and unfair runs, two groups
      pooled, the conclusion, and a student's remix. ?quiet hides this box;
-     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone|lens|lensdone stops there for a screenshot. -->
+     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone|lens|lensdone|straw|strawdone stops there for a screenshot. -->
 <iframe id="app" style="width:1180px;height:860px"></iframe>
 <pre id="result">running…</pre>
 <script type="module">
@@ -345,6 +345,34 @@ f.onload = async function() {
     [0.2, 0.3, 0.5].forEach(function(u) { check(G.inv.run({ hand: u, outputs: { v: u * 0.1 / (u - 0.1), mag: 0.1 / (u - 0.1) } }), "lens at " + u * 100 + " cm: counts"); });
     check(/got closer/.test(text("#g-inv-body .inv-answer")) && /you were right/.test(text("#g-inv-body .inv-verdict")), "the answer: " + text("#g-inv-body .inv-answer"));
     if (stop("lensdone")) { G.evaluate(); G.draw(); return done(true, "stopped at lensdone"); }
+
+    // The ninth part: a straw pipe, in See your sound.
+    w.location.hash = "#/create"; await wait(200);
+    $("#mk-prompt").value = "Does a shorter straw play a higher note?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Straw pipe/.test(text(".make-tag")) && /hertz/.test(text("#mk-card")) && /air's energy is kept/.test(text("#mk-card")),
+      "“does a shorter straw play a higher note?” passes; it comes out in hertz and the air's energy is kept: " + text(".make-facts dd"));
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var Ws = w.__sound;
+    check(!$("#screen-sound").hidden && /shorter straw/.test(text("#sd-start-inv")), "Run it opens See your sound, naming the experiment");
+    Array.prototype.filter.call(d.querySelectorAll("#sd-inv-body .inv-choices button"), function(b) { return /lower/.test(b.textContent); })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#sd-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    check(Ws.sim && Ws.straws.length === 1 && Ws.straws[0] === 15 && Ws.simW === 0.006 && Ws.settings.temp === 20, "trial 1: one 6 mm straw, 15 cm long (not cut yet), at 20 °C");
+    var tnow = w.performance.now(), steps = function(n) { for (var k = 0; k < n; k++) { tnow += 16; Ws.frame(tnow); } };
+    steps(2);
+    check(/dashed line \(7 cm\)/.test(text("#sd-status")), "it says where to cut: " + text("#sd-status"));
+    Ws.setStraw(0, 7.3);
+    check(Ws.straws[0] === 7, "near the dashed line, the straw is cut exactly there");
+    if (stop("straw")) { steps(2); return done(true, "stopped at straw"); }
+    var blowNow = function() { Ws.blow(0); Ws.simSignal.until = tnow + 1100; steps(60); };
+    blowNow();
+    check(Ws.made.state.i === 1 && Math.abs(Ws.made.state.mine[0].measured / 1195.75 - 1) < 0.01,
+      "blown: the note is heard and counted: " + (Ws.made.state.mine[0] || {}).measured + " Hz; trial 2 set up");
+    blowNow();
+    check(Ws.made.state.i === 1 && /needs about 12 cm/.test(text("#sd-status")), "blown before cutting it to 12 cm: doesn't count: " + text("#sd-status"));
+    [0.12, 0.18, 0.24].forEach(function(L) { var f = 343.42 / (4 * (L + 0.0018)); check(Ws.made.run({ hand: L, outputs: { f: f, wavelength: 343.42 / f } }), L * 100 + " cm: counts"); });
+    check(/got lower/.test(text("#sd-inv-body .inv-answer")) && /you were right/.test(text("#sd-inv-body .inv-verdict")), "the answer: " + text("#sd-inv-body .inv-answer"));
+    if (stop("strawdone")) { steps(2); return done(true, "stopped at strawdone"); }
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");

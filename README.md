@@ -324,7 +324,7 @@ wrapped for the app stores (e.g. Capacitor) without a rewrite. The classic page
 Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 <https://mohankku.github.io/physics>.
 
-## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens)
+## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit, magnet & coil, lens, straw pipe)
 
 The lab is becoming a platform: **teachers make experiments from a sentence, the lab
 checks them, students remix them, and the class's results pool.** Two pages, with tabs
@@ -354,7 +354,15 @@ come back out). And the lens (runs on the Lens bench: the trial's lens is put on
 and dragged to a dashed mark, where it clicks into place; 📸 Save measures where its real
 image forms and how big. Checked by tracing two rays through the bench's own ray tracer against
 1/u + 1/v = 1/f, with the optical invariant kept; a lens inside its focal length, or an image
-past the bench, is turned down). A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
+past the bench, is turned down). And the straw pipe (runs in See your sound, on its
+simulated straws: cut the straw at the dashed line, tap it to blow, and the note is heard the
+way a real one is; changed: its length, its width or the air's temperature. Checked with
+the air inside cut into 120 slices, leapfrogged in time, closed at the bottom with Rayleigh's
+plug of air at the top, against f = v ÷ 4(L + 0.3 × width), units down to hertz with the
+temperature's own unit; the energy in squeezed and moving air must be kept). Numbers are
+always read smallest first, whatever order the trials ran in. When the law says something
+changes by less than the lab can tell apart (a wider straw: 1.6%), the answer says so,
+instead of "it doesn't depend on it". A choice with only two options (two magnets, air on or off) compares both. A part declares its inputs, its laws as expression trees, its simulation, the
 input the child sets by hand and how precisely, and which lab runs it; the checker, the
 prompt reader, Claude's tool and the investigation card all work from that.
 
@@ -394,7 +402,7 @@ prompt reader, Claude's tool and the investigation card all work from that.
 - **Students remix values, never words** (the planet, what changes, which values); the remix
   remembers what it came from and is checked again.
 - **Not yet:** pooling across devices needs a class server (trials are kept per device now);
-  sound is the next part; nothing has been tried with a real class.
+  colour is the next part; nothing has been tried with a real class.
 
 ## Layout
 

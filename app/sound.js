@@ -13,6 +13,7 @@ import * as SD from "../core/sound.js";
 import { store, $, keepAwake } from "./util.js";
 import { makePanels } from "./panels.js";
 import { startCamera, stopCamera, cameraError } from "./camera.js";
+import { makeInvestigation } from "./investigate.js";
 
 var N = 2048;                // samples looked at each frame (43 ms at 48 kHz)
 var TRACE_MS = 20;           // the trace along the bottom shows 20 ms
@@ -62,6 +63,8 @@ export var Wave = {
   hold: null, progress: 0, cur: null, shown: [], ringPhase: 0, lastNow: 0, flash: null,
   inv: null, reports: [], free: [], pending: null,
   testSignal: null, testPose: null, testPhase: 0, _ui: {},
+  made: null,            // a made experiment being run (investigate.js); this.inv is the lab's own investigations
+  simW: 0.006,           // the simulated straws' width (m)
   sim: false, straws: [24, 18, 14, 10, 7], blowing: null, simSignal: null, drag: null, out: null,
 
   loadSettings: function() {
@@ -150,6 +153,13 @@ export var Wave = {
     this.flash = { at: performance.now(), f: note.f };
     var b = this.blowing;
     if (b && performance.now() - b.at < SIM.dur + 400) { t.L = b.L / 100; t.sim = true; }
+    if (this.made && this.made.target()) {
+      if (!t.sim) { this.toast("That was a sound from the microphone: for this experiment, tap the straw to blow across it.", "info"); return null; }
+      this.made.run({ hand: t.L, outputs: { f: t.f, wavelength: t.lambda } });
+      this.blowing = null;
+      this.madeSaid = performance.now();   // keep what the experiment said (counted, or why not) on the status line a while
+      return t;
+    }
     var inv = this.inv;
     if (!inv || inv.stage !== "measure") {
       this.free = this.free.concat([t]).slice(-30);
@@ -288,7 +298,7 @@ export var Wave = {
     $("sd-start").hidden = true;
     if (this.mode) { this.renderHud(); return; }
     this.mode = this.settings.by;
-    if (this.testing) { this.micOK = true; this.sr = 48000; this.run(); this.renderHud(); return; }
+    if (this.testing || this.made) { this.micOK = true; this.sr = this.sr || 48000; this.run(); this.renderHud(); return; }
     this.status("Starting the microphone" + (this.mode === "camera" ? " and the camera" : "") + "…", "");
     var mic = navigator.mediaDevices && navigator.mediaDevices.getUserMedia ? navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false } }) : Promise.reject(new Error("no microphone"));
     mic.then(function(stream) {
@@ -385,6 +395,15 @@ export var Wave = {
     var sb = $("sd-sim"), showSim = !!this.mode && (!inv || inv.def.id === "tube") && !(inv && inv.stage === "done");
     if (sb.hidden !== !showSim) sb.hidden = !showSim;
     sb.classList.toggle("accent", this.sim);
+    var mt = this.made && this.made.target();
+    if (this.made && performance.now() - (this.madeSaid || -1e9) < 3000) return;
+    if (mt && !(this.sim && this.blowing && performance.now() - this.blowing.at < SIM.dur)) {
+      var want = Math.round(mt.values.length * 1000) / 10, now = this.straws[0];
+      msg = Math.abs(now - want) < 0.01 ? "✂ Cut at " + want.toFixed(1).replace(/\.0$/, "") + " cm. Tap the straw to blow across it." : "Drag the top of the straw to the dashed line (" + want.toFixed(1).replace(/\.0$/, "") + " cm) to cut it. Now it's " + now.toFixed(1).replace(/\.0$/, "") + " cm.";
+      cls = Math.abs(now - want) < 0.01 ? "ok" : "";
+      this.status(msg, cls);
+      return;
+    }
     if (!this.mode) msg = "Choose a question to investigate, or just listen.";
     else if (!this.micOK && !this.testing) msg = this.audio ? "Starting the microphone…" : "Waiting for the microphone… (allow it when the browser asks)";
     else if (inv && inv.stage === "done") msg = "Finished: your results and conclusion are in Results. ⟲ for a new question.";
@@ -432,9 +451,11 @@ export var Wave = {
     var L = this.layout(), W = L.W, n = this.straws.length, graph = this.inv && this.inv.trials.length && W >= 640;
     var top = graph ? 262 : W < 640 ? 180 : 96, bottom = L.traceY - 30, pxcm = Math.max(4, (bottom - top) / SIM.max);
     var gap = Math.min(70, W * 0.4 / n), x1 = W - 34, x0 = x1 - gap * (n - 1), w = Math.max(14, Math.min(26, gap * 0.5));
+    // A made experiment's one straw: right of the middle (clear of its card), drawn as wide as it is (4 to 12 mm).
+    if (this.made) { x0 = Math.max(W * 0.6, 420); gap = 70; w = Math.round(6 + this.simW * 2000); }
     return { pxcm: pxcm, bottom: bottom, gap: gap, w: w, rulerX: x0 - gap * 0.75, list: this.straws.map(function(cm, i) { return { i: i, L: cm, x: x0 + gap * i, top: bottom - cm * pxcm }; }) };
   },
-  strawFreq: function(cm) { return SD.tubeFreq(cm / 100, this.v(), 0.6 * SIM.r); },
+  strawFreq: function(cm) { return SD.tubeFreq(cm / 100, this.v(), 0.3 * this.simW); },
   setSim: function(on) {
     this.sim = !!on; this.drag = null;
     if (on && !this.mode) this.begin();
@@ -452,7 +473,15 @@ export var Wave = {
     if (!this.testing) this.playStraw(f0);
     return f0;
   },
-  setStraw: function(i, cm) { this.straws[i] = clamp(Math.round(cm * 2) / 2, SIM.min, SIM.max); return this.straws[i]; },
+  setStraw: function(i, cm) {
+    var t = this.made && this.made.target();
+    // Running an experiment: the straw is cut exactly at the dashed line when it's close.
+    var want = t && Math.round(t.values.length * 1000) / 10;
+    if (t && Math.abs(cm - want) < 0.4) cm = want;
+    else cm = Math.round(cm * 2) / 2;
+    this.straws[i] = clamp(cm, SIM.min, SIM.max);
+    return this.straws[i];
+  },
   /* Pointer on the stage: tap a straw to blow it; drag its top to cut it. x, y in canvas px. */
   simDown: function(x, y) {
     if (!this.sim || !this.mode) return null;
@@ -520,7 +549,7 @@ export var Wave = {
       g.fillStyle = "#94a3b8"; g.fillRect(x - 3, geo.bottom - 4, w + 6, 8);
       if (blowing) {
         // The air inside: still at the taped bottom, swinging most at the open top. A quarter of a wave.
-        var Le = st.L + 0.6 * SIM.r * 100, ph = Math.sin(2 * Math.PI * (now - bl.at) / 700), m = Math.max(6, Math.round(h / 9));
+        var Le = st.L + 0.3 * self.simW * 100, ph = Math.sin(2 * Math.PI * (now - bl.at) / 700), m = Math.max(6, Math.round(h / 9));
         g.strokeStyle = "rgba(255,255,255,0.85)"; g.lineWidth = 1.5;
         for (var k = 0; k < m; k++) {
           var hk = (k + 0.5) / m * st.L, d = 6 * Math.sin(Math.PI / 2 * hk / Le) * ph, yk = geo.bottom - hk * P + d;
@@ -537,6 +566,13 @@ export var Wave = {
       g.fillStyle = dragging ? GOLD : "rgba(255,255,255,0.9)"; g.beginPath(); g.arc(st.x, st.top, dragging ? 7 : 5, 0, 2 * Math.PI); g.fill();
       txt(g, st.L.toFixed(st.L % 1 ? 1 : 0) + " cm", st.x, st.top - 14, 12, "center", dragging ? GOLD : "#e2e8f0");
     });
+    var mt = this.made && this.made.target();
+    if (mt && geo.list[0]) {   // where to cut this trial's straw
+      var ty = geo.bottom - mt.values.length * 100 * P, sx = geo.list[0].x;
+      g.strokeStyle = "rgba(111,227,165,0.95)"; g.lineWidth = 2; g.setLineDash([7, 5]);
+      g.beginPath(); g.moveTo(sx - 40, ty); g.lineTo(sx + 40, ty); g.stroke(); g.setLineDash([]);
+      txt(g, "cut here: " + +(mt.values.length * 100).toFixed(1) + " cm", sx + 46, ty, 13, "left", "#6fe3a5");
+    }
     g.restore();
   },
   /* The rings: one wavelength apart, life-size, moving outward (slowed down). */
@@ -652,6 +688,47 @@ export var Wave = {
   },
   enter: function() { var self = this; requestAnimationFrame(function() { self.draw(performance.now()); self.renderResults(); }); },
 
+  /* ---------- running a made experiment ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.made) self.made.close();
+    self.made = makeInvestigation(desc, {
+      prefix: "sd",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function(v) { return self.matches(v); },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    var note = $("sd-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+  },
+  stopInvestigation: function() {
+    if (this.made) this.made.close();
+    this.made = null;
+    this.simW = 0.006;
+    this.straws = [24, 18, 14, 10, 7];
+    $("sd-start-inv").hidden = true;
+    this.renderHud();
+  },
+  /* One simulated straw, the trial's width, in air at the trial's temperature. */
+  matches: function(v) {
+    return this.sim && this.straws.length === 1 && Math.abs(this.simW - v.width) < 1e-9 && Math.abs(this.settings.temp - v.temp) < 1e-9;
+  },
+  /* Set up one trial: a straw of the trial's width, not yet cut to length; the air's temperature. */
+  applyTrial: function(v) {
+    this.settings.temp = v.temp;
+    var ti = $("sd-temp"); if (ti) ti.value = v.temp;
+    this.saveSettings();
+    this.simW = v.width;
+    var want = v.length * 100;
+    this.straws = [want > 20 ? want - 8 : Math.min(SIM.max, want + 8)];
+    this.blowing = null; this.simSignal = null;
+    if (!this.sim) { this.sim = true; this.drag = null; }
+    if (!this.mode) this.begin(); else this.renderHud();
+    if (this.hold) this.hold.reset();
+  },
+
   init: function() {
     var self = this;
     this.loadSettings();
@@ -680,6 +757,7 @@ export var Wave = {
     $("sd-len-in").addEventListener("keydown", function(e) { if (e.key === "Enter") { e.preventDefault(); self.saveLength($("sd-len-in").value); } });
     $("sd-len-skip").addEventListener("click", function() { self.skipLength(); });
     $("sd-sim").addEventListener("click", function() { self.setSim(!self.sim); });
+    $("sd-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     var cv = $("sd-canvas"), at = function(e) { var r = cv.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top }; };
     cv.addEventListener("pointerdown", function(e) { var p = at(e); if (self.simDown(p.x, p.y)) { e.preventDefault(); try { cv.setPointerCapture(e.pointerId); } catch (er) {} } });
     cv.addEventListener("pointermove", function(e) { if (self.drag) { var p = at(e); self.simMove(p.x, p.y); } });

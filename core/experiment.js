@@ -41,11 +41,11 @@ export const FORMAT = "physics-lab/experiment@1";
 const DIM = {
   length: { m: 1 }, mass: { kg: 1 }, time: { s: 1 }, accel: { m: 1, s: -2 },
   speed: { m: 1, s: -1 }, gm: { m: 3, s: -2 },
-  moment: { A: 1, m: 2 }, volt: { kg: 1, m: 2, s: -3, A: -1 }, weber: { kg: 1, m: 2, s: -2, A: -1 }, none: {}
+  moment: { A: 1, m: 2 }, freq: { s: -1 }, temp: { K: 1 }, volt: { kg: 1, m: 2, s: -3, A: -1 }, weber: { kg: 1, m: 2, s: -2, A: -1 }, none: {}
 };
 function dimMul(a, b, k = 1) {
   const out = {};
-  for (const u of ["m", "kg", "s", "A"]) {
+  for (const u of ["m", "kg", "s", "A", "K"]) {
     const e = (a[u] || 0) + k * (b[u] || 0);
     if (Math.abs(e) > 1e-12) out[u] = e;
   }
@@ -57,12 +57,13 @@ function dimPow(a, p) {
   return out;
 }
 export function dimEqual(a, b) {
-  for (const u of ["m", "kg", "s"]) if (Math.abs((a[u] || 0) - (b[u] || 0)) > 1e-12) return false;
+  for (const u of ["m", "kg", "s", "A", "K"]) if (Math.abs((a[u] || 0) - (b[u] || 0)) > 1e-12) return false;
   return true;
 }
 export function dimText(d) {
   if (dimEqual(d, DIM.volt)) return "volts (kg·m²·s⁻³·A⁻¹)";
   if (dimEqual(d, DIM.weber)) return "webers, volt-seconds (kg·m²·s⁻²·A⁻¹)";
+  if (dimEqual(d, DIM.freq)) return "hertz, waves a second (s⁻¹)";
   const parts = Object.keys(d).map((u) => d[u] === 1 ? u : u + (d[u] === -1 ? "⁻¹" : d[u] === -2 ? "⁻²" : d[u] === 2 ? "²" : d[u] === -3 ? "⁻³" : d[u] === 3 ? "³" : "^" + d[u]));
   return parts.join("·") || "no unit";
 }
@@ -95,6 +96,7 @@ export function evalLaw(expr, values, inputs) {
   if (op === "div") return { v: x.v / y.v, d: dimMul(x.d, y.d, -1), bad: x.bad || y.bad };
   // Only like can be taken from like: an angle from an angle.
   if (op === "sub") return { v: x.v - y.v, d: x.d, bad: x.bad || y.bad || !dimEqual(x.d, y.d) };
+  if (op === "add") return { v: x.v + y.v, d: x.d, bad: x.bad || y.bad || !dimEqual(x.d, y.d) };
   throw new Error("unknown law op " + op);
 }
 const RAD = Math.PI / 180;
@@ -474,6 +476,40 @@ export const PARTS = {
     energyText: "the rays' spread and the picture's size trade off exactly (the optical invariant).",
     materials: ["lens", "magnifying glass", "ruler", "tape measure", "paper", "screen", "torch", "flashlight", "candle", "toy", "book", "phone", "tablet", "laptop", "table"],
     simulate: (v, raw) => simulateLens({ u: raw.u, f: raw.f })
+  },
+  tube: {
+    name: "Straw pipe", noun: "air in the straw",
+    about: "A straw taped shut at the bottom: blow across the top and the air inside rings with a note. Cut it shorter or longer, wider or thinner, on a warm day or a cold one.",
+    area: "sound",
+    minGrade: 4,
+    lab: "sound",
+    hand: "length", handTol: 0.004,
+    action: "Drag the top of the straw to the dashed line to cut it, then tap the straw to blow across it.",
+    inputs: {
+      length: { label: "length of the straw", dim: "length", unit: "m", min: 0.03, max: 0.3, def: 0.15, kind: "range",
+        values: [0.07, 0.12, 0.18, 0.24], choices: [0.05, 0.07, 0.1, 0.12, 0.15, 0.18, 0.2, 0.24, 0.3], show: (v) => +(v * 100).toFixed(1) + " cm" },
+      width: { label: "width of the straw", dim: "length", unit: "m", min: 0.004, max: 0.012, def: 0.006, kind: "set", set: [0.004, 0.006, 0.012],
+        show: (v) => Math.round(v * 1000) + " mm wide" },
+      temp: { label: "air temperature", dim: "temp", unit: "°C", min: 0, max: 40, def: 20, kind: "range",
+        values: [0, 10, 20, 30, 40], choices: [0, 5, 10, 15, 20, 25, 30, 35, 40], show: (v) => Math.round(v) + " °C" }
+    },
+    outputs: {
+      f: { label: "note", ask: "the note", smallest: "makes the lowest note", dim: "freq", unit: "Hz",
+        law: ["div", ["add", ["const", 331.3, DIM.speed], ["mul", ["const", 0.606, { m: 1, s: -1, K: -1 }], "temp"]],
+          ["mul", ["num", 4], ["add", "length", ["mul", ["num", 0.3], "width"]]]],
+        lawText: "f = v ÷ 4(L + 0.3 × width), v = 331 + 0.6 × °C m/s",
+        lawBy: "Daniel Bernoulli (1762): a pipe closed at one end holds a quarter of a wave; Rayleigh (1871) added the bit of air past the open end",
+        more: "got higher", less: "got lower", minGrade: 8 },
+      wavelength: { label: "length of one wave", ask: "how long one wave is", dim: "length", unit: "m",
+        law: ["mul", ["num", 4], ["add", "length", ["mul", ["num", 0.3], "width"]]],
+        lawText: "wave = 4 × (L + 0.3 × width)",
+        lawBy: "Daniel Bernoulli (1762): the straw holds a quarter of a wave, so the wave is 4 times as long",
+        more: "got longer", less: "got shorter", minGrade: 6 }
+    },
+    energyLead: "The air's energy is kept",
+    energyText: "squeezed air and moving air trade it back and forth, as the wave rings.",
+    materials: ["straw", "straws", "drinking straw", "tape", "scissors", "ruler", "bottle", "water", "pan pipes", "recorder", "phone", "tablet"],
+    simulate: (v, raw) => simulateTube({ L: raw.length, w: raw.width, T: raw.temp })
   }
 };
 LAW_FNS.oneMinusCos = (deg) => 1 - Math.cos(deg * Math.PI / 180);
@@ -625,6 +661,43 @@ export function simulateLens({ u, f }) {
   const foot = traceRay(lens, far, 0, 0.05), H0 = h * 0.05 - 0 * 0;
   const yf = at(foot)[1] + foot.u * t, Hi = yi * foot.u - yf * r1.u;
   return { v: t, mag: Math.abs(yi / h), drift: Math.abs(Hi - H0) / Math.abs(H0), energyRose: 0 };
+}
+
+/* ---------- the air in a straw, simulated ---------- */
+/* The air column cut into 120 slices: each pushes the next (sound waves,
+ * leapfrogged in time, exact for a wave moving one slice a step). Closed at
+ * the bottom; at the top a little plug of air 0.3 × the width deep is pushed
+ * out and in (Rayleigh's picture of the open end). Ring the lowest note and
+ * time 30 waves at the bottom. The energy that leapfrogging keeps (squeezed
+ * air plus moving air) must stay put. */
+export function simulateTube({ L, w, T }) {
+  const c = 331.3 + 0.606 * T, rho = 1.2, d = 0.3 * w, N = 120, dx = L / N, dt = dx / c, K = rho * c * c / dx;
+  const u = new Float64Array(N + 1), uOld = new Float64Array(N + 1), p = new Float64Array(N), m = new Float64Array(N + 1);
+  for (let i = 1; i < N; i++) m[i] = rho * dx;
+  m[N] = rho * (dx / 2 + d);
+  const k0 = Math.PI / (2 * (L + d));
+  for (let j = 0; j < N; j++) p[j] = Math.cos(k0 * (j + 0.5) * dx);
+  const energy = () => {
+    let e = 0;
+    for (let j = 0; j < N; j++) e += dx / (2 * rho * c * c) * p[j] * p[j];
+    for (let i = 1; i <= N; i++) e += m[i] / 2 * uOld[i] * u[i];
+    return e;
+  };
+  const steps = Math.round(30 * 4 * (L + d) / (c * dt));
+  let prev = p[0], E0 = null, drift = 0;
+  const cross = [];
+  for (let n = 0; n < steps; n++) {
+    uOld.set(u);
+    for (let i = 1; i < N; i++) u[i] += dt / m[i] * (p[i - 1] - p[i]);
+    u[N] += dt / m[N] * p[N - 1];
+    const E = energy();
+    if (E0 === null) E0 = E; else drift = Math.max(drift, Math.abs(E - E0) / E0);
+    for (let j = 0; j < N; j++) p[j] -= dt * K * (u[j + 1] - u[j]);
+    if (prev < 0 && p[0] >= 0) cross.push((n + prev / (prev - p[0])) * dt);
+    prev = p[0];
+  }
+  const per = (cross[cross.length - 1] - cross[0]) / (cross.length - 1);
+  return { f: 1 / per, wavelength: c * per, drift, energyRose: 0 };
 }
 
 /* ---------- the coil, simulated ---------- */
@@ -1093,6 +1166,8 @@ export function conclude(desc, pooled) {
   // Planets in order of their gravity, weakest first, so "up" means "up as gravity gets stronger".
   const byG = inp.kind === "world" && inp.compare !== "pick";
   if (byG) rows.sort((a, b) => WORLDS[a.value].g - WORLDS[b.value].g);
+  // Numbers smallest first, so "up" means "up as the value goes up", whatever order they were run in.
+  if (inp.kind === "range" || inp.kind === "set") rows.sort((a, b) => a.value - b.value);
   const ys = rows.map((r) => r.mean), lo = Math.min(...ys), hi = Math.max(...ys);
   // How precisely a child sets the hand value (the drop height, the pull) limits
   // what can be told apart: a difference smaller than that is no difference.
@@ -1109,7 +1184,13 @@ export function conclude(desc, pooled) {
   const apart = (i, j) => Math.abs(ys[i] - ys[j]) > noise[i] + noise[j];
   const top = ys.indexOf(hi), bottom = ys.indexOf(lo), n = rows.length;
   const O = theLabel(o.label);
-  if (!apart(top, bottom)) return { trend: "same", say: cap(O) + " stayed the same whatever the " + inp.label + ": it doesn't depend on it." };
+  if (!apart(top, bottom)) {
+    // The law may still say it changes, by less than the lab can tell apart.
+    const law = rows.map((r) => expected(desc, trialValues(desc, r.value))), spread = (Math.max(...law) - Math.min(...law)) / Math.max(...law.map(Math.abs));
+    return { trend: "same", say: spread > 1e-6
+      ? cap(O) + " hardly changed with the " + inp.label + ": the law says by " + (spread * 100).toFixed(1) + "%, less than the lab can tell apart."
+      : cap(O) + " stayed the same whatever the " + inp.label + ": it doesn't depend on it." };
+  }
   if (inp.kind === "pick" || inp.compare === "pick") {
     const least = rows[bottom], most = rows[top];
     const on = " " + (inp.prep || "on") + " ";
