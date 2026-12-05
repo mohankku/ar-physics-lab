@@ -387,7 +387,7 @@ export var Arch = {
       $("a-wrap").classList.add("touch-play");
       keepAwake(true);
       self.renderControls();
-      if (how !== "room") { self.toast("Drag to look round. Scroll to zoom.", "info"); if (GUESSES[self.settings.part] && self.guess[self.settings.part] == null) self.askGuess(); }
+      if (how !== "room") { self.toast("Drag to look round. Pinch to zoom.", "info"); if (GUESSES[self.settings.part] && self.guess[self.settings.part] == null) self.askGuess(); }
     }).catch(function(err) {
       $("a-ar-note").textContent = (how === "room" ? "AR" : "The 3D view") + " couldn't start: " + ((err && err.message) || err) + ".";
     }).then(function() { btn.disabled = false; });

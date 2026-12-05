@@ -20,6 +20,8 @@ import { Pulse } from "./pulse.js";
 import { Reflex } from "./react.js";
 import { Wave } from "./sound.js";
 import { Hue } from "./colour.js";
+import { initHome } from "./home.js";
+import { initReels } from "./reels.js";
 import { Hist } from "./history.js";
 import { Mol } from "./molecule.js";
 import { Logic } from "./logic.js";
@@ -52,7 +54,7 @@ var SCREENS = {
   "sound": { el: "screen-sound", title: "See your sound · Physics Lab", exp: Wave },
   "colour": { el: "screen-colour", title: "Colours of light · Physics Lab", exp: Hue }
 };
-var current = null;
+var current = null, reelDir = 0, reels = null;
 
 function route() {
   var name = (location.hash.replace(/^#\/?/, "") || "").split("/")[0];
@@ -65,6 +67,12 @@ function route() {
   current = next;
   if (SCREENS[next].exp) SCREENS[next].exp.enter();
   window.scrollTo(0, 0);
+  // Scrolled here from the experiment before or after: slide in like a reel.
+  var el = $(SCREENS[next].el), dir = reelDir;
+  reelDir = 0;
+  el.classList.remove("reel-in-up", "reel-in-down");
+  if (dir) { void el.offsetWidth; el.classList.add(dir > 0 ? "reel-in-up" : "reel-in-down"); }
+  if (reels && next) reels.arrived(next, dir, prev !== null && !prev.exp);
 }
 
 /* "Install app" where the browser offers it (Chrome, Edge, Android). On
@@ -112,6 +120,13 @@ Mol.init();
 Logic.init();
 Wave.init();
 Hue.init();
+var home = initHome(document.querySelector("#screen-home main.cards"));
+reels = initReels({
+  current: function() { return current && SCREENS[current].exp ? current : ""; },
+  order: function() { return home.order(); },
+  // replace, not push: Back still goes to the home screen, not through every reel
+  go: function(id, dir) { reelDir = dir; location.replace("#/" + id); }
+});
 renderLaws();
 document.querySelectorAll("section.screen.exp").forEach(function(s) { attachChat(s, SPECS[s.id]); });
 initInstall();

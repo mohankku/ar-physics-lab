@@ -86,6 +86,43 @@ a { color: var(--accent); }
   background: var(--accent); color: var(--accent-ink); font-weight: 700;
 }
 
+/* Subjects (app/home.js): a sticky bar of views; "By subject" rows scroll sideways. */
+.cat-bar {
+  position: sticky; top: 0; z-index: 5; display: flex; gap: 8px; overflow-x: auto; scrollbar-width: none;
+  margin: 0 calc(-16px - var(--safe-r)) 16px calc(-16px - var(--safe-l)); padding: calc(10px + var(--safe-t)) calc(16px + var(--safe-r)) 10px calc(16px + var(--safe-l));
+  background: var(--bg); border-bottom: 1px solid var(--line);
+}
+.cat-bar::-webkit-scrollbar { display: none; }
+@media (hover: hover) and (pointer: fine) { .cat-bar { flex-wrap: wrap; } }
+.cat-chip {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 8px 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); font-weight: 600; white-space: nowrap;
+}
+.cat-chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.cat-n { font-size: 12px; font-weight: 700; padding: 1px 7px; border-radius: 999px; background: var(--surface-2); color: var(--muted); }
+.cat-chip[aria-pressed="true"] .cat-n { background: rgba(255, 255, 255, 0.25); color: inherit; }
+.cat-group + .cat-group { margin-top: 26px; }
+.cat-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+.cat-head h2 { margin: 0; font-size: 20px; display: flex; align-items: center; gap: 8px; }
+.cat-tools { display: flex; align-items: center; gap: 6px; }
+.cat-arrow, .cat-all { border: 1px solid var(--line); background: var(--surface); border-radius: 999px; font-weight: 700; }
+.cat-arrow { width: 38px; height: 38px; font-size: 22px; line-height: 1; padding: 0 0 3px; }
+.cat-arrow:disabled { opacity: 0.35; cursor: default; }
+.cat-all { padding: 8px 14px; color: var(--accent); }
+.cat-fits .cat-arrow { display: none; }
+@media (hover: none) { .cat-arrow { display: none; } }
+.cat-row {
+  display: flex; gap: 16px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain;
+  margin: 0 calc(-16px - var(--safe-r)) -22px calc(-16px - var(--safe-l)); padding: 4px calc(16px + var(--safe-r)) 40px calc(16px + var(--safe-l));
+  scroll-padding: 0 calc(16px + var(--safe-r)) 0 calc(16px + var(--safe-l));
+}
+.cat-row > .card { flex: 0 0 min(300px, 80vw); scroll-snap-align: start; }
+@media (hover: hover) and (pointer: fine) { .cat-row { cursor: grab; } }
+.cat-row.cat-dragging { scroll-snap-type: none; cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.cat-row.cat-dragging > .card { transform: none; }
+.cat-row > .card p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; line-clamp: 4; overflow: hidden; }
+@media (prefers-reduced-motion: reduce) { .cat-bar, .cat-row { scroll-behavior: auto; } }
+
 .card-art { height: 140px; position: relative; overflow: hidden; }
 .art-catch { background: linear-gradient(160deg, #2f6bff, #6a3cff); }
 .art-throw { background: linear-gradient(160deg, #0fa3a3, #2f6bff); }
@@ -127,6 +164,22 @@ a { color: var(--accent); }
 .pro-body span { color: var(--muted); }
 .pro-go { font-size: 24px; color: var(--accent); }
 .home-foot { margin-top: 28px; color: var(--muted); font-size: 14px; text-align: center; }
+
+/* Scrolling between experiments (app/reels.js) */
+.screen.reel-in-up { animation: reel-up 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); }
+.screen.reel-in-down { animation: reel-down 0.38s cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes reel-up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes reel-down { from { transform: translateY(-100%); } to { transform: none; } }
+.reel-toast {
+  position: fixed; left: 50%; top: 50%; z-index: 60; transform: translate(-50%, -50%) scale(0.96); opacity: 0;
+  display: grid; gap: 2px; text-align: center; padding: 12px 20px; border-radius: 16px; pointer-events: none;
+  background: rgba(2, 6, 23, 0.82); color: #fff; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+.reel-toast.on { opacity: 1; transform: translate(-50%, -50%); }
+.reel-toast b { font-size: 17px; }
+.reel-toast span { font-size: 14px; color: #cbd5e1; }
+@media (prefers-reduced-motion: reduce) { .screen.reel-in-up, .screen.reel-in-down { animation: none; } .reel-toast { transition: none; } }
 
 /* ============ Experiment screen ============ */
 .exp {
