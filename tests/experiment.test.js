@@ -408,3 +408,37 @@ test("light: prompts; trapped light can't give an angle; per-value noise near th
   const bad = Object.assign({}, mir, { keep: { material: "mirror", side: "inside" } });
   assert(!checkExperiment(bad).ok, "a mirror has no inside");
 });
+
+/* ---------- the sixth part: a satellite ---------- */
+import { simulateOrbit } from "../core/experiment.js";
+import { PLANETS, keplerPeriod } from "../core/orbit.js";
+test("orbit: RK4 round a real planet keeps Kepler's third law (a from vis-viva) and energy", () => {
+  for (const [w, d, s] of [["earth", 3, 1], ["moon", 1.5, 0.85], ["jupiter", 4, 1.15], ["mars", 2, 1.2]]) {
+    const P = PLANETS[w], r = d * P.R, x = simulateOrbit({ GM: P.GM, r, s });
+    near(x.T, keplerPeriod(P.GM, r / (2 - s * s)), 1e-8 * x.T, w + " " + d + " " + s);
+    assert(x.drift < 1e-9, "energy " + x.drift);
+  }
+});
+test("orbit: prompts, planets by name (not by g), and launches that crash or fly off", () => {
+  const d = fromPrompt("Does a satellite farther out take longer to orbit?").desc;
+  assert(d.part === "orbit" && d.change.key === "distance" && d.measure === "period" && checkExperiment(d).ok);
+  assert(fromPrompt("a satellite is always falling around the earth").desc.part === "orbit", "orbit words come before drop words");
+  const r = fromPrompt("orbits at 2, 3 and 4 radii around Mars").desc;
+  assert(r.change.values.join() === "2,3,4" && r.keep.gravity === "mars" && /round Mars\?$/.test(r.question), r.question);
+  const g = fromPrompt("satellites around the Moon and Jupiter").desc;
+  assert(g.change.key === "gravity" && g.predict.choices.join() === "Moon,Jupiter,Earth,the same on all", g.predict.choices.join());
+  const c = conclude(g, poolTrials(g, g.change.values.map((v) => ({ group: "A", value: v, measured: expected(g, trialValues(g, v)) }))));
+  assert(c.trend === "least:earth" && /round Earth/.test(c.say), c.say);
+  const m = fromPrompt("Does a heavier satellite orbit slower?").desc;
+  assert(m.change.key === "mass" && conclude(m, poolTrials(m, m.change.values.map((v) => ({ group: "A", value: v, measured: expected(m, trialValues(m, v)) })))).trend === "same");
+  const crash = Object.assign({}, d, { change: { key: "distance", values: [1.5, 2, 3] }, keep: { launch: 0.8, mass: 100, gravity: "earth" } });
+  assert(checkExperiment(crash).checks.some((x) => x.level === "fail" && /crash/.test(x.say)));
+  const off = Object.assign({}, d, { keep: { launch: 1.2, mass: 100, gravity: "earth" } });
+  assert(checkExperiment(off).checks.some((x) => x.level === "fail" && /off the picture/.test(x.say)));
+});
+test("conclude: planets in order of gravity, whatever order they were typed", () => {
+  const p = fromPrompt("a pendulum on the moon, mars and jupiter").desc;
+  assert(p.predict.ask === "Where gravity is stronger, one swing takes…");
+  const c = conclude(p, poolTrials(p, ["jupiter", "moon", "mars"].map((v) => ({ group: "A", value: v, measured: expected(p, trialValues(p, v)) }))));
+  assert(c.trend === "down" && claimOf(p, "less time") === "down" && /gravity got stronger/.test(c.say), c.say);
+});

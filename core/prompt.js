@@ -39,7 +39,7 @@ const WORDS = {
       length: { q: "Does a longer string swing slower", t: "Long string, short string", ask: "With a longer string, one swing takes…" },
       mass: { q: "Does a heavier ball swing slower", t: "Heavy ball, light ball", ask: "With a heavier ball, one swing takes…" },
       pull: { q: "Does pulling the ball further change how long a swing takes", t: "Big swing, small swing", ask: "If you pull it further before letting go, one swing takes…" },
-      gravity: { q: "Does a pendulum swing slower where gravity is weaker", t: "Pendulums on other planets", ask: "Where gravity is weaker, one swing takes…" },
+      gravity: { q: "Does a pendulum swing slower where gravity is weaker", t: "Pendulums on other planets", ask: "Where gravity is stronger, one swing takes…" },
       air: { q: "Does air change how long a swing takes", t: "Swinging with and without air", ask: "With no air, one swing takes…" }
     },
     hand: (key, keep) => key === "pull" ? "Pull the ball out to the angle shown, and let go." : "Pull the ball about " + keep.pull + "° to the side, and let go."
@@ -54,7 +54,7 @@ const WORDS = {
     wording: {
       height: { q: "Does a ball dropped from higher take longer to fall", t: "High drop, low drop", ask: "Dropped from higher, the ball takes…" },
       mass: { q: "Does a heavier ball fall faster", t: "Heavy ball, light ball", ask: "A heavier ball takes…" },
-      gravity: { q: "Does a ball fall slower where gravity is weaker", t: "Falling on other planets", ask: "Where gravity is weaker, the fall takes…" }
+      gravity: { q: "Does a ball fall slower where gravity is weaker", t: "Falling on other planets", ask: "Where gravity is stronger, the fall takes…" }
     },
     hand: (key, keep) => key === "height" ? "Lift the ball to the height shown, and let go." : "Lift the ball to " + keep.height + " m (the line shows where), and let go."
   },
@@ -130,8 +130,30 @@ const WORDS = {
         : { q: "When light shines into the " + m + " at a bigger angle, does it come out at a bigger angle", t: "Angle in, angle out" };
     },
     hand: (key, keep) => "Pinch the laser and move it to the dashed line, then let go."
+  },
+  orbit: {
+    match: /\b(orbit\w*|satellites?|kepler\w*|space ?stations?|go(es)? (a)?round (the )?(earth|moon|mars|jupiter|planet))\b/i,
+    prefix: "orbit", main: "period", around: true,
+    measureOf: () => "period",
+    timing: "The lab times one orbit.",
+    compare: { gravity: GRAV_CMP, mass: MASS_CMP, launch: /\b(faster|slower|speed|harder|push)\b/i,
+      distance: /\b(farther|further|higher|closer|nearer|distance|altitude|far out|low(er)? orbit|high(er)? orbit|radi(i|us))\b/i },
+    cues: {},
+    first: "distance",
+    keep: { gravity: "earth", mass: 100, launch: 1, distance: 3 },
+    wording: {
+      distance: { q: "Does a satellite farther out take longer to go round", t: "Near and far orbits" },
+      launch: { q: "Does launching a satellite faster change how long it takes to go round", t: "Fast launch, slow launch" },
+      mass: { q: "Does a heavier satellite take longer to go round", t: "Heavy and light satellites" },
+      gravity: { q: "Does a satellite take the same time to go round every planet", t: "Orbits round different planets" }
+    },
+    hand: (key, keep) => key === "distance" ? "Pinch the satellite, put it on the dashed ring, and let go: the lab launches it sideways."
+      : "Pinch the satellite, put it on the dashed ring (" + keep.distance + " planet radii out), and let go: the lab launches it sideways."
   }
 };
+/* Which part's words are looked for first: the most particular first
+ * ("a satellite is always falling" is an orbit, not a drop). */
+const ORDER = ["orbit", "light", "ramp", "projectile", "drop", "pendulum"];
 const OTHER = [
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];
@@ -169,7 +191,7 @@ function anglesIn(text) {
 export function fromPrompt(text, opts = {}) {
   text = String(text || "").trim().slice(0, 600);
   if (!text) return { notYet: "Type what you'd like to find out, like “does a longer string swing slower?”" };
-  const partId = Object.keys(WORDS).find((id) => WORDS[id].match.test(text));
+  const partId = ORDER.find((id) => WORDS[id] && WORDS[id].match.test(text));
   if (!partId) {
     const other = OTHER.find((o) => o.re.test(text));
     return { notYet: other
@@ -198,8 +220,17 @@ export function fromPrompt(text, opts = {}) {
     values = worlds.length >= 2 ? worlds.slice() : ["earth", "moon", "mars", "jupiter"];
     for (const w of Object.keys(WORLDS)) if (values.length < 3 && !values.includes(w)) values.push(w);
   }
-  if (key === lengthKey && lengths.length >= 2) values = lengths;
-  else if (lengths.length === 1) keep[lengthKey] = lengths[0];
+  // "2, 3 and 4 radii" out.
+  const radii = [], rre = /(\d+(?:\.\d+)?)((?:\s*(?:,|and|or)\s*\d+(?:\.\d+)?)*)\s*(?:planet\s+)?radi(?:i|us|uses)\b/gi;
+  let rm;
+  while ((rm = rre.exec(text))) (rm[1] + rm[2]).match(/\d+(?:\.\d+)?/g).forEach((n) => radii.push(+n));
+  if (part.inputs.distance && part.inputs.distance.unit === "planet radii") {
+    if (key === "distance" && radii.length >= 2) values = radii;
+    else if (radii.length === 1) keep.distance = radii[0];
+  }
+  const metric = lengthKey && part.inputs[lengthKey].unit === "m";
+  if (metric && key === lengthKey && lengths.length >= 2) values = lengths;
+  else if (metric && lengths.length === 1) keep[lengthKey] = lengths[0];
   if (part.inputs.angle) {
     if (key === "angle" && angles.length >= 2) values = angles;
     else if (angles.length === 1) keep.angle = angles[0];
@@ -219,7 +250,7 @@ export function fromPrompt(text, opts = {}) {
 
   const measure = W.measureOf ? W.measureOf(text) : /\b(speed|how fast|fastest|hits? the (ground|floor) (fast|hard))\b/i.test(text) ? "speed" : W.time;
   const w = W.wordFor ? W.wordFor(key, measure, keep) : W.wording[key];
-  const where = key !== "gravity" && keep.gravity && keep.gravity !== "earth" ? " on " + WORLDS[keep.gravity].name : "";
+  const where = key !== "gravity" && keep.gravity && keep.gravity !== "earth" ? (W.around ? " round " : " on ") + WORLDS[keep.gravity].name : "";
   const label = part.inputs[key].label;
   const question = W.wordFor ? w.q + "?" : W.measureOf ? (measure === W.main ? w.q : "Does the " + label + " change " + (part.outputs[measure].ask || part.outputs[measure].label)) + where + "?"
     : measure === "speed"
@@ -238,9 +269,9 @@ export function fromPrompt(text, opts = {}) {
     change: { key, values },
     keep,
     measure,
-    predict: W.measureOf ? predictFor(part, key, measure)
+    predict: W.measureOf ? predictFor(part, key, measure, values)
       : measure === "speed"
-      ? { ask: "When the " + label + " changes, " + SPEED.ask, choices: SPEED.choices }
+      ? { ask: (key === "gravity" ? "Where gravity is stronger, " : "When the " + label + " goes up, ") + SPEED.ask, choices: SPEED.choices }
       : { ask: w.ask, choices: CHOICES },
     steps: [
       "Predict first, and say why.",

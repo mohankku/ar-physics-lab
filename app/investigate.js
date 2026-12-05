@@ -72,7 +72,7 @@ export function makeInvestigation(desc, lab) {
         g.appendChild(b);
       });
       body.appendChild(g);
-      var go = button("Start trial 1", "pill-btn accent", function() { S.phase = "trials"; lab.applyTrial(values(0)); render(); lab.status(trialText(0) + ". Grab the ball and let go.", "ok"); });
+      var go = button("Start trial 1", "pill-btn accent", function() { S.phase = "trials"; lab.applyTrial(values(0)); render(); lab.status(trialText(0) + ". " + (part.action || "Grab the ball and let go."), "ok"); });
       go.disabled = !S.predicted;
       body.appendChild(go);
       if (!S.predicted) body.appendChild(el("p", "inv-fine", "Predict first: scientists write down what they expect before they test it."));

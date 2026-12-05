@@ -6,7 +6,7 @@
      no server), its checks on the card, running it in the Swing lab
      (app/investigate.js) with a prediction, fair and unfair runs, two groups
      pooled, the conclusion, and a student's remix. ?quiet hides this box;
-     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone stops there for a screenshot. -->
+     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone stops there for a screenshot. -->
 <iframe id="app" style="width:1180px;height:860px"></iframe>
 <pre id="result">running…</pre>
 <script type="module">
@@ -256,6 +256,39 @@ f.onload = async function() {
     check(subs.indexOf("Planet") < 0 && subs.indexOf("Side the laser is on") >= 0, "light's remix has no planet, but has the side the laser is on: " + subs.join(", "));
     Array.prototype.filter.call(d.querySelectorAll(".make-remix .seg button"), function(b) { return /inside, shining out/.test(b.textContent); })[0].click(); await wait(200);
     check($("#mk-card").classList.contains("bad") && /trapped/.test(text("#mk-card")), "from inside diamond at 30° the light is trapped: the remix is turned down, with why");
+
+    // The sixth part: a satellite, near and far.
+    $("#mk-prompt").value = "Does a satellite farther out take longer to orbit?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Satellite/.test(text(".make-tag")) && /T = 2π·√\(a³\/GM\)/.test(text("#mk-card")),
+      "“Does a satellite farther out take longer to orbit?” passes, checked against Kepler's third law: " + text(".make-facts dd"));
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var ot = w.__orbit;
+    check(!$("#screen-orbit").hidden && /farther out/.test(text("#o-start-inv")), "Run it opens Orbit, naming the experiment");
+    $("#o-touch").click(); await wait(100);
+    Array.prototype.filter.call(d.querySelectorAll("#o-inv-body .inv-choices button"), function(b) { return /longer/.test(b.textContent); })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#o-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    check(ot.settings.planet === "earth" && ot.inv.target().values.distance === 1.5, "trial 1: Earth, the ring at 1.5 planet radii");
+    // Pinch the satellite, put it on the ring, flick it any old way, let go: the lab launches it sideways.
+    var putAt = function(radii) {
+      var p = ot.params(), q = ot.sat.toFrame({ x: 0, y: -radii * p.planet.R }, p);
+      ot.sat.state = "held"; ot.sat.x = q.x; ot.sat.y = q.y; ot.sat._hist = [];
+      var ev = ot.sat.launch(w.performance.now(), p, { x: 0.3, y: 0.2 });
+      ot.onEvent(ev, p, w.performance.now());
+    };
+    if (stop("orbit")) { ot.drawIdle(); return done(true, "stopped at orbit"); }
+    putAt(1.52);
+    check(Math.abs(ot.sat.elements.e) < 1e-6, "it was launched at circle speed, sideways, whatever the flick: e = " + ot.sat.elements.e.toExponential(1));
+    for (var ow = 0; ow < 200 && ot.inv.state.i < 1; ow++) { ot.loop(w.performance.now()); await wait(30); }
+    check(ot.inv.state.i === 1, "after one orbit the trial counted");
+    var Tlaw = 2 * Math.PI * Math.sqrt(Math.pow(1.52 * 6.371e6, 3) / 3.986004418e14) / 3600;
+    check(Math.abs(ot.inv.state.mine[0].measured - Tlaw) / Tlaw < 0.01, "one orbit took " + ot.inv.state.mine[0].measured.toFixed(3) + " h; Kepler says " + Tlaw.toFixed(3) + " h");
+    putAt(2.5);
+    check(/needs about 2 planet radii/.test(text("#o-status")), "put at 2.5 radii when the trial needs 2: doesn't count: " + text("#o-status"));
+    var orbitAt = function(radii) { var p = ot.params(); return { hand: radii, outputs: { period: 2 * Math.PI * Math.sqrt(Math.pow(radii * p.planet.R, 3) / p.planet.GM) / 3600 } }; };
+    [2, 3, 4].forEach(function(x) { check(ot.inv.run(orbitAt(x + 0.05)), "about " + x + " radii out: counts"); });
+    check(/got longer/.test(text("#o-inv-body .inv-answer")) && /you were right/.test(text("#o-inv-body .inv-verdict")), "the answer: " + text("#o-inv-body .inv-answer"));
+    if (stop("orbitdone")) return done(true, "stopped at orbitdone");
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");

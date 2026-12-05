@@ -30,6 +30,7 @@
 import { periodFactor } from "./pendulum.js";
 import { rampAccel, SURFACES } from "./gesture.js";
 import { MATERIALS, refract } from "./optics.js";
+import { PLANETS } from "./orbit.js";
 
 export const FORMAT = "physics-lab/experiment@1";
 
@@ -37,7 +38,7 @@ export const FORMAT = "physics-lab/experiment@1";
 /* Dimensions as exponents of m, kg, s. */
 const DIM = {
   length: { m: 1 }, mass: { kg: 1 }, time: { s: 1 }, accel: { m: 1, s: -2 },
-  speed: { m: 1, s: -1 }, none: {}
+  speed: { m: 1, s: -1 }, gm: { m: 3, s: -2 }, none: {}
 };
 function dimMul(a, b, k = 1) {
   const out = {};
@@ -65,7 +66,11 @@ export function dimText(d) {
  * checked for units: ["mul", a, b], ["div", a, b], ["sqrt", a], ["num", 2π],
  * ["fn", name, a] (a dimensionless correction), or an input's key. */
 export function evalLaw(expr, values, inputs) {
-  if (typeof expr === "string") return { v: values[expr], d: DIM[inputs[expr].dim], bad: false };
+  if (typeof expr === "string") {
+    // "gravity.GM": a number a choice carries (a planet's GM and radius).
+    const [base, sub] = expr.split(".");
+    return { v: values[expr], d: DIM[sub ? inputs[base].sub[sub].dim : inputs[base].dim], bad: false };
+  }
   const [op, a, b] = expr;
   if (op === "num") return { v: a, d: {}, bad: false };
   if (op === "fn") {
@@ -130,6 +135,9 @@ export function ballFor(mass) {
 /* Each input: what it means to a child, its unit, its range (what the lab can
  * really show), its default, and whether a value can be anything in range
  * ("range") or only one of a set ("set"). */
+/* The orbit's semi-major axis from where and how fast it's launched: a = r / (2 − s²). */
+const ORBIT_A = ["div", ["mul", "distance", "gravity.R"], ["sub", ["num", 2], ["mul", "launch", "launch"]]];
+
 export const PARTS = {
   pendulum: {
     name: "Pendulum", noun: "pendulum",
@@ -137,6 +145,7 @@ export const PARTS = {
     area: "mechanics",
     minGrade: 3,
     lab: "swing",                 // the app screen that runs it
+    action: "Grab the ball, pull it out, and let go.",
     hand: "pull", handTol: 5,     // the input the child sets by hand, and how close counts (its unit)
     inputs: {
       length: { label: "string length", dim: "length", unit: "m", min: 0.1, max: 1.5, def: 0.8, kind: "range",
@@ -174,6 +183,7 @@ export const PARTS = {
     area: "mechanics",
     minGrade: 3,
     lab: "catch",
+    action: "Lift the ball to the line, and let go.",
     hand: "height", handTol: 0.05,
     inputs: {
       height: { label: "drop height", dim: "length", unit: "m", min: 0.2, max: 1.8, def: 1.0, kind: "range",
@@ -206,6 +216,7 @@ export const PARTS = {
     area: "mechanics",
     minGrade: 4,
     lab: "throw",
+    action: "Make a fist to aim along the line, and open your hand to launch.",
     hand: "angle", handTol: 3,
     inputs: {
       angle: { label: "launch angle", dim: "none", unit: "°", min: 10, max: 80, def: 45, kind: "range", show: (v) => Math.round(v) + "°" },
@@ -246,6 +257,7 @@ export const PARTS = {
     area: "mechanics",
     minGrade: 4,
     lab: "ramp",
+    action: "Grab the top of the ramp, tilt it to the line, and let go.",
     hand: "angle", handTol: 2,
     inputs: {
       angle: { label: "ramp angle", dim: "none", unit: "°", min: 5, max: 60, def: 20, kind: "range", values: [10, 20, 30, 40],
@@ -290,6 +302,7 @@ export const PARTS = {
     area: "light",
     minGrade: 4,
     lab: "light",
+    action: "Pinch the laser, hold it on the dashed line, and let go.",
     hand: "angle", handTol: 2,
     inputs: {
       angle: { label: "angle the laser shines in at", dim: "none", unit: "°", min: 5, max: 80, def: 30, kind: "range", values: [10, 20, 30, 40, 50, 60],
@@ -327,6 +340,51 @@ export const PARTS = {
       const s = simulateLight({ angleDeg: raw.angle, material: raw.material, side: raw.side });
       return { out: s.out, bend: Math.abs(raw.angle - s.out), bounced: s.bounced, drift: s.drift, energyRose: 0 };
     }
+  },
+  orbit: {
+    name: "Satellite", noun: "satellite",
+    about: "A satellite let go at a distance from a real planet and launched sideways at a set speed. It goes round, and the lab times one orbit.",
+    area: "space",
+    minGrade: 5,
+    lab: "orbit",
+    action: "Pinch the satellite, put it on the ring, and let go.",
+    hand: "distance", handTol: 0.12,
+    inputs: {
+      distance: { label: "distance from the planet's center", dim: "none", unit: "planet radii", min: 1.5, max: 4.5, def: 3, kind: "range",
+        values: [1.5, 2, 3, 4], choices: [1.5, 2, 2.5, 3, 3.5, 4, 4.5], show: (v) => Math.round(v * 100) / 100 + " planet radii" },
+      launch: { label: "launch speed", dim: "none", unit: "× circle speed", min: 0.8, max: 1.2, def: 1, kind: "range",
+        values: [0.85, 1, 1.15], choices: [0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2],
+        show: (v) => v === 1 ? "circle speed" : Math.round(v * 100) / 100 + "× circle speed" },
+      mass: { label: "satellite's mass", dim: "mass", unit: "kg", min: 1, max: 1000, def: 100, kind: "set", set: [1, 100, 1000],
+        show: (v) => v + " kg" },
+      // Round different planets the time doesn't follow g (their sizes differ too): which planet, not more or less.
+      gravity: { label: "planet", dim: "accel", unit: "", kind: "world", def: "earth", compare: "pick", prep: "round",
+        sub: { GM: { dim: "gm", of: (w) => PLANETS[w].GM }, R: { dim: "length", of: (w) => PLANETS[w].R } },
+        show: (v) => WORLDS[v].name }
+    },
+    outputs: {
+      period: { label: "time for one orbit", dim: "time", unit: "h",
+        // Kepler's third law with a from the launch: a = r / (2 − s²) (vis-viva), in hours.
+        law: ["mul", ["num", 2 * Math.PI / 3600], ["sqrt", ["div",
+          ["mul", ["mul", ORBIT_A, ORBIT_A], ORBIT_A], "gravity.GM"]]],
+        lawText: "T = 2π·√(a³/GM)", lawBy: "Kepler (1619) found T² ∝ a³; Newton (1687) showed gravity makes it so",
+        more: "got longer", less: "got shorter", minGrade: 10 }
+    },
+    /* It must go round, and stay on the picture. */
+    reach: (v) => {
+      const s2 = v.launch * v.launch, a = v.distance / (2 - s2);
+      if (s2 >= 2) return "at that speed it escapes, and never comes round";
+      const near = s2 < 1 ? v.distance * s2 / (2 - s2) : v.distance, far = s2 > 1 ? 2 * a - v.distance : v.distance;
+      if (near <= 1.02) return "launched at " + v.launch + "× circle speed from " + v.distance + " radii it would crash into the planet";
+      if (far > 6) return "it would swing out " + far.toFixed(1) + " planet radii, off the picture (6 at most): launch it slower or closer";
+      return null;
+    },
+    energyText: "speed and height trade off all the way round (no air in space).",
+    materials: ["phone", "tablet", "laptop", "paper", "pencil", "ruler", "string", "ball", "globe"],
+    simulate: (v, raw) => {
+      const pl = PLANETS[raw.gravity], s = simulateOrbit({ GM: pl.GM, r: raw.distance * pl.R, s: raw.launch });
+      return { period: s.T / 3600, drift: s.drift, energyRose: 0 };
+    }
   }
 };
 LAW_FNS.oneMinusCos = (deg) => 1 - Math.cos(deg * Math.PI / 180);
@@ -341,19 +399,28 @@ export function trialValues(desc, changed) {
 /* Numbers for the law: worlds become g. */
 function lawValues(part, v) {
   const out = {};
-  for (const k of Object.keys(part.inputs)) out[k] = part.inputs[k].kind === "world" ? WORLDS[v[k]].g : v[k];
+  for (const k of Object.keys(part.inputs)) {
+    const inp = part.inputs[k];
+    out[k] = inp.kind === "world" ? WORLDS[v[k]].g : v[k];
+    if (inp.sub) for (const s of Object.keys(inp.sub)) out[k + "." + s] = inp.sub[s].of(v[k]);
+  }
   return out;
 }
 /* The usual prediction for a change: more / the same / less, each with the
  * trend it claims (the angle of a throw also has "in the middle"). */
-export function predictFor(part, key, measure) {
+export function predictFor(part, key, measure, values) {
   const o = part.outputs[measure], i = part.inputs[key];
   const ask = "When the " + i.label + " goes up, " + theLabel(o.label) + "…";
   if (part === PARTS.projectile && key === "angle" && measure === "range")
     return { ask: "Which launch angle sends the ball farthest?", choices: ["a low angle", "45°, halfway", "a steep angle"], claims: ["down", "peak", "up"] };
-  if (i.kind === "pick") {
-    const opts = i.values || i.options;
-    return { ask: "Which " + i.label + " " + (o.smallest || "gives the smallest " + o.label) + "?", choices: [...opts.map(i.show), "the same on all"],
+  if (i.kind === "world" && i.compare !== "pick") {
+    const will = (t) => t.replace(/^got /, "gets ");
+    return { ask: "Where gravity is stronger, " + theLabel(o.label) + "…", choices: [will(o.more), "stays the same", will(o.less)], claims: ["up", "same", "down"] };
+  }
+  if (i.kind === "pick" || i.compare === "pick") {
+    const opts = values && values.length ? values : i.values || i.options || Object.keys(WORLDS);
+    return { ask: "Which " + i.label + " " + (o.smallest || "gives the smallest " + o.label) + "?",
+      choices: [...opts.map((x) => i.kind === "world" ? WORLDS[x].name.replace(/^the /, "") : i.show(x)), "the same on all"],
       claims: [...opts.map((x) => "least:" + x), "same"] };
   }
   const will = (t) => t.replace(/^got /, "gets ");
@@ -450,6 +517,34 @@ export function simulateProjectile({ speed, angleDeg, g, step = 5e-4 }) {
     drift = Math.max(drift, Math.abs(0.5 * (vx * vx + vy * vy) + g * y - E0) / E0);
   }
   return { range: x, apex, time: t, drift };
+}
+
+/* ---------- a satellite, simulated ---------- */
+/* Newton's gravity, RK4, launched sideways at s × circle speed from r; the
+ * time to come all the way round, interpolated within the last step. */
+export function simulateOrbit({ GM, r, s }) {
+  let x = r, y = 0, vx = 0, vy = s * Math.sqrt(GM / r), t = 0, swept = 0, drift = 0;
+  const E0 = 0.5 * vy * vy - GM / r;
+  const acc = (px, py) => { const q = Math.hypot(px, py), f = -GM / (q * q * q); return [f * px, f * py]; };
+  const Tc = 2 * Math.PI * Math.sqrt(r * r * r / GM);
+  while (t < 50 * Tc) {
+    const q = Math.hypot(x, y), h = Math.min(Tc / 4000, 0.002 * q / Math.hypot(vx, vy) * 4);
+    const [ax1, ay1] = acc(x, y);
+    const [ax2, ay2] = acc(x + vx * h / 2, y + vy * h / 2);
+    const vx2 = vx + ax1 * h / 2, vy2 = vy + ay1 * h / 2;
+    const [ax3, ay3] = acc(x + vx2 * h / 2, y + vy2 * h / 2);
+    const vx3 = vx + ax2 * h / 2, vy3 = vy + ay2 * h / 2;
+    const [ax4, ay4] = acc(x + vx3 * h, y + vy3 * h);
+    const vx4 = vx + ax3 * h, vy4 = vy + ay3 * h;
+    const nx = x + h / 6 * (vx + 2 * vx2 + 2 * vx3 + vx4), ny = y + h / 6 * (vy + 2 * vy2 + 2 * vy3 + vy4);
+    const nvx = vx + h / 6 * (ax1 + 2 * ax2 + 2 * ax3 + ax4), nvy = vy + h / 6 * (ay1 + 2 * ay2 + 2 * ay3 + ay4);
+    let d = Math.atan2(ny, nx) - Math.atan2(y, x);
+    if (d < -Math.PI) d += 2 * Math.PI; else if (d > Math.PI) d -= 2 * Math.PI;
+    if (swept + d >= 2 * Math.PI) { t += h * (2 * Math.PI - swept) / d; break; }
+    swept += d; x = nx; y = ny; vx = nvx; vy = nvy; t += h;
+    drift = Math.max(drift, Math.abs((0.5 * (vx * vx + vy * vy) - GM / Math.hypot(x, y) - E0) / E0));
+  }
+  return { T: t, drift };
 }
 
 /* ---------- the ramp, simulated ---------- */
@@ -575,7 +670,8 @@ function checkPhysics(desc, out) {
   // Units: the law's dimensions must be the output's.
   const anyValues = lawValues(part, trialValues(desc));
   const u = evalLaw(o.law, anyValues, part.inputs);
-  if (!u.bad && dimEqual(u.d, DIM[o.dim])) check(out, "physics", "units", "pass", "Units balance: " + o.lawText + " comes out in " + (o.unit === "°" ? "degrees" : o.unit === "%" ? "a share (%)" : dimText(DIM[o.dim])) + ".");
+  if (!u.bad && dimEqual(u.d, DIM[o.dim])) check(out, "physics", "units", "pass", "Units balance: " + o.lawText + " comes out in " +
+    (o.unit === "°" ? "degrees" : o.unit === "%" ? "a share (%)" : o.unit === "h" ? "a time (shown in hours)" : dimText(DIM[o.dim])) + ".");
   else check(out, "physics", "units", "fail", "Units don't balance: " + o.lawText + (u.bad ? " takes a function of something that has a unit." : " gives " + dimText(u.d) + ", not " + dimText(DIM[o.dim]) + "."));
 
   // Every trial: simulated (no air) against the law.
@@ -791,9 +887,11 @@ export function remix(desc, changes, by = { by: "student" }) {
       if (next.keep[next.change.key] === undefined) next.keep[next.change.key] = next.change.values[0];
       delete next.keep[key];
       next.question = "What happens to the " + part.outputs[next.measure].label + " when the " + part.inputs[key].label + " changes?";
-      next.predict = predictFor(part, key, next.measure);
+      next.predict = predictFor(part, key, next.measure, changes.change.values || defaultValues(part, key));
     }
     next.change = { key, values: (changes.change.values || defaultValues(part, key)).slice(0, 8) };
+    // A "which one?" prediction lists the ones being compared.
+    if (next.predict && (next.predict.claims || []).some((c) => /^least:/.test(c))) next.predict = predictFor(part, key, next.measure, next.change.values);
   }
   for (const k of Object.keys(changes)) if (k !== "keep" && k !== "change") throw new Error("A remix can change values, not “" + k + "”.");
   next.remixOf = { id: desc.id, title: desc.title };
@@ -858,6 +956,9 @@ export function conclude(desc, pooled) {
   const part = PARTS[desc.part], o = part.outputs[desc.measure], inp = part.inputs[desc.change.key];
   const rows = pooled.rows.filter((r) => r.n > 0);
   if (rows.length < 2) return { trend: null, say: "Try more values to see a pattern." };
+  // Planets in order of their gravity, weakest first, so "up" means "up as gravity gets stronger".
+  const byG = inp.kind === "world" && inp.compare !== "pick";
+  if (byG) rows.sort((a, b) => WORLDS[a.value].g - WORLDS[b.value].g);
   const ys = rows.map((r) => r.mean), lo = Math.min(...ys), hi = Math.max(...ys);
   // How precisely a child sets the hand value (the drop height, the pull) limits
   // what can be told apart: a difference smaller than that is no difference.
@@ -874,7 +975,7 @@ export function conclude(desc, pooled) {
   const top = ys.indexOf(hi), bottom = ys.indexOf(lo), n = rows.length;
   const O = theLabel(o.label);
   if (!apart(top, bottom)) return { trend: "same", say: cap(O) + " stayed the same whatever the " + inp.label + ": it doesn't depend on it." };
-  if (inp.kind === "pick") {
+  if (inp.kind === "pick" || inp.compare === "pick") {
     const least = rows[bottom], most = rows[top];
     const on = " " + (inp.prep || "on") + " ";
     return { trend: "least:" + least.value, say: cap(O) + " was smallest" + on + least.label + " (" + withUnit(lo, o.unit) +
@@ -888,6 +989,8 @@ export function conclude(desc, pooled) {
   if (bottom > 0 && bottom < n - 1 && apart(bottom, 0) && apart(bottom, n - 1) && lo < Math.min(first, last))
     return { trend: "dip", at: rows[bottom].value, say: cap(O) + " was smallest at " + rows[bottom].label + ": " + withUnit(lo, o.unit) + "." };
   const trend = last > first ? "up" : "down";
+  if (byG) return { trend, say: "As gravity got stronger (" + rows.map((r) => WORLDS[r.value].name).join(", ") + "), " + O + " " +
+    (trend === "up" ? o.more : o.less) + ": " + first.toFixed(2) + " → " + withUnit(last, o.unit) + "." };
   return { trend, say: "As the " + inp.label + " went from " + rows[0].label + " to " + rows[n - 1].label + ", " + O +
     " " + (trend === "up" ? o.more : o.less) + ": " + first.toFixed(2) + " → " + withUnit(last, o.unit) + "." };
 }

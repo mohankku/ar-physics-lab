@@ -14,6 +14,7 @@ import { BONES, label, inkOf } from "../lab/catchview.js";
 import { store, $, keepAwake } from "./util.js";
 import { makePanels } from "./panels.js";
 import { makeHandInput } from "./handinput.js";
+import { makeInvestigation } from "./investigate.js";
 
 var R = AR.render;
 var CENTER = { x: 0.5, y: 0.52 };
@@ -169,6 +170,23 @@ export var Orbit = {
       this.status("Got it! Move it where you like, then swing it sideways and open your fingers to let go.", "ok");
     } else if (ev.type === "launched") {
       Sounds.release();
+      // A made experiment launches it sideways at its set speed: the hand only places it.
+      var t = this.inv && this.inv.target();
+      if (t) {
+        var m = this.sat.pos, r = Math.hypot(m.x, m.y), v = t.values.launch * AR.circularSpeed(p.planet.GM, r), k = p.warp * p.slow;
+        ev = this.sat.launch(now, p, { x: -m.y / r * v * k / (p.H * p.aspect), y: -(m.x / r * v * k) / p.H });
+        this.trialDist = r / p.planet.R;
+        this.launch = ev;
+        // Off the ring: say so now, not after a whole orbit (the card gives the reason).
+        if (Math.abs(this.trialDist - t.values.distance) > t.tol * (this.inv.state && this.inv.state.phase === "trials" ? 0.8 : 1)) {
+          this.inv.run({ hand: this.trialDist, outputs: { period: NaN } });
+          this.trialDist = 0;
+        } else {
+          this.status("Launched sideways at " + (t.values.launch === 1 ? "circle speed" : t.values.launch + "× circle speed") + " (" + kms(ev.speed) +
+            "). The trial counts after one orbit.", "ok");
+        }
+        return;
+      }
       this.launch = ev;
       this.status("Launched at " + kms(ev.speed) + ", " + km(ev.altitude) + " up. Here, a circle needs " + kms(ev.vCirc) +
         " and escaping needs " + kms(ev.vEsc) + "." + (ev.elements.bound ? "" : " That's faster than escape speed!"), "");
@@ -179,6 +197,7 @@ export var Orbit = {
         this.toast("One orbit: " + formatDuration(ev.T));
         this.status("One orbit took " + formatDuration(ev.T) + " (Kepler's third law says " + formatDuration(ev.Tkepler) +
           "). Watch it speed up close to " + name + " and slow down far away: Kepler's second law.", "ok");
+        if (this.inv && this.trialDist) this.inv.run({ hand: this.trialDist, outputs: { period: ev.T / 3600 } });
       }
     } else if (ev.type === "crashed") {
       Sounds.land(1);
@@ -397,6 +416,26 @@ export var Orbit = {
         label(ctx, d, sat.gate.closed ? "🤏" : "✋", hand.x * W, hand.y * H + 5 * d, "center", 18);
       }
     }
+    this.drawTarget(ctx, d, cx, cy, Rp);
+  },
+  /* A made experiment's trial: the ring to put the satellite on (dashed, with its band). */
+  drawTarget: function(ctx, d, cx, cy, Rp) {
+    var t = this.inv && this.inv.target();
+    if (!t) return;
+    var r = t.values.distance * Rp, w = t.tol * Rp;
+    ctx.strokeStyle = "rgba(111, 227, 165, 0.16)"; ctx.lineWidth = 2 * w;
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke();
+    ctx.strokeStyle = "rgba(111, 227, 165, 0.95)"; ctx.lineWidth = 2 * d;
+    ctx.setLineDash([10 * d, 8 * d]);
+    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 2 * Math.PI); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "700 " + (14 * d) + "px system-ui, sans-serif";
+    ctx.fillStyle = "#6fe3a5"; ctx.textAlign = "left";
+    var a = -Math.PI / 4, lx = cx + Math.cos(a) * r + 8 * d, ly = cy + Math.sin(a) * r;
+    ctx.fillText("put it on this ring: " + t.values.distance + " planet radii", lx, ly);
+    ctx.font = "600 " + (12 * d) + "px system-ui, sans-serif";
+    ctx.fillText("a " + t.values.mass + " kg satellite, launched at " + (t.values.launch === 1 ? "circle speed" : t.values.launch + "× circle speed"), lx, ly + 16 * d);
+    ctx.textAlign = "left";
   },
   drawIdle: function() { this.draw(this.params()); },
   readouts: function(p) {
@@ -476,6 +515,7 @@ export var Orbit = {
       self.status("Here's a new satellite.", "");
     });
     $("o-clear").addEventListener("click", function() { self.runs = []; self.renderResults(); });
+    $("o-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     document.addEventListener("keydown", function(e) {
       if ($("screen-orbit").hidden || e.code !== "Space") return;
       var tag = (document.activeElement && document.activeElement.tagName) || "";
@@ -492,8 +532,41 @@ export var Orbit = {
     self.satBack();
     self.renderResults();
   },
+  /* ---------- running a made experiment ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.inv) self.inv.close();
+    self.inv = makeInvestigation(desc, {
+      prefix: "o",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function(v) { return self.settings.planet === v.gravity; },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    var note = $("o-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+    if (!self.live) self.drawIdle();
+  },
+  stopInvestigation: function() {
+    if (this.inv) this.inv.close();
+    this.inv = null; this.trialDist = 0;
+    $("o-start-inv").hidden = true;
+    if (!this.live) this.drawIdle();
+  },
+  /* Set up one trial: the planet; a new satellite. */
+  applyTrial: function(v) {
+    var s = this.settings;
+    s.planet = v.gravity;
+    $("o-planet").querySelectorAll("button").forEach(function(b) { b.setAttribute("aria-checked", b.getAttribute("data-v") === s.planet ? "true" : "false"); });
+    this.saveSettings();
+    this.trialDist = 0;
+    if (this.sat.state !== "held") this.satBack();
+    this.renderResults();
+    if (!this.live) this.drawIdle();
+  },
   enter: function() {
     var self = this;
-    requestAnimationFrame(function() { self.satBack(); self.drawIdle(); self.renderResults(); });
+    requestAnimationFrame(function() { if (self.sat.state === "resting") self.satBack(); self.drawIdle(); self.renderResults(); });
   }
 };

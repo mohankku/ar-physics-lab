@@ -324,7 +324,7 @@ wrapped for the app stores (e.g. Capacitor) without a rewrite. The classic page
 Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 <https://mohankku.github.io/physics>.
 
-## Making experiments (in progress: pendulum, falling ball, throw, ramp, light)
+## Making experiments (in progress: pendulum, falling ball, throw, ramp, light, orbit)
 
 The lab is becoming a platform: **teachers make experiments from a sentence, the lab
 checks them, students remix them, and the class's results pool.** Two pages, with tabs
@@ -341,7 +341,11 @@ or diamond, or off a mirror; measured: the angle out, how much it bends, how muc
 back. Its check doesn't use Snell's formula: the path is found as the quickest one
 (Fermat), and the shares bounced back and let through must add up to all of it (Fresnel).
 Light trapped past the critical angle has no angle to measure, and that's turned down with
-why). A part declares its inputs, its laws as expression trees, its simulation, the
+why), and the satellite (runs in Orbit: the hand puts it on a dashed ring, the lab launches it
+sideways at a set share of circle speed round a real planet, and one orbit is timed: Kepler's
+T = 2π·√(a³/GM), with a from the launch; launches that would crash or swing off the picture
+are turned down). Planets are compared in order of their gravity; round different planets an
+orbit's time doesn't follow g (their sizes differ), so there the answer names which planet. A part declares its inputs, its laws as expression trees, its simulation, the
 input the child sets by hand and how precisely, and which lab runs it; the checker, the
 prompt reader, Claude's tool and the investigation card all work from that.
 
@@ -381,7 +385,7 @@ prompt reader, Claude's tool and the investigation card all work from that.
 - **Students remix values, never words** (the planet, what changes, which values); the remix
   remembers what it came from and is checked again.
 - **Not yet:** pooling across devices needs a class server (trials are kept per device now);
-  the orbit is the next part; nothing has been tried with a real class.
+  Magnet & coil is the next part; nothing has been tried with a real class.
 
 ## Layout
 
