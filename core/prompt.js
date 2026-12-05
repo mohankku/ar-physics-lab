@@ -13,7 +13,7 @@
  *
  * fromPrompt(text, {grade}) → {desc} | {notYet: "why"}
  */
-import { FORMAT, PARTS, WORLDS, BALLS, defaultValues } from "./experiment.js";
+import { FORMAT, PARTS, WORLDS, BALLS, defaultValues, predictFor } from "./experiment.js";
 
 const WORLD_RE = { earth: /\bearth\b/i, moon: /\bmoon\b/i, mars: /\bmars\b/i, jupiter: /\bjupiter\b/i };
 const NO_AIR = /\b(no air|without air|vacuum)\b/i;
@@ -57,14 +57,34 @@ const WORDS = {
       gravity: { q: "Does a ball fall slower where gravity is weaker", t: "Falling on other planets", ask: "Where gravity is weaker, the fall takes…" }
     },
     hand: (key, keep) => key === "height" ? "Lift the ball to the height shown, and let go." : "Lift the ball to " + keep.height + " m (the line shows where), and let go."
+  },
+  projectile: {
+    match: /\b(throw\w*|threw|thrown|projectile\w*|launch\w*|catapult\w*|slingshot\w*|lob\w*|cannon\w*)\b/i,
+    prefix: "throw",
+    // What's measured: how far by default; how high, or how long in the air, if asked.
+    measureOf: (t) => /\b(how high|highest|higher|top|apex|peak)\b/i.test(t) ? "apex"
+      : /\b(how long|time|longest in the air|stays? (up|in the air))\b/i.test(t) ? "time" : "range",
+    timing: "The lab measures where it lands.",
+    compare: { angle: /\b(angle\w*|steep\w*|aim\w*|degrees?|°)\b/i, speed: /\b(faster|slower|harder|softer|speed|power|stronger)\b/i,
+      mass: MASS_CMP, gravity: GRAV_CMP },
+    cues: { angle: /\b(angle|aim|up)\b/i, speed: /\b(fast|hard|speed)\b/i, mass: MASS_CUE, gravity: GRAV_CUE },
+    first: "angle",
+    keep: { gravity: "earth", mass: BALLS[0].mass, angle: 45, speed: 4 },
+    wording: {
+      angle: { q: "Which launch angle sends a ball farthest", t: "The best angle to throw", ask: null },
+      speed: { q: "Does a faster launch send the ball farther", t: "Fast launch, slow launch", ask: null },
+      mass: { q: "Does a heavier ball fly a shorter way", t: "Heavy ball, light ball", ask: null },
+      gravity: { q: "Does a ball fly farther where gravity is weaker", t: "Throwing on other planets", ask: null }
+    },
+    hand: (key, keep) => key === "angle" ? "Grab the ball, aim along the dashed line, and let go: the launcher does the rest."
+      : "Grab the ball, aim at " + keep.angle + "° (the dashed line), and let go."
   }
 };
 const OTHER = [
   { re: /\b(ramp|slope|incline|roll\w*)\b/i, name: "a ramp" },
-  { re: /\b(throw\w*|projectile|launch\w*|catapult)\b/i, name: "throwing" },
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];
-const MADE = "pendulums and falling balls";
+const MADE = "pendulums, falling balls and thrown balls";
 
 function gradeFrom(text, opt) {
   if (Array.isArray(opt)) return opt;
@@ -125,6 +145,10 @@ export function fromPrompt(text, opts = {}) {
   }
   if (key === lengthKey && lengths.length >= 2) values = lengths;
   else if (lengths.length === 1) keep[lengthKey] = lengths[0];
+  if (part.inputs.angle) {
+    if (key === "angle" && angles.length >= 2) values = angles;
+    else if (angles.length === 1) keep.angle = angles[0];
+  }
   if (part.inputs.pull) {
     if (key === "pull" && angles.length >= 2) values = angles;
     else if (angles.length === 1) keep.pull = angles[0];
@@ -132,17 +156,18 @@ export function fromPrompt(text, opts = {}) {
   if (key === "air") values = [true, false];
   delete keep[key];
 
-  const measure = /\b(speed|how fast|fastest|hits? the (ground|floor) (fast|hard))\b/i.test(text) ? "speed" : W.time;
+  const measure = W.measureOf ? W.measureOf(text) : /\b(speed|how fast|fastest|hits? the (ground|floor) (fast|hard))\b/i.test(text) ? "speed" : W.time;
   const w = W.wording[key];
   const where = key !== "gravity" && keep.gravity !== "earth" ? " on " + WORLDS[keep.gravity].name : "";
   const label = part.inputs[key].label;
-  const question = measure === "speed"
+  const question = W.measureOf ? (measure === "range" ? w.q : "Does the " + label + " change " + part.outputs[measure].label) + where + "?"
+    : measure === "speed"
     ? "Does the " + label + " change how fast the ball goes" + where + "?"
     : w.q + where + "?";
   const desc = {
     format: FORMAT,
     id: W.prefix + "-" + key + (where ? "-" + keep.gravity : "") + "-" + Date.now().toString(36).slice(-4),
-    title: w.t + where,
+    title: (W.measureOf && measure !== "range" ? label[0].toUpperCase() + label.slice(1) + " and " + part.outputs[measure].label : w.t) + where,
     question,
     prompt: text,
     part: partId,
@@ -152,7 +177,8 @@ export function fromPrompt(text, opts = {}) {
     change: { key, values },
     keep,
     measure,
-    predict: measure === "speed"
+    predict: W.measureOf ? predictFor(part, key, measure)
+      : measure === "speed"
       ? { ask: "When the " + label + " changes, " + SPEED.ask, choices: SPEED.choices }
       : { ask: w.ask, choices: CHOICES },
     steps: [

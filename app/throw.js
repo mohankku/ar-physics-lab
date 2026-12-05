@@ -14,11 +14,17 @@ import { makePanels } from "./panels.js";
 import { makeHandInput } from "./handinput.js";
 import { makeWorld } from "./worlds.js";
 import { Place } from "./place.js";
+import { makeInvestigation } from "./investigate.js";
+import { WORLDS, ballFor } from "../core/experiment.js";
 
 var R = AR.render;
 var MAX_THROWS = 40;
 var START = { x: 0.25, y: 0.6 };
 var BACK_AFTER_MS = 1200;   // a ball that flew off comes back after this
+/* A made experiment launches from the floor at a set speed, so it's a fair
+ * test: the hand only aims (the angle), the launcher gives the speed. */
+var LAUNCH = { x: 0.07, y: 1 };
+var AIM_MIN = 5, AIM_MAX = 85, AIM_LOST_MS = 200;
 
 export var Throw = {
   ball: new AR.ThrowBall(),
@@ -31,6 +37,9 @@ export var Throw = {
   throws: [],
   lastRes: null,      // last flight as a projectile "result", for the graph
   settings: null, skin: null,
+  inv: null,          // a made experiment being run (investigate.js)
+  launchSpeed: 0,     // its launch speed (m/s), while it runs
+  aim: null,          // {deg, seen} while a fist aims the launcher
 
   loadSettings: function() {
     var s = store.get("throw2", {});
@@ -114,7 +123,10 @@ export var Throw = {
     this.panels.closeSheets();
     this.drawIdle();
   },
+  launcher: function() { return !!(this.inv && this.inv.target()); },
   ballBack: function() {
+    this.aim = null;
+    if (this.launcher()) { this.toLauncher(); this.flight = null; this.landing = null; this.hand = null; this.goneAt = 0; return; }
     this.ball.reset(START.x, START.y);
     this.flight = null; this.landing = null; this.hand = null; this.goneAt = 0;
   },
@@ -127,7 +139,8 @@ export var Throw = {
     var p = self.params();
     var r = self.input.read(now);
     self.hand = r.hand;
-    if (r.fresh) {
+    if (r.fresh && self.launcher()) self.aimLauncher(now, self.hand, p);
+    else if (r.fresh) {
       var ev = self.ball.update(now, self.hand, p);
       if (ev) self.onEvent(ev, p, now);
     }
@@ -143,6 +156,44 @@ export var Throw = {
     self.draw(p);
     self.readouts(p);
   },
+  /* ---------- the launcher (made experiments) ---------- */
+  /* The ball sits on the launcher, at rest (without resetting the hand gate). */
+  toLauncher: function() {
+    var b = this.ball;
+    b.state = "resting"; b.x = LAUNCH.x; b.y = LAUNCH.y; b.vx = 0; b.vy = 0; b.t = 0;
+  },
+  /* The launch angle points from the ball to the hand. */
+  aimAngle: function(hand, p) {
+    var dx = (hand.x - LAUNCH.x) * p.aspect, dy = LAUNCH.y - hand.y;
+    var deg = Math.atan2(dy, Math.max(1e-6, dx)) * 180 / Math.PI;
+    return Math.min(AIM_MAX, Math.max(AIM_MIN, deg));
+  },
+  aimLauncher: function(now, hand, p) {
+    var b = this.ball;
+    if (b.state === "flying") return;
+    var gesture = hand ? b.gate.push(hand.open) : null;
+    if (hand && this.aim) { this.aim.deg = this.aimAngle(hand, p); this.aim.seen = now; }
+    if (gesture === "grab" && hand) {
+      this.toLauncher();
+      this.flight = null; this.landing = null;
+      this.aim = { deg: this.aimAngle(hand, p), seen: now };
+      Sounds.grab();
+      this.status("Aiming: move your fist to set the angle, then open your hand to launch.", "ok");
+    } else if (this.aim && gesture === "release") {
+      this.launch(now, p);
+    } else if (this.aim && !hand && now - this.aim.seen > AIM_LOST_MS) {
+      if (this.input.source === "touch") this.launch(now, p);   // a lifted finger lets go
+      else { this.aim = null; this.status("I lost your hand, so I didn't launch. Make a fist to aim again.", ""); }
+    }
+  },
+  launch: function(now, p) {
+    var deg = this.aim.deg, a = deg * Math.PI / 180, v = this.launchSpeed;
+    this.aim = null;
+    this.toLauncher();
+    var ev = this.ball._throw(now, p, "launch", { vx: v * Math.cos(a), vy: v * Math.sin(a) });
+    this.onEvent(ev, p, now);
+  },
+
   onEvent: function(ev, p, now) {
     var b = this.ball;
     if (ev.type === "grabbed") {
@@ -176,6 +227,10 @@ export var Throw = {
       }
       if (ev.speed >= 0.3) this.addThrow(ev, p);
       else this.status("That was a drop, not a throw. Grab it and move your hand as you open it.", "");
+      if (this.inv && ev.speed >= 0.3) {
+        if (ev.type === "landed") this.inv.run({ hand: ev.angleDeg, outputs: { range: ev.range, apex: ev.apex, time: ev.t } });
+        else this.status("It flew out of the picture, so it can't be measured. Make a fist to aim again.", "err");
+      }
     }
   },
 
@@ -352,6 +407,34 @@ export var Throw = {
       arrow(ctx, d, bx, by, bx + b.vx * k2, by, "#2dd4bf", "across " + Math.abs(b.vx).toFixed(1));
       arrow(ctx, d, bx, by, bx, by - vy * k2, "#f59e0b", (vy >= 0 ? "up " : "down ") + Math.abs(vy).toFixed(1));
     }
+    this.drawLauncher(ctx, d, W, H, r);
+  },
+  /* A made experiment's trial: the angle to aim at (dashed, with its band), and the aim. */
+  drawLauncher: function(ctx, d, W, H, r) {
+    var t = this.inv && this.inv.target();
+    if (!t) return;
+    var x0 = LAUNCH.x * W, y0 = H - r, len = 0.45 * Math.min(W, H), rad = Math.PI / 180;
+    var ray = function(deg, l) { return [x0 + l * Math.cos(deg * rad), y0 - l * Math.sin(deg * rad)]; };
+    var want = t.values.angle;
+    ctx.fillStyle = "rgba(111, 227, 165, 0.14)";
+    ctx.beginPath(); ctx.moveTo(x0, y0);
+    ctx.arc(x0, y0, len, -(want + t.tol) * rad, -(want - t.tol) * rad); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = "rgba(111, 227, 165, 0.95)"; ctx.lineWidth = 2 * d;
+    ctx.setLineDash([10 * d, 8 * d]);
+    var e = ray(want, len);
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(e[0], e[1]); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.font = "700 " + (14 * d) + "px system-ui, sans-serif";
+    ctx.fillStyle = "#6fe3a5"; ctx.textAlign = "left";
+    ctx.fillText("aim here: " + Math.round(want) + "°", e[0] + 8 * d, e[1]);
+    // The launcher: a short ramp under the ball.
+    ctx.fillStyle = "rgba(255,255,255,0.8)";
+    ctx.fillRect(x0 - 1.4 * r, H - 6 * d, 2.8 * r, 6 * d);
+    label(ctx, d, this.launchSpeed.toFixed(1) + " m/s", x0, H - 2 * r - 12 * d, "center", 12);
+    if (this.aim) {
+      var a = ray(this.aim.deg, 0.6 * len), ok = Math.abs(this.aim.deg - want) <= t.tol;
+      arrow(ctx, d, x0, y0, a[0], a[1], ok ? "#6fe3a5" : "#f5a524", Math.round(this.aim.deg) + "°");
+    }
   },
   drawIdle: function() { this.draw(this.params()); },
   readouts: function(p) {
@@ -444,6 +527,7 @@ export var Throw = {
       self.status("Ball is back.", "");
     });
     $("t-clear").addEventListener("click", function() { self.throws = []; self.lastRes = null; self.renderResults(); });
+    $("t-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     $("t-reveal").addEventListener("click", function() { self.world.reveal(); self.renderResults(); });
     Place.onChange(function() { self.showWorld(); });
     document.addEventListener("keydown", function(e) {
@@ -459,6 +543,55 @@ export var Throw = {
       self.plots();
     });
     self.renderResults();
+  },
+  /* ---------- running a made experiment ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.inv) self.inv.close();
+    self.inv = makeInvestigation(desc, {
+      prefix: "t",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function(v) { return self.matches(v); },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    var note = $("t-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+    if (!self.live) self.drawIdle();
+  },
+  stopInvestigation: function() {
+    if (this.inv) this.inv.close();
+    this.inv = null; this.aim = null;
+    $("t-start-inv").hidden = true;
+    this.ballBack();
+    if (!this.live) this.drawIdle();
+  },
+  /* Is the lab still set up as this trial needs (planet, ball, launch speed)? */
+  matches: function(v) {
+    var g = this.params().g, want = WORLDS[v.gravity].g;
+    return (v.gravity === "earth" ? !this.world.mystery() && Math.abs(g - want) < 0.1 : Math.abs(g - want) < 0.01) &&
+      this.settings.ball === ballFor(v.mass).key && Math.abs(this.launchSpeed - v.speed) < 1e-9;
+  },
+  /* Set up one trial: planet, ball, launch speed; the picture wide and tall enough for the flight. */
+  applyTrial: function(v) {
+    var s = this.settings, worlds = { earth: "earth", moon: "1.62", mars: "3.71", jupiter: "24.79" };
+    s.gravity = worlds[v.gravity] || "earth";
+    this.world.set(s.gravity);
+    s.ball = ballFor(v.mass).key;
+    this.skin = R.makeBall(s.ball);
+    this.launchSpeed = v.speed;
+    var g = WORLDS[v.gravity].g, far = v.speed * v.speed / g, aspect = this.params().aspect;
+    // The farthest any aim could go (45°), across the picture; the highest, up it.
+    s.view = Math.min(20, Math.max(0.5, Math.ceil(Math.max(far * 1.08 / ((1 - LAUNCH.x) * aspect), far / 2 * 1.25) * 10) / 10));
+    var vw = $("t-view"); if (vw) vw.value = s.view;
+    [["t-gravity", s.gravity], ["t-ball", s.ball]].forEach(function(m) {
+      $(m[0]).querySelectorAll("button").forEach(function(b) { b.setAttribute("aria-checked", b.getAttribute("data-v") === m[1] ? "true" : "false"); });
+    });
+    this.saveSettings();
+    this.showWorld();
+    if (this.ball.state !== "flying") this.ballBack();
+    if (!this.live) this.drawIdle();
   },
   enter: function() {
     var self = this;

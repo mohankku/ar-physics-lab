@@ -6,7 +6,7 @@
      no server), its checks on the card, running it in the Swing lab
      (app/investigate.js) with a prediction, fair and unfair runs, two groups
      pooled, the conclusion, and a student's remix. ?quiet hides this box;
-     ?show=made|bad|running|done|remix stops there for a screenshot. -->
+     ?show=made|bad|running|done|remix|drop|throw|throwdone stops there for a screenshot. -->
 <iframe id="app" style="width:1180px;height:860px"></iframe>
 <pre id="result">running…</pre>
 <script type="module">
@@ -148,6 +148,41 @@ f.onload = async function() {
     check(/stayed the same/.test(text("#c-inv-body .inv-answer")) && /you were right/.test(text("#c-inv-body .inv-verdict")), "Galileo's answer: " + text("#c-inv-body .inv-answer"));
 
     check(d.querySelectorAll("#mk-list li").length >= 1 && /2 groups ran it/.test(text("#mk-list")), "the class's experiments list it, with 2 groups: " + text("#mk-list small"));
+
+    // The third part: a thrown ball, launched at a set speed in Throw.
+    location.hash; w.location.hash = "#/create"; await wait(200);
+    $("#mk-prompt").value = "Which angle throws a ball farthest?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Thrown ball/.test(text(".make-tag")) && /launch angle: 15°, 30°, 45°, 60°, 75°/.test(text(".make-facts")),
+      "“Which angle throws a ball farthest?” is a thrown-ball experiment over 15°–75°, and passes");
+    check(/R = v²·sin\(2θ\)\/g/.test(text("#mk-card")), "checked against Galileo's R = v²·sin(2θ)/g");
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var tt = w.__throw;
+    check(!$("#screen-throw").hidden && /angle sends a ball farthest/.test(text("#t-start-inv")), "Run it opens Throw, naming the experiment");
+    $("#t-touch").click(); await wait(100);
+    check(d.querySelectorAll("#t-inv-body .inv-choices button").length === 3, "three choices: low, 45°, steep");
+    Array.prototype.filter.call(d.querySelectorAll("#t-inv-body .inv-choices button"), function(b) { return /45°/.test(b.textContent); })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#t-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    var tt0 = tt.inv.target();
+    check(tt0 && tt0.values.angle === 15 && tt.launchSpeed === 4 && tt.ball.x < 0.1 && tt.ball.y === 1, "trial 1: aim at 15°, the launcher at 4 m/s, the ball on it");
+    var aimAt = function(deg) { tt.aim = { deg: deg, seen: w.performance.now() }; tt.launch(w.performance.now(), tt.params()); };
+    aimAt(15); await wait(60);
+    check(tt.ball.state === "flying" || tt.inv.state.i === 1, "aimed at 15° and let go: it flies");
+    if (stop("throw")) { for (var q2 = 0; q2 < 30 && tt.ball.state === "flying"; q2++) { tt.loop(w.performance.now()); await wait(50); } tt.toLauncher(); tt.landing = null; tt.flight = null; tt.aim = { deg: 22, seen: w.performance.now() + 1e9 }; tt.drawIdle(); return done(true, "stopped at throw"); }
+    // Headless frames don't animate, so step the lab's loop by hand.
+    var step = function() { tt.loop(w.performance.now()); };
+    for (var tw = 0; tw < 40 && tt.inv.state.i < 1; tw++) { step(); await wait(50); }
+    check(tt.inv.state.i === 1 && tt.inv.target().values.angle === 30, "it landed and counted; trial 2 is 30°");
+    var th = tt.throws[tt.throws.length - 1];
+    check(Math.abs(th.range - 16 * Math.sin(30 * Math.PI / 180) / 9.81) < 0.01, "it flew " + th.range.toFixed(3) + " m, as R = v²·sin(2θ)/g says");
+    aimAt(42); await wait(30);
+    for (tw = 0; tw < 40 && tt.ball.state === "flying"; tw++) { step(); await wait(50); }
+    check(tt.inv.state.i === 1, "aimed at 42° when the trial needs 30°: doesn't count");
+    var flyAt = function(deg) { var g = tt.params().g, v = tt.launchSpeed, a = deg * Math.PI / 180;
+      return { hand: deg, outputs: { range: v * v * Math.sin(2 * a) / g, apex: Math.pow(v * Math.sin(a), 2) / (2 * g), time: 2 * v * Math.sin(a) / g } }; };
+    [30, 45, 60, 75].forEach(function(deg, i) { check(tt.inv.run(flyAt(deg + (i % 2 ? 1 : -1))), "launched at about " + deg + "°: counts"); });
+    check(/greatest at 45°/.test(text("#t-inv-body .inv-answer")) && /you were right/.test(text("#t-inv-body .inv-verdict")), "the answer: " + text("#t-inv-body .inv-answer"));
+    if (stop("throwdone")) return done(true, "stopped at throwdone");
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");

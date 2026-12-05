@@ -324,19 +324,21 @@ wrapped for the app stores (e.g. Capacitor) without a rewrite. The classic page
 Live: <https://mohankku.github.io/ar-physics-lab/> · also embedded at
 <https://mohankku.github.io/physics>.
 
-## Making experiments (in progress: mechanics, the pendulum and the falling ball)
+## Making experiments (in progress: mechanics, the pendulum, the falling ball and the throw)
 
 The lab is becoming a platform: **teachers make experiments from a sentence, the lab
 checks them, students remix them, and the class's results pool.** Two pages, with tabs
 between them: 🔬 *Experiments* (the home screen, `#/`) and ✏️ *Make* (`#/create`). Every
 experiment is being converted into a checked *part*, one at a time: so far the pendulum
-(runs in Swing) and the falling ball (runs in Catch & drop, with a "drop from here" line on
-the picture). A part declares its inputs, its laws as expression trees, its simulation, the
+(runs in Swing), the falling ball (runs in Catch & drop, with a "drop from here" line on
+the picture) and the thrown ball (runs in Throw, as a launcher: a fist aims, opening the hand
+launches at the experiment's set speed, since a hand can't keep a throw's speed the same;
+an "aim here" line with its ±3° band shows the trial's angle). A part declares its inputs, its laws as expression trees, its simulation, the
 input the child sets by hand and how precisely, and which lab runs it; the checker, the
 prompt reader, Claude's tool and the investigation card all work from that.
 
 - **A description, not code.** A teacher's words become an experiment *description*
-  (`core/experiment.js`): plain data naming one checked *part* (for now the pendulum), the one
+  (`core/experiment.js`): plain data naming one checked *part*, the one
   thing changed and its values, what's kept the same, what's measured, a prediction to make
   first, and steps. The part holds the physics; a description can only choose values. Words
   are read on the device (`core/prompt.js`: "does a longer string swing slower?", "a pendulum
@@ -348,7 +350,8 @@ prompt reader, Claude's tool and the investigation card all work from that.
     every trial (T = 2π√(L/g)·F(θ), within 0.2%); energy kept with no air and only lost with
     air; the law's units worked out (a law is an expression tree, computed and dimension-checked);
     16 extreme corners (shortest/longest string, lightest/heaviest ball, widest pull,
-    weakest/strongest gravity).
+    weakest/strongest gravity). The throw's flight (R = v²·sin(2θ)/g, H = v²·sin²θ/(2g),
+    t = 2v·sinθ/g) must also fit the picture (20 m at most).
   - *Fair test*: exactly one thing changed, across 3+ values the lab can show (a unit slip
     like 80 m for 80 cm is caught and explained), everything else kept the same, something
     measured, a prediction first, and whether the difference will be visible (or, like mass,
@@ -365,11 +368,12 @@ prompt reader, Claude's tool and the investigation card all work from that.
   the lab sets it up each time, and a run counts only if it was fair (settings untouched,
   the pull or drop height kept the same). Then the answer, the prediction against it, and
   every group's runs pooled per value beside what the law says. A difference smaller than
-  what a hand can set precisely (worked out from the law) counts as no difference.
+  what a hand can set precisely (worked out from the law) counts as no difference; a peak
+  in the middle (the throw's 45°) is found as a peak, and a prediction choice can claim one.
 - **Students remix values, never words** (the planet, what changes, which values); the remix
   remembers what it came from and is checked again.
 - **Not yet:** pooling across devices needs a class server (trials are kept per device now);
-  throws and ramps are the next parts; nothing has been tried with a real class.
+  ramps are the next part; nothing has been tried with a real class.
 
 ## Layout
 

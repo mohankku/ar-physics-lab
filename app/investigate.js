@@ -9,13 +9,11 @@
  * Trials are kept on this device per experiment (store "classTrials"), so
  * groups taking turns on one tablet pool together. Pooling across devices
  * needs a class server: the next step. */
-import { PARTS, trialValues, expected, poolTrials, conclude } from "../core/experiment.js";
+import { PARTS, trialValues, expected, poolTrials, conclude, claimOf } from "../core/experiment.js";
 import { store, $ } from "./util.js";
 
 var GROUPS = ["A", "B", "C", "D", "E", "F"];
 var MAX_TRIALS = 400;
-/* What the 3 usual prediction choices claim, as a trend. */
-var CLAIMS = { "more time": "up", "higher": "up", "the same time": "same", "the same": "same", "less time": "down", "lower": "down" };
 
 function el(tag, cls, text) {
   var e = document.createElement(tag);
@@ -97,8 +95,8 @@ export function makeInvestigation(desc, lab) {
   function renderDone() {
     var pooled = poolTrials(desc, classTrials(desc.id)), c = conclude(desc, pooled);
     body.appendChild(el("p", "inv-answer", c.say));
-    var claim = CLAIMS[S.predicted], verdict;
-    if (claim && c.trend) verdict = claim === c.trend ? "You predicted “" + S.predicted + "”: you were right!" : "You predicted “" + S.predicted + "”. The pendulum disagreed: that's how science finds things out.";
+    var claim = claimOf(desc, S.predicted), verdict;
+    if (claim && c.trend) verdict = claim === c.trend ? "You predicted “" + S.predicted + "”: you were right!" : "You predicted “" + S.predicted + "”. The " + part.noun + " disagreed: that's how science finds things out.";
     else verdict = "You predicted “" + S.predicted + "”. Was it right?";
     body.appendChild(el("p", "inv-verdict", verdict));
     var t = el("table", "drops inv-table");

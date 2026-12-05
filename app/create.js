@@ -15,6 +15,7 @@ import { fromPrompt } from "../core/prompt.js";
 import { ChatConfig } from "./chat.js";
 import { Swing } from "./swing.js";
 import { Catch } from "./catch.js";
+import { Throw } from "./throw.js";
 import { classTrials } from "./investigate.js";
 import { store, $ } from "./util.js";
 
@@ -29,7 +30,7 @@ var AREAS = [
 var MARK = { pass: "✓", warn: "!", fail: "✗" };
 var TRIES = ["Does a longer string swing slower?", "A pendulum on Mars with a heavier bob", "Does a heavier ball fall faster?", "Swing a rock from the ceiling fan"];
 /* Where each part runs: its lab screen and that lab's module. */
-var LABS = { swing: Swing, catch: Catch };
+var LABS = { swing: Swing, catch: Catch, throw: Throw };
 
 function el(tag, cls, text) {
   var e = document.createElement(tag);
@@ -244,6 +245,8 @@ export var Create = {
     if (key === "length") options = [0.2, 0.3, 0.4, 0.6, 0.8, 0.9, 1.0, 1.2, 1.5];
     if (key === "pull") options = [5, 10, 15, 20, 30, 45, 60];
     if (key === "height") options = [0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8];
+    if (key === "angle") options = [10, 15, 20, 30, 40, 45, 50, 60, 70, 75, 80];
+    if (key === "speed") options = [2, 2.5, 3, 3.5, 4, 4.5, 5, 5.5, 6];
     cur.change.values.forEach(function(v) { if (options.indexOf(v) < 0) options.push(v); });
     options.sort(function(a, b) { return typeof a === "number" ? a - b : 0; });
     var vals = el("div", "seg make-vals");

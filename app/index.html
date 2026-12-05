@@ -672,8 +672,14 @@
 
         <div class="toast" id="t-toast" aria-live="polite"></div>
 
+        <div class="inv" id="t-inv" aria-label="Your experiment" hidden>
+          <div class="inv-head"><b id="t-inv-q"></b><button class="inv-x" id="t-inv-x" type="button" aria-label="Stop this experiment"><svg class="ic"><use href="#i-close"/></svg></button></div>
+          <div id="t-inv-body"></div>
+        </div>
+
         <div class="start-card" id="t-start">
           <h2>Throw</h2>
+          <p class="start-inv" id="t-start-inv" hidden></p>
           <ol class="steps">
             <li><span>✊</span>Make a fist on the ball to grab it</li>
             <li><span>💪</span>Swing your arm</li>

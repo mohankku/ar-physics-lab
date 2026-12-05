@@ -78,7 +78,11 @@ export function evalLaw(expr, values, inputs) {
   if (op === "div") return { v: x.v / y.v, d: dimMul(x.d, y.d, -1), bad: x.bad || y.bad };
   throw new Error("unknown law op " + op);
 }
-const LAW_FNS = { periodFactor: (deg) => periodFactor(deg * Math.PI / 180) };
+const RAD = Math.PI / 180;
+const LAW_FNS = {
+  periodFactor: (deg) => periodFactor(deg * RAD),
+  sin: (deg) => Math.sin(deg * RAD), sin2: (deg) => Math.sin(2 * deg * RAD), sinSq: (deg) => Math.pow(Math.sin(deg * RAD), 2)
+};
 
 /* ---------- worlds ---------- */
 export const WORLDS = {
@@ -172,6 +176,46 @@ export const PARTS = {
       const s = simulateDrop({ h: v.height, g: v.gravity });
       return { time: s.time, speed: s.speed, drift: s.drift, energyRose: 0 };
     }
+  },
+  projectile: {
+    name: "Thrown ball", noun: "thrown ball",
+    about: "A ball launched from the floor at a set speed and an angle you aim by hand. It flies in an arc and lands.",
+    area: "mechanics",
+    minGrade: 4,
+    lab: "throw",
+    hand: "angle", handTol: 3,
+    inputs: {
+      angle: { label: "launch angle", dim: "none", unit: "°", min: 10, max: 80, def: 45, kind: "range", show: (v) => Math.round(v) + "°" },
+      speed: { label: "launch speed", dim: "speed", unit: "m/s", min: 2, max: 6, def: 4, kind: "range", show: (v) => (Math.round(v * 10) / 10) + " m/s" },
+      mass: { label: "ball's mass", dim: "mass", unit: "kg", min: 0.05, max: 7, def: 0.057, kind: "set",
+        set: BALLS.map((b) => b.mass), show: (v) => ballFor(v).name + " (" + (v < 1 ? Math.round(v * 1000) + " g" : v + " kg") + ")" },
+      gravity: { label: "planet (its gravity)", dim: "accel", unit: "m/s²", kind: "world", def: "earth",
+        show: (v) => WORLDS[v].name + " (g = " + WORLDS[v].g + " m/s²)" }
+    },
+    outputs: {
+      range: { label: "distance it flies", dim: "length", unit: "m",
+        // Launched and landing at the same height: R = v²·sin(2θ)/g.
+        law: ["div", ["mul", ["mul", "speed", "speed"], ["fn", "sin2", "angle"]], "gravity"],
+        lawText: "R = v²·sin(2θ)/g", lawBy: "Galileo (1638): the path is a parabola, and 45° goes farthest", more: "got longer", less: "got shorter",
+        minGrade: 10 },
+      apex: { label: "how high it goes", dim: "length", unit: "m",
+        law: ["div", ["mul", ["mul", "speed", "speed"], ["fn", "sinSq", "angle"]], ["mul", ["num", 2], "gravity"]],
+        lawText: "H = v²·sin²θ/(2g)", lawBy: "Galileo (1638); energy: the up-speed turns into height", more: "got higher", less: "got lower", minGrade: 10 },
+      time: { label: "time in the air", dim: "time", unit: "s",
+        law: ["div", ["mul", ["mul", ["num", 2], "speed"], ["fn", "sin", "angle"]], "gravity"],
+        lawText: "t = 2v·sinθ/g", lawBy: "Galileo (1638): the up-down motion is a fall, up and back", more: "got longer", less: "got shorter", minGrade: 10 }
+    },
+    /* The flight must fit the picture: at most 20 m across. */
+    reach: (v) => {
+      const R = v.speed * v.speed * Math.sin(2 * v.angle * RAD) / v.gravity;
+      return R > 20 ? "it would fly " + Math.round(R) + " m, too far for the screen (20 m at most): try a slower launch or stronger gravity" : null;
+    },
+    materials: ["ruler", "tape measure", "tape", "stopwatch", "timer", "phone", "tablet", "laptop", "small soft ball", "sponge ball",
+      "beanbag", "paper", "cushion", "protractor", "pencil", "books", "table"],
+    simulate: (v) => {
+      const s = simulateProjectile({ speed: v.speed, angleDeg: v.angle, g: v.gravity });
+      return { range: s.range, apex: s.apex, time: s.time, drift: s.drift, energyRose: 0 };
+    }
   }
 };
 LAW_FNS.oneMinusCos = (deg) => 1 - Math.cos(deg * Math.PI / 180);
@@ -189,6 +233,24 @@ function lawValues(part, v) {
   for (const k of Object.keys(part.inputs)) out[k] = part.inputs[k].kind === "world" ? WORLDS[v[k]].g : v[k];
   return out;
 }
+/* The usual prediction for a change: more / the same / less, each with the
+ * trend it claims (the angle of a throw also has "in the middle"). */
+export function predictFor(part, key, measure) {
+  const o = part.outputs[measure], i = part.inputs[key];
+  const ask = "When the " + i.label + " goes up, the " + o.label + "…";
+  if (part === PARTS.projectile && key === "angle" && measure === "range")
+    return { ask: "Which launch angle sends the ball farthest?", choices: ["a low angle", "45°, halfway", "a steep angle"], claims: ["down", "peak", "up"] };
+  return { ask, choices: [o.more, "stays the same", o.less], claims: ["up", "same", "down"] };
+}
+
+/* The trend a prediction choice claims, if it says. */
+export function claimOf(desc, choice) {
+  const p = desc.predict || {}, i = (p.choices || []).indexOf(choice);
+  if (i >= 0 && p.claims && p.claims[i]) return p.claims[i];
+  return { "more time": "up", "higher": "up", "the same time": "same", "the same": "same", "stays the same": "same",
+    "less time": "down", "lower": "down" }[choice] || null;
+}
+
 /* What the law predicts for one trial. */
 export function expected(desc, values) {
   const part = PARTS[desc.part];
@@ -250,6 +312,27 @@ export function simulateDrop({ h, g, step = 5e-4 }) {
     drift = Math.max(drift, Math.abs(0.5 * vy * vy + g * y - E0) / E0);
   }
   return { time: t, speed: Math.abs(vy), drift };
+}
+
+/* ---------- the thrown ball, simulated ---------- */
+/* Launched from the floor, RK4 at 0.5 ms in x and y, until it comes back
+ * down to the floor (the landing interpolated within the last step). */
+export function simulateProjectile({ speed, angleDeg, g, step = 5e-4 }) {
+  let x = 0, y = 0, vx = speed * Math.cos(angleDeg * RAD), vy = speed * Math.sin(angleDeg * RAD), t = 0, apex = 0, drift = 0;
+  const E0 = 0.5 * speed * speed;
+  while (t < 120) {
+    const k1 = vy, k2 = vy - g * step / 2, k4 = vy - g * step;
+    const y2 = y + step / 6 * (k1 + 4 * k2 + k4), vy2 = vy - g * step;
+    if (y2 < 0 && t > 0) {
+      const s = (vy + Math.sqrt(vy * vy + 2 * g * y)) / g;   // y + vy·s − ½g·s² = 0
+      x += vx * s; t += s; vy -= g * s; y = 0;
+      break;
+    }
+    x += vx * step; y = y2; vy = vy2; t += step;
+    apex = Math.max(apex, y);
+    drift = Math.max(drift, Math.abs(0.5 * (vx * vx + vy * vy) + g * y - E0) / E0);
+  }
+  return { range: x, apex, time: t, drift };
 }
 
 /* One trial, as the lab would run it. */
@@ -373,7 +456,9 @@ function checkFair(desc, out) {
 
   const vals = desc.change.values, bad = vals.map((v) => badValue(part, key, v)).filter(Boolean);
   const distinct = new Set(vals.map(String)).size;
+  const far = !bad.length && part.reach ? vals.map((x) => part.reach(lawValues(part, trialValues(desc, x)))).filter(Boolean) : [];
   if (bad.length) check(out, "fair", "values", "fail", bad[0]);
+  else if (far.length) check(out, "fair", "values", "fail", "At one of the values " + far[0] + ".");
   else if (distinct < 3) check(out, "fair", "values", "fail", "Try at least 3 different values of the " + inp.label + " to see a pattern (now " + distinct + ").");
   else check(out, "fair", "values", "pass", distinct + " values to try: " + vals.map(inp.show).join(", ") + ".");
 
@@ -396,7 +481,7 @@ function checkFair(desc, out) {
   else check(out, "fair", "predict", "fail", "Ask for a prediction (with at least 2 choices) before the first trial.");
 
   // Will the answer be visible? Big enough differences, or a clean "no change".
-  const usable = !bad.length && !unknownKeep.length && !badKeep.length;
+  const usable = !bad.length && !far.length && !unknownKeep.length && !badKeep.length;
   if (usable && distinct >= 2) {
     const ys = vals.map((x) => expected(desc, trialValues(desc, x)));
     const spread = (Math.max(...ys) - Math.min(...ys)) / Math.min(...ys);
@@ -518,7 +603,7 @@ export function remix(desc, changes, by = { by: "student" }) {
       if (next.keep[next.change.key] === undefined) next.keep[next.change.key] = next.change.values[0];
       delete next.keep[key];
       next.question = "What happens to the " + part.outputs[next.measure].label + " when the " + part.inputs[key].label + " changes?";
-      next.predict = { ask: "When the " + part.inputs[key].label + " changes, the " + part.outputs[next.measure].label + "…", choices: ["gets longer", "stays the same", "gets shorter"] };
+      next.predict = predictFor(part, key, next.measure);
     }
     next.change = { key, values: (changes.change.values || defaultValues(part, key)).slice(0, 8) };
   }
@@ -542,6 +627,8 @@ export function defaultValues(part, key) {
   if (key === "length") return [0.3, 0.6, 0.9, 1.2];
   if (key === "pull") return [5, 15, 30, 45];
   if (key === "height") return [0.4, 0.8, 1.2, 1.6];
+  if (key === "angle") return [15, 30, 45, 60, 75];
+  if (key === "speed") return [2, 3, 4, 5, 6];
   const n = 4, out = [];
   for (let i = 0; i < n; i++) out.push(+(inp.min + (inp.max - inp.min) * (i + 0.5) / n).toPrecision(2));
   return out;
@@ -588,6 +675,13 @@ export function conclude(desc, pooled) {
   const noise = Math.max(0.01 * lo, handNoise, ...rows.map((r) => r.sd));
   if (hi - lo <= 2 * noise) return { trend: "same", say: "The " + o.label + " stayed the same whatever the " + inp.label + ": it doesn't depend on it." };
   const first = rows[0].mean, last = rows[rows.length - 1].mean;
+  // A peak (or a dip) in the middle, clearly above (below) both ends.
+  const top = ys.indexOf(hi), bottom = ys.indexOf(lo), n = rows.length;
+  if (top > 0 && top < n - 1 && hi - Math.max(first, last) > 2 * noise)
+    return { trend: "peak", at: rows[top].value, say: "The " + o.label + " was greatest at " + rows[top].label + ": " + hi.toFixed(2) + " " + o.unit +
+      ", more than at " + rows[0].label + " (" + first.toFixed(2) + ") or " + rows[n - 1].label + " (" + last.toFixed(2) + ")." };
+  if (bottom > 0 && bottom < n - 1 && Math.min(first, last) - lo > 2 * noise)
+    return { trend: "dip", at: rows[bottom].value, say: "The " + o.label + " was smallest at " + rows[bottom].label + ": " + lo.toFixed(2) + " " + o.unit + "." };
   const trend = last > first ? "up" : "down";
   return { trend, say: "As the " + inp.label + " went from " + rows[0].label + " to " + rows[rows.length - 1].label + ", the " + o.label +
     " " + (trend === "up" ? o.more : o.less) + ": " + first.toFixed(2) + " → " + last.toFixed(2) + " " + o.unit + "." };

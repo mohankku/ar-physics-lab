@@ -241,7 +241,7 @@ test("server: Claude's description goes through the same checks", async () => {
   const dr = await makeExperiment(fakeClient([{ type: "tool_use", name: "make_experiment", input: drop }]), sanitizeExperiment({ prompt: "Does a heavier ball fall faster?" }));
   assert(dr.ok && dr.desc.part === "drop" && JSON.stringify(dr.desc.keep) === '{"height":1.2,"gravity":"mars"}', JSON.stringify(dr.desc.keep));
   const tool = fakeClient.last.tools[0];
-  assert(tool.input_schema.properties.part.enum.join() === "pendulum,drop" && /falling ball|ball held still/i.test(fakeClient.last.system), "the tool lists every part");
+  assert(tool.input_schema.properties.part.enum.join() === "pendulum,drop,projectile" && /falling ball|ball held still/i.test(fakeClient.last.system), "the tool lists every part");
 });
 
 /* ---------- the second part: a falling ball ---------- */
@@ -291,4 +291,47 @@ test("conclude: differences within the hand's precision are no difference", () =
   const h = fromPrompt("Does a ball dropped from higher take longer to fall?").desc;
   const ht = h.change.values.map((x) => ({ group: "A", value: x, measured: Math.sqrt(2 * (x + 0.04) / 9.81) }));
   assert(conclude(h, poolTrials(h, ht)).trend === "up", "a real height effect still shows");
+});
+
+/* ---------- the third part: a thrown ball ---------- */
+import { simulateProjectile, predictFor, claimOf } from "../core/experiment.js";
+test("projectile: the simulated flight keeps Galileo's range, height and time", () => {
+  for (const [v, a, g] of [[4, 45, 9.81], [2, 15, 24.79], [6, 75, 3.71], [3.3, 33, 1.62]]) {
+    const s = simulateProjectile({ speed: v, angleDeg: a, g }), r = a * Math.PI / 180;
+    near(s.range, v * v * Math.sin(2 * r) / g, 1e-6 * s.range + 1e-9, "range");
+    near(s.apex, Math.pow(v * Math.sin(r), 2) / (2 * g), 1e-6, "apex");
+    near(s.time, 2 * v * Math.sin(r) / g, 1e-9, "time");
+    assert(s.drift < 1e-9, "energy kept: " + s.drift);
+  }
+});
+test("projectile: prompts become fair tests, checked; too far for the screen fails", () => {
+  const a = fromPrompt("Which angle throws a ball farthest? grade 7").desc;
+  assert(a.part === "projectile" && a.change.key === "angle" && a.measure === "range" && a.change.values.join() === "15,30,45,60,75");
+  assert(checkExperiment(a).ok, JSON.stringify(checkExperiment(a).checks.filter((c) => c.level === "fail")));
+  assert(a.predict.claims.join() === "down,peak,up" && claimOf(a, "45°, halfway") === "peak");
+  const h = fromPrompt("how high does a ball go when thrown at 30, 45 and 60 degrees").desc;
+  assert(h.measure === "apex" && h.change.values.join() === "30,45,60" && /how high/.test(h.title), h.title);
+  assert(fromPrompt("how long does a thrown ball stay in the air").desc.measure === "time");
+  const s = fromPrompt("does a faster throw go farther").desc;
+  assert(s.change.key === "speed" && checkExperiment(s).ok);
+  const moon = Object.assign({}, s, { keep: Object.assign({}, s.keep, { gravity: "moon" }) });
+  const r = checkExperiment(moon);
+  assert(!r.ok && r.checks.some((c) => c.id === "values" && c.level === "fail" && /too far for the screen/.test(c.say)), "6 m/s on the Moon flies 22 m");
+  assert(fromPrompt("throw a ball on the moon and mars").desc.change.key === "gravity");
+  assert(!fromPrompt("does a ball roll faster down a steeper ramp").desc, "ramps aren't made yet");
+});
+test("conclude: a peak in the middle; the hand's aim limits what counts", () => {
+  const d = fromPrompt("Which angle throws a ball farthest?").desc;
+  const trials = d.change.values.map((v) => ({ group: "A", value: v, measured: expected(d, trialValues(d, v)) }));
+  const c = conclude(d, poolTrials(d, trials));
+  assert(c.trend === "peak" && c.at === 45 && /greatest at 45°/.test(c.say), c.say);
+  // 40°, 45°, 50° differ by less than a 3° aim can tell apart: no peak claimed.
+  const close = Object.assign({}, d, { change: { key: "angle", values: [40, 45, 50] } });
+  const c2 = conclude(close, poolTrials(close, [40, 45, 50].map((v) => ({ group: "A", value: v, measured: expected(close, trialValues(close, v)) }))));
+  assert(c2.trend === "same", c2.say);
+  // A remix that swaps to the angle asks the peak question.
+  const p = predictFor(PARTS.projectile, "angle", "range");
+  assert(p.choices.length === 3 && p.claims[1] === "peak");
+  const m = remix(fromPrompt("does a heavier ball fly farther when thrown").desc, { change: { key: "angle" } });
+  assert(m.predict.claims && m.change.values.length === 5 && checkExperiment(m).ok);
 });
