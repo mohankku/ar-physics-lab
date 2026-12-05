@@ -1324,8 +1324,14 @@
 
         <div class="toast" id="m-toast" aria-live="polite"></div>
 
+        <div class="inv" id="m-inv" aria-label="Your experiment" hidden>
+          <div class="inv-head"><b id="m-inv-q"></b><button class="inv-x" id="m-inv-x" type="button" aria-label="Stop this experiment"><svg class="ic"><use href="#i-close"/></svg></button></div>
+          <div id="m-inv-body"></div>
+        </div>
+
         <div class="start-card" id="m-start">
           <h2>Magnet &amp; coil</h2>
+          <p class="start-inv" id="m-start-inv" hidden></p>
           <ol class="steps">
             <li><span>🤏</span>Pinch thumb and finger anywhere, then move your hand sideways: the magnet moves with it</li>
             <li><span>🧲</span>Push it through the coil and watch the voltage trace</li>

@@ -6,7 +6,7 @@
      no server), its checks on the card, running it in the Swing lab
      (app/investigate.js) with a prediction, fair and unfair runs, two groups
      pooled, the conclusion, and a student's remix. ?quiet hides this box;
-     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone stops there for a screenshot. -->
+     ?show=made|bad|running|done|remix|drop|throw|throwdone|ramp|rampdone|light|lightdone|orbit|orbitdone|coil|coildone stops there for a screenshot. -->
 <iframe id="app" style="width:1180px;height:860px"></iframe>
 <pre id="result">running…</pre>
 <script type="module">
@@ -289,6 +289,32 @@ f.onload = async function() {
     [2, 3, 4].forEach(function(x) { check(ot.inv.run(orbitAt(x + 0.05)), "about " + x + " radii out: counts"); });
     check(/got longer/.test(text("#o-inv-body .inv-answer")) && /you were right/.test(text("#o-inv-body .inv-verdict")), "the answer: " + text("#o-inv-body .inv-answer"));
     if (stop("orbitdone")) return done(true, "stopped at orbitdone");
+
+    // The seventh part: a magnet through a coil.
+    w.location.hash = "#/create"; await wait(200);
+    $("#mk-prompt").value = "Does a coil with more turns make a bigger voltage?";
+    $("#mk-go").click(); await wait(300);
+    check($("#mk-card").classList.contains("ok") && /Magnet and coil/.test(text(".make-tag")) && /volts/.test(text("#mk-card")) && /flux balances/.test(text("#mk-card")),
+      "“more turns, bigger voltage?” passes; its units come out in volts, and the flux balances: " + text(".make-facts dd"));
+    Array.prototype.filter.call(d.querySelectorAll(".make-actions button"), function(b) { return /Run it/.test(b.textContent); })[0].click(); await wait(400);
+    var mi = w.__induct;
+    check(!$("#screen-induct").hidden && /more turns/.test(text("#m-start-inv")), "Run it opens Magnet & coil, naming the experiment");
+    $("#m-touch").click(); await wait(100);
+    Array.prototype.filter.call(d.querySelectorAll("#m-inv-body .inv-choices button"), function(b) { return /bigger/.test(b.textContent); })[0].click(); await wait(30);
+    Array.prototype.filter.call(d.querySelectorAll("#m-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(80);
+    check(mi.settings.turns === "100" && mi.rig.N === 100 && /Pinch the magnet/.test(text("#m-status")), "trial 1: 100 turns; " + text("#m-status"));
+    if (stop("coil")) { mi.drawIdle(); return done(true, "stopped at coil"); }
+    // A pinch: the lab runs a steady pass at the trial's speed.
+    mi.gate.reset(); mi.hand = { x: 0.3, y: 0.6, open: 0 };
+    mi.rig.steadyPass(0.4);
+    for (var mw = 0; mw < 100 && mi.rig.auto; mw++) mi.step(0.01, null);
+    check(mi.inv.state.i === 1 && mi.settings.turns === "200", "the pass in counted; trial 2: 200 turns");
+    var first = mi.inv.state.mine[0].measured;
+    check(first > 50 && first < 70, "100 turns at 0.4 m/s: a peak of " + first.toFixed(1) + " mV (with the meter's noise)");
+    var pass = function(N) { var m = 3.0; return { hand: null, outputs: { peak: first * N / 100, area: 1 } }; };
+    [200, 400, 800].forEach(function(N) { check(mi.inv.run(pass(N)), N + " turns: counts"); });
+    check(/got bigger/.test(text("#m-inv-body .inv-answer")) && /you were right/.test(text("#m-inv-body .inv-verdict")), "the answer: " + text("#m-inv-body .inv-answer"));
+    if (stop("coildone")) return done(true, "stopped at coildone");
 
     ["physapp_experiments", "physapp_classTrials", "physapp_invGroup"].forEach(function(k) { try { w.localStorage.removeItem(k); } catch (e) {} });
     done(true, log.length + " checks");

@@ -151,9 +151,35 @@ const WORDS = {
       : "Pinch the satellite, put it on the dashed ring (" + keep.distance + " planet radii out), and let go: the lab launches it sideways."
   }
 };
+WORDS.coil = {
+  match: /\b(magnets?|coils?|induc\w*|faraday|generators?|dynamos?|electromagnet\w*|voltages?|emf)\b/i,
+  prefix: "coil", main: "peak",
+  measureOf: (t) => /\b(area|flux|total|add(s|ed)? up)\b/i.test(t) ? "area" : "peak",
+  timing: "The lab's meter records the voltage.",
+  compare: { magnet: /\b(stronger|weaker|strength|neodymium|ceramic|which magnet|two magnets)\b/i,
+    turns: /\b(turns?|loops?|more wire|windings?|bigger coil)\b/i, speed: /\b(faster|slower|speed|quick\w*|slowly)\b/i },
+  cues: {},
+  first: "speed",
+  keep: { turns: 400, magnet: "neodymium", speed: 0.4 },
+  wording: {
+    speed: { q: "Does a faster magnet make a bigger voltage", t: "Fast magnet, slow magnet" },
+    turns: { q: "Does a coil with more turns make a bigger voltage", t: "More turns of wire" },
+    magnet: { q: "Does a stronger magnet make a bigger voltage", t: "Strong magnet, weak magnet" }
+  },
+  wordFor: (key, measure, keep) => {
+    const area = measure === "area";
+    if (key === "speed") return area ? { q: "Does a faster magnet change the area under the voltage pulse", t: "Fast or slow: the area" }
+      : { q: "Does a faster magnet make a bigger voltage", t: "Fast magnet, slow magnet" };
+    if (key === "turns") return area ? { q: "Does a coil with more turns give a bigger area under the pulse", t: "More turns: the area" }
+      : { q: "Does a coil with more turns make a bigger voltage", t: "More turns of wire" };
+    return area ? { q: "Does a stronger magnet give a bigger area under the pulse", t: "Strong magnet, weak magnet: the area" }
+      : { q: "Does a stronger magnet make a bigger voltage", t: "Strong magnet, weak magnet" };
+  },
+  hand: () => "Pinch the magnet: the lab slides it through the coil at the trial's speed."
+};
 /* Which part's words are looked for first: the most particular first
  * ("a satellite is always falling" is an orbit, not a drop). */
-const ORDER = ["orbit", "light", "ramp", "projectile", "drop", "pendulum"];
+const ORDER = ["orbit", "coil", "light", "ramp", "projectile", "drop", "pendulum"];
 const OTHER = [
   { re: /\b(spring|bounce\w*|elastic)\b/i, name: "springs" }
 ];

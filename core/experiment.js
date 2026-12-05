@@ -31,6 +31,7 @@ import { periodFactor } from "./pendulum.js";
 import { rampAccel, SURFACES } from "./gesture.js";
 import { MATERIALS, refract } from "./optics.js";
 import { PLANETS } from "./orbit.js";
+import { InductionRig, MAGNETS, COIL, MU0, geometryFactor } from "./induction.js";
 
 export const FORMAT = "physics-lab/experiment@1";
 
@@ -38,11 +39,12 @@ export const FORMAT = "physics-lab/experiment@1";
 /* Dimensions as exponents of m, kg, s. */
 const DIM = {
   length: { m: 1 }, mass: { kg: 1 }, time: { s: 1 }, accel: { m: 1, s: -2 },
-  speed: { m: 1, s: -1 }, gm: { m: 3, s: -2 }, none: {}
+  speed: { m: 1, s: -1 }, gm: { m: 3, s: -2 },
+  moment: { A: 1, m: 2 }, volt: { kg: 1, m: 2, s: -3, A: -1 }, weber: { kg: 1, m: 2, s: -2, A: -1 }, none: {}
 };
 function dimMul(a, b, k = 1) {
   const out = {};
-  for (const u of ["m", "kg", "s"]) {
+  for (const u of ["m", "kg", "s", "A"]) {
     const e = (a[u] || 0) + k * (b[u] || 0);
     if (Math.abs(e) > 1e-12) out[u] = e;
   }
@@ -58,7 +60,9 @@ export function dimEqual(a, b) {
   return true;
 }
 export function dimText(d) {
-  const parts = Object.keys(d).map((u) => d[u] === 1 ? u : u + (d[u] === -1 ? "⁻¹" : d[u] === -2 ? "⁻²" : d[u] === 2 ? "²" : "^" + d[u]));
+  if (dimEqual(d, DIM.volt)) return "volts (kg·m²·s⁻³·A⁻¹)";
+  if (dimEqual(d, DIM.weber)) return "webers, volt-seconds (kg·m²·s⁻²·A⁻¹)";
+  const parts = Object.keys(d).map((u) => d[u] === 1 ? u : u + (d[u] === -1 ? "⁻¹" : d[u] === -2 ? "⁻²" : d[u] === 2 ? "²" : d[u] === -3 ? "⁻³" : d[u] === 3 ? "³" : "^" + d[u]));
   return parts.join("·") || "no unit";
 }
 
@@ -73,6 +77,8 @@ export function evalLaw(expr, values, inputs) {
   }
   const [op, a, b] = expr;
   if (op === "num") return { v: a, d: {}, bad: false };
+  // A constant with a unit (μ₀ and the coil's shape): [const, value, dims].
+  if (op === "const") return { v: a, d: b, bad: false };
   if (op === "fn") {
     // A correction like F(θ) only makes sense of a number with no unit. A
     // second argument can only be a choice (the ramp's surface).
@@ -135,6 +141,19 @@ export function ballFor(mass) {
 /* Each input: what it means to a child, its unit, its range (what the lab can
  * really show), its default, and whether a value can be anything in range
  * ("range") or only one of a set ("set"). */
+/* The coil's shape, as constants with units: the biggest flux gradient per
+ * unit moment per turn (μ₀·max|Δg|/2ℓ, in kg·m⁻¹·s⁻²·A⁻²), and the flux
+ * change from where a pass starts to the center (μ₀·Δh/2ℓ, in kg·s⁻²·A⁻²). */
+const COIL_FAR = 0.15;
+const COIL_PEAK = (() => {
+  const a = COIL.radius, L = COIL.length, g = (u) => a * a / Math.pow(a * a + u * u, 1.5);
+  const f = (z) => Math.abs(g(z + L / 2) - g(z - L / 2));
+  let lo = 0, hi = COIL_FAR;            // the steepest spot, by golden-section search
+  for (let i = 0; i < 200; i++) { const m1 = lo + (hi - lo) * 0.382, m2 = lo + (hi - lo) * 0.618; if (f(m1) < f(m2)) lo = m1; else hi = m2; }
+  return MU0 * f((lo + hi) / 2) / (2 * L);
+})();
+const COIL_AREA = geometryFactor(COIL, COIL_FAR);
+
 /* The orbit's semi-major axis from where and how fast it's launched: a = r / (2 − s²). */
 const ORBIT_A = ["div", ["mul", "distance", "gravity.R"], ["sub", ["num", 2], ["mul", "launch", "launch"]]];
 
@@ -385,6 +404,39 @@ export const PARTS = {
       const pl = PLANETS[raw.gravity], s = simulateOrbit({ GM: pl.GM, r: raw.distance * pl.R, s: raw.launch });
       return { period: s.T / 3600, drift: s.drift, energyRose: 0 };
     }
+  },
+  coil: {
+    name: "Magnet and coil", noun: "coil",
+    about: "A magnet slid along a track through a coil of wire. A meter shows the voltage the moving magnet makes in the coil.",
+    area: "electricity",
+    minGrade: 6,
+    lab: "induct",
+    // The lab runs the pass at the trial's speed (a hand can't keep a speed steady): nothing is set by hand.
+    hand: null, handTol: 0,
+    action: "Pinch the magnet: the lab slides it through the coil at the trial's speed.",
+    inputs: {
+      speed: { label: "magnet's speed", dim: "speed", unit: "m/s", min: 0.1, max: 1, def: 0.4, kind: "range",
+        values: [0.2, 0.4, 0.6, 0.8], choices: [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1], show: (v) => Math.round(v * 100) / 100 + " m/s" },
+      turns: { label: "number of turns of wire", dim: "none", unit: "turns", min: 100, max: 800, def: 400, kind: "set", set: [100, 200, 400, 800],
+        show: (v) => v + " turns" },
+      magnet: { label: "magnet", dim: "none", unit: "", kind: "pick", def: "neodymium", options: ["ceramic", "neodymium"], prep: "with the",
+        sub: { m: { dim: "moment", of: (k) => MAGNETS[k].m } },
+        show: (v) => v === "ceramic" ? "ceramic bar (weaker)" : "neodymium (stronger)" }
+    },
+    outputs: {
+      peak: { label: "biggest voltage", ask: "the biggest voltage", smallest: "makes the smallest voltage", dim: "volt", unit: "mV",
+        law: ["mul", ["num", 1000], ["mul", ["mul", ["mul", "speed", "turns"], "magnet.m"], ["const", COIL_PEAK, { kg: 1, m: -1, s: -2, A: -2 }]]],
+        lawText: "peak ε = v·N·m·(μ₀·G)", lawBy: "Faraday (1831): the faster the magnetic field through a coil changes, the bigger the voltage",
+        more: "got bigger", less: "got smaller", minGrade: 11 },
+      area: { label: "area under the pulse (the flux change)", ask: "the area under the pulse", smallest: "gives the smallest area under the pulse", dim: "weber", unit: "mV·s",
+        law: ["mul", ["num", 1000], ["mul", ["mul", "turns", "magnet.m"], ["const", COIL_AREA, { kg: 1, s: -2, A: -2 }]]],
+        lawText: "area = N·ΔΦ", lawBy: "Faraday (1831) and Neumann (1845): the area is the change in flux, however fast the magnet moves",
+        more: "got bigger", less: "got smaller", minGrade: 11 }
+    },
+    energyLead: "The flux balances",
+    energyText: "the flux that goes in comes back out: a pass in and a pass out have equal and opposite areas.",
+    materials: ["magnet", "coil", "wire", "meter", "multimeter", "paper", "pencil", "ruler", "phone", "tablet", "laptop", "table"],
+    simulate: (v, raw) => simulateCoil({ speed: raw.speed, N: raw.turns, m: MAGNETS[raw.magnet].m })
   }
 };
 LAW_FNS.oneMinusCos = (deg) => 1 - Math.cos(deg * Math.PI / 180);
@@ -519,6 +571,23 @@ export function simulateProjectile({ speed, angleDeg, g, step = 5e-4 }) {
   return { range: x, apex, time: t, drift };
 }
 
+/* ---------- the coil, simulated ---------- */
+/* The lab's own data logger (1 kHz) on a steady pass, with no noise: the
+ * biggest sample and the summed area of the pass in, then on through and
+ * out; the areas in and out must cancel (the flux comes back out). */
+export function simulateCoil({ speed, N, m }) {
+  const rig = new InductionRig({ N, m, noise: false, far: COIL_FAR });
+  rig.reset(-(COIL_FAR + 0.01));       // from as far out on one side as the pass ends on the other
+  rig.steadyPass(speed);
+  const passes = [];
+  let total = 0, step = 0.001;
+  for (let i = 0; i < 20000 && rig.auto; i++) { passes.push(...rig.advance(step, null)); total += rig.emf * step; }
+  const pin = passes.find((p) => p.dir === "in");
+  if (!pin) return { peak: NaN, area: NaN, drift: 1, energyRose: 0 };
+  // All the way through, the voltage's area adds up to nothing: what went in came out.
+  return { peak: 1000 * Math.abs(pin.peak), area: 1000 * Math.abs(pin.area), drift: Math.abs(total) / Math.abs(pin.area), energyRose: 0 };
+}
+
 /* ---------- a satellite, simulated ---------- */
 /* Newton's gravity, RK4, launched sideways at s × circle speed from r; the
  * time to come all the way round, interpolated within the last step. */
@@ -625,6 +694,12 @@ function allText(desc) {
   return t.filter((s) => typeof s === "string").join("\n");
 }
 
+/* How many values an input can take (Infinity for a range). */
+function optionCount(inp) {
+  return inp.kind === "toggle" ? 2 : inp.kind === "pick" ? inp.options.length : inp.kind === "world" ? Object.keys(WORLDS).length
+    : inp.kind === "set" ? inp.set.length : Infinity;
+}
+
 /* Is a value one the part allows? Returns null, or what's wrong (for a person). */
 function badValue(part, key, v) {
   const inp = part.inputs[key];
@@ -692,7 +767,7 @@ function checkPhysics(desc, out) {
   const damped = simulateTrial(desc, v0, { air: true });
   const hasAir = !!part.inputs.air;
   if (free.drift < 1e-6 && damped.energyRose === 0)
-    check(out, "physics", "energy", "pass", "Energy is kept" + (hasAir ? " with no air" : "") + " (drift " + free.drift.toExponential(0) + ")" +
+    check(out, "physics", "energy", "pass", (part.energyLead || "Energy is kept") + (hasAir ? " with no air" : "") + " (drift " + free.drift.toExponential(0) + ")" +
       (hasAir ? ", and air only ever takes it away." : ": " + (part.energyText || "what it loses in height it gains in speed.")));
   else check(out, "physics", "energy", "fail", "Energy isn't behaving: drift " + free.drift.toExponential(1) + " with no air" + (damped.energyRose ? ", and it grew with air on" : "") + ".");
 
@@ -743,7 +818,10 @@ function checkFair(desc, out) {
   const far = !bad.length && part.reach ? vals.map((x) => part.reach(lawValues(part, trialValues(desc, x)), desc.measure)).filter(Boolean) : [];
   if (bad.length) check(out, "fair", "values", "fail", bad[0]);
   else if (far.length) check(out, "fair", "values", "fail", "At one of the values " + far[0] + ".");
-  else if (distinct < 3) check(out, "fair", "values", "fail", "Try at least 3 different values of the " + inp.label + " to see a pattern (now " + distinct + ").");
+  // 3 values to see a pattern; a choice with only 2 (air on or off, two magnets) compares both.
+  else if (distinct < Math.min(3, optionCount(inp))) check(out, "fair", "values", "fail", optionCount(inp) === 2
+    ? "Compare both: " + (inp.options || [true, false]).map(inp.show).join(" and ") + "."
+    : "Try at least 3 different values of the " + inp.label + " to see a pattern (now " + distinct + ").");
   else check(out, "fair", "values", "pass", distinct + " values to try: " + vals.map(inp.show).join(", ") + ".");
 
   const unknownKeep = Object.keys(desc.keep).filter((k) => !part.inputs[k]);
@@ -965,6 +1043,7 @@ export function conclude(desc, pooled) {
   // Each value has its own: near light's critical angle a little aim changes a lot.
   const hand = part.hand, tol = part.handTol || 0;
   const noiseOf = (r) => {
+    if (!hand) return Math.max(0.01 * Math.abs(r.mean), r.sd);
     const v = trialValues(desc, r.value), y0 = expected(desc, v);
     const up = Object.assign({}, v, { [hand]: v[hand] + tol }), down = Object.assign({}, v, { [hand]: Math.max(1e-6, v[hand] - tol) });
     const sens = [expected(desc, up), expected(desc, down)].filter(isFinite).map((y) => Math.abs(y - y0));

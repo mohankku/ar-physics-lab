@@ -442,3 +442,29 @@ test("conclude: planets in order of gravity, whatever order they were typed", ()
   const c = conclude(p, poolTrials(p, ["jupiter", "moon", "mars"].map((v) => ({ group: "A", value: v, measured: expected(p, trialValues(p, v)) }))));
   assert(c.trend === "down" && claimOf(p, "less time") === "down" && /gravity got stronger/.test(c.say), c.say);
 });
+
+/* ---------- the seventh part: magnet and coil ---------- */
+import { simulateCoil, dimText } from "../core/experiment.js";
+test("coil: the lab's own data logger agrees with Faraday; the flux balances; units come out in volts", () => {
+  const s1 = simulateCoil({ speed: 0.2, N: 400, m: 3 }), s2 = simulateCoil({ speed: 0.8, N: 400, m: 3 });
+  near(s2.peak / s1.peak, 4, 0.01, "peak ∝ speed");
+  near(s2.area / s1.area, 1, 0.003, "area doesn't depend on speed");
+  assert(s1.drift < 1e-12 && s2.drift < 1e-12, "the flux that goes in comes out");
+  const s3 = simulateCoil({ speed: 0.4, N: 800, m: 1.5 }), s4 = simulateCoil({ speed: 0.4, N: 400, m: 3 });
+  near(s3.peak, s4.peak, 1e-9, "N·m is what counts");
+  const d = fromPrompt("Does a coil with more turns make a bigger voltage?").desc;
+  const c = checkExperiment(d);
+  assert(c.ok && c.checks.some((x) => x.id === "units" && /volts/.test(x.say)), JSON.stringify(c.checks.filter((x) => x.level === "fail")));
+  assert(/^webers/.test(dimText({ kg: 1, m: 2, s: -2, A: -1 })));
+});
+test("coil: prompts; nothing set by hand; two magnets compare both; air on/off is a fair test too", () => {
+  const sp = fromPrompt("Does the speed of the magnet change the total flux (the area under the pulse)?").desc;
+  assert(sp.part === "coil" && sp.measure === "area" && sp.change.key === "speed" && checkExperiment(sp).ok);
+  const cs = conclude(sp, poolTrials(sp, sp.change.values.map((v) => ({ group: "A", value: v, measured: expected(sp, trialValues(sp, v)) }))));
+  assert(cs.trend === "same", "the area doesn't depend on the speed: " + cs.say);
+  const mg = fromPrompt("Does a stronger magnet make more electricity in a coil?").desc;
+  assert(mg.change.key === "magnet" && mg.change.values.length === 2 && checkExperiment(mg).ok && mg.predict.ask === "Which magnet makes the smallest voltage?");
+  const one = Object.assign({}, mg, { change: { key: "magnet", values: ["ceramic"] } });
+  assert(checkExperiment(one).checks.some((x) => x.id === "values" && x.level === "fail" && /Compare both/.test(x.say)));
+  assert(checkExperiment(fromPrompt("Does air change how long a swing takes?").desc).ok, "air on and off: two values are enough");
+});

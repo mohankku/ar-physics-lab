@@ -19,6 +19,7 @@ import { Throw } from "./throw.js";
 import { Ramp } from "./ramp.js";
 import { Light } from "./light.js";
 import { Orbit } from "./orbit.js";
+import { Induction } from "./induction.js";
 import { classTrials } from "./investigate.js";
 import { store, $ } from "./util.js";
 
@@ -33,7 +34,7 @@ var AREAS = [
 var MARK = { pass: "✓", warn: "!", fail: "✗" };
 var TRIES = ["Does a longer string swing slower?", "A pendulum on Mars with a heavier bob", "Does a heavier ball fall faster?", "Swing a rock from the ceiling fan"];
 /* Where each part runs: its lab screen and that lab's module. */
-var LABS = { swing: Swing, catch: Catch, throw: Throw, ramp: Ramp, light: Light, orbit: Orbit };
+var LABS = { swing: Swing, catch: Catch, throw: Throw, ramp: Ramp, light: Light, orbit: Orbit, induct: Induction };
 
 function el(tag, cls, text) {
   var e = document.createElement(tag);

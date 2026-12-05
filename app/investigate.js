@@ -49,7 +49,7 @@ export function makeInvestigation(desc, lab) {
   function values(i) { return trialValues(desc, desc.change.values[i]); }
   function trialText(i) {
     var v = values(i), bits = [inp.show(desc.change.values[i])];
-    if (desc.change.key !== part.hand) bits.push(handInp.label + " about " + handInp.show(v[part.hand]));
+    if (part.hand && desc.change.key !== part.hand) bits.push(handInp.label + " about " + handInp.show(v[part.hand]));
     return "Trial " + (i + 1) + " of " + desc.change.values.length + ": " + bits.join(" · ");
   }
 
@@ -137,8 +137,9 @@ export function makeInvestigation(desc, lab) {
     // The lab's own reason a run doesn't fit (the laser on the wrong side…).
     var why = lab.why ? lab.why(v, r) : null;
     if (why) { lab.toast("Didn't count", "warn"); lab.status(why, "err"); return false; }
-    var aim = v[part.hand], tol = part.handTol * (desc.change.key === part.hand ? 0.8 : 1);
-    if (Math.abs(r.hand - aim) > tol) {
+    // Nothing set by hand (the lab runs the pass), or set close enough.
+    var aim = part.hand ? v[part.hand] : null, tol = part.handTol * (desc.change.key === part.hand ? 0.8 : 1);
+    if (part.hand && Math.abs(r.hand - aim) > tol) {
       lab.toast("Didn't count", "warn");
       lab.status("That was " + handInp.show(r.hand) + ", but this trial needs about " + handInp.show(aim) + " (" +
         (desc.change.key === part.hand ? "that's what you're changing" : "kept the same, so it's a fair test") + "). Try again.", "err");

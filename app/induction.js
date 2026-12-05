@@ -18,6 +18,7 @@ import { BONES, label, inkOf } from "../lab/catchview.js";
 import { store, $, keepAwake } from "./util.js";
 import { makePanels } from "./panels.js";
 import { makeHandInput } from "./handinput.js";
+import { makeInvestigation } from "./investigate.js";
 
 var R = AR.render;
 var TRACK_Y = 0.6;                 // the track, as a fraction of the stage height
@@ -211,7 +212,13 @@ export var Induction = {
       var ev = self.hand ? self.gate.push(self.hand.open) : null;
       if (!self.hand && self.gate.closed) { self.gate.reset(); ev = "release"; }
       var v = self.view();
-      if (ev === "grab" && !self.rig.auto) {
+      var tr = self.inv && self.inv.target();
+      if (ev === "grab" && tr && !self.rig.auto) {
+        // A made experiment: the pinch starts a steady pass at the trial's speed.
+        self.rig.steadyPass(tr.values.speed);
+        Sounds.grab();
+        self.status("Sliding through at " + tr.values.speed + " m/s…", "");
+      } else if (ev === "grab" && !self.rig.auto) {
         self.grab = { offset: self.rig.z - (self.hand.x * v.W - v.cx) / v.ppm };
         Sounds.grab();
       } else if (ev === "release" && self.grab) {
@@ -250,6 +257,7 @@ export var Induction = {
     this.toast(what + ": peak " + mv(p.peak), p.peak > 0 ? "info" : "");
     this.status(this.passMessage(rec), "ok");
     this.renderResults();
+    if (this.inv && p.dir === "in") this.inv.run({ hand: null, outputs: { peak: 1000 * Math.abs(p.peak), area: 1000 * Math.abs(p.area) } });
   },
   passMessage: function(p) {
     var part = this.settings.part;
@@ -575,6 +583,16 @@ export var Induction = {
         label(ctx, d, this.gate.closed ? "🤏" : "✋", hand.x * W, hand.y * H + 5 * d, "center", 18);
       }
     }
+    this.drawTarget(ctx, d, W, cx, ty);
+  },
+  /* A made experiment's trial: what the lab will do. */
+  drawTarget: function(ctx, d, W, cx, ty) {
+    var t = this.inv && this.inv.target();
+    if (!t || this.rig.auto) return;
+    ctx.font = "700 " + (15 * d) + "px system-ui, sans-serif";
+    ctx.fillStyle = "#6fe3a5"; ctx.textAlign = "center";
+    ctx.fillText("🤏 pinch: the magnet slides through at " + t.values.speed + " m/s", cx, ty + 70 * d);
+    ctx.textAlign = "left";
   },
   drawMagnet: function(ctx, x, y, ppm, d) {
     var w = MAG_LEN * ppm, h = MAG_H * ppm, right = this.rig.pole > 0;
@@ -752,6 +770,7 @@ export var Induction = {
     self.initSettings();
     $("m-cam").addEventListener("click", function() { self.startCamera(); });
     $("m-touch").addEventListener("click", function() { self.startTouch(); });
+    $("m-inv-x").addEventListener("click", function() { self.stopInvestigation(); });
     $("m-flip").addEventListener("click", function() { self.flip(); });
     $("m-pass").addEventListener("click", function() { self.steadyPass(); });
     $("m-reset").addEventListener("click", function() { self.magnetBack(); if (!self.live) self.drawIdle(); self.status("The magnet is back on the left, past the line.", ""); });
@@ -781,6 +800,39 @@ export var Induction = {
       self.renderResults();
     });
     self.renderResults();
+  },
+  /* ---------- running a made experiment ---------- */
+  investigate: function(desc) {
+    var self = this;
+    if (self.inv) self.inv.close();
+    self.inv = makeInvestigation(desc, {
+      prefix: "m",
+      applyTrial: function(v) { self.applyTrial(v); },
+      matches: function(v) { return String(self.settings.turns) === String(v.turns) && self.settings.magnet === v.magnet; },
+      toast: function(m, k) { self.toast(m, k); },
+      status: function(m, c) { self.status(m, c); }
+    });
+    var note = $("m-start-inv");
+    note.textContent = "Your experiment: " + desc.question;
+    note.hidden = false;
+    if (!self.live) self.drawIdle();
+  },
+  stopInvestigation: function() {
+    if (this.inv) this.inv.close();
+    this.inv = null;
+    $("m-start-inv").hidden = true;
+    if (!this.live) this.drawIdle();
+  },
+  /* Set up one trial: the coil's turns and the magnet; the magnet back at the start. */
+  applyTrial: function(v) {
+    var s = this.settings;
+    s.turns = String(v.turns);
+    s.magnet = v.magnet;
+    this.saveSettings();
+    this.markSegs();
+    this.applyRig();
+    if (!this.rig.auto) this.rig.reset(this.rig.z > 0 ? 0.17 : -0.17);
+    if (!this.live) this.drawIdle();
   },
   enter: function() {
     var self = this;
