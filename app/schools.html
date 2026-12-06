@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Physics Lab for schools</title>
+  <meta name="description" content="Real science experiments on the tablets your school already has: made from a question, checked before students run them, pooled across the class, with lesson plans and results.">
+  <meta name="theme-color" content="#0b1220">
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="app.css">
+  <style>
+    body { overflow: auto; height: auto; }
+    .sc { max-width: 980px; margin: 0 auto; padding: 28px 20px 60px; display: grid; gap: 34px; }
+    .sc-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .sc-brand { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 18px; color: inherit; text-decoration: none; }
+    .sc-hero { display: grid; gap: 14px; }
+    .sc-hero h1 { margin: 0; font-size: clamp(30px, 5vw, 46px); line-height: 1.08; letter-spacing: -0.02em; }
+    .sc-hero p { margin: 0; font-size: 19px; color: var(--muted); max-width: 720px; line-height: 1.45; }
+    .sc-cta { display: flex; gap: 10px; flex-wrap: wrap; }
+    .sc-cta a { text-decoration: none; }
+    .sc h2 { margin: 0 0 12px; font-size: 24px; letter-spacing: -0.01em; }
+    .sc-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .sc-card { background: var(--surface); border: 1px solid var(--line); border-radius: 16px; padding: 18px; display: grid; gap: 6px; align-content: start; }
+    .sc-card b { font-size: 17px; }
+    .sc-card span { color: var(--muted); line-height: 1.45; }
+    .sc-steps { margin: 0; padding-left: 22px; display: grid; gap: 8px; line-height: 1.45; }
+    .sc-table { width: 100%; border-collapse: collapse; background: var(--surface); border-radius: 12px; overflow: hidden; font-size: 14px; }
+    .sc-table th, .sc-table td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
+    .sc-table th { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .sc-table code { font-size: 13px; white-space: nowrap; }
+    .sc-list { margin: 0; padding-left: 20px; display: grid; gap: 8px; line-height: 1.5; }
+    .sc-fine { color: var(--muted); font-size: 14px; line-height: 1.5; margin: 10px 0 0; }
+    .sc-foot { color: var(--muted); font-size: 14px; border-top: 1px solid var(--line); padding-top: 18px; }
+  </style>
+</head>
+<body>
+  <main class="sc">
+    <div class="sc-top">
+      <a class="sc-brand" href="index.html#/"><img src="icon.svg" alt="" width="32" height="32"> Physics Lab</a>
+      <nav class="top-tabs" aria-label="Pages">
+        <a href="index.html#/">🔬 Experiments</a>
+        <a href="index.html#/create">✏️ Make</a>
+        <a href="schools.html" aria-current="page">🏫 For schools</a>
+      </nav>
+    </div>
+
+    <section class="sc-hero">
+      <h1>Real experiments on the tablets you already have.</h1>
+      <p>A teacher types a question. The lab turns it into an experiment, checks it, and runs it on the camera picture: students set it up by hand, the lab measures, and every group's results pool into one class table that shows how close the class came to the law.</p>
+      <div class="sc-cta">
+        <a class="pill-btn accent" href="index.html#/create">Make an experiment</a>
+        <a class="pill-btn" href="index.html#/">See the experiments</a>
+      </div>
+    </section>
+
+    <section>
+      <h2>What a teacher gets</h2>
+      <div class="sc-grid">
+        <div class="sc-card"><b>✏️ An experiment from a question</b><span>“Does a longer string swing slower?” becomes a fair test with a prediction, values to try and steps, in seconds.</span></div>
+        <div class="sc-card"><b>✓ Checked before anyone runs it</b><span>The physics against its law, a fair test (one thing changes), real-world safety, and the right age: words, maths and reading level. An unsafe idea gets the same physics, done safely.</span></div>
+        <div class="sc-card"><b>🖨 A lesson plan and worksheet</b><span>Objectives, standards, a 40-minute plan, an answer key worked out from the law, the predictions to watch for, and a worksheet with a results table and a graph grid.</span></div>
+        <div class="sc-card"><b>🏫 The whole class in one table</b><span>A class code joins every tablet. Each group's runs pool live, and runs far from anything the lab can produce are set aside, so the class's data stays clean.</span></div>
+        <div class="sc-card"><b>📊 Results you can keep</b><span>Each experiment's results: pooled against the law and by group, ready to print or download as a spreadsheet.</span></div>
+        <div class="sc-card"><b>📚 A library of tested lessons</b><span>Teachers publish experiments that passed the checks; others run and remix them, and the ones the most classes use rise to the top.</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>A lesson, start to finish</h2>
+      <ol class="sc-steps">
+        <li><b>Before class:</b> make the experiment (or pick one from the library), press <i>Start a class</i>, share it, and print the worksheet.</li>
+        <li><b>5 minutes:</b> show the class code. Each group joins on its tablet and makes its prediction.</li>
+        <li><b>20 minutes:</b> groups run a trial for each value. The lab only counts a fair run.</li>
+        <li><b>10 minutes:</b> the class table fills in from every tablet. Was the prediction right? How close to the law?</li>
+        <li><b>After class:</b> the results report, and the spreadsheet, are on the teacher's tablet.</li>
+      </ol>
+    </section>
+
+    <section>
+      <h2>Curriculum</h2>
+      <table class="sc-table" id="sc-curriculum">
+        <thead><tr><th>Experiment</th><th>Grades</th><th>NGSS / CCSS</th><th>England</th></tr></thead>
+        <tbody></tbody>
+      </table>
+      <p class="sc-fine">The standards an investigation with each one supports. Every experiment also practises planning and carrying out investigations, analysing data, using maths, and arguing from evidence. Lesson plans list them in full.</p>
+    </section>
+
+    <section>
+      <h2>Privacy and safety</h2>
+      <ul class="sc-list">
+        <li><b>No student accounts, no names.</b> Students join with a class code. Their runs carry a group letter (A–F) and a random id for the tablet, nothing else.</li>
+        <li><b>The camera stays on the tablet.</b> Hand tracking and measuring happen in the browser; no picture or video is sent anywhere.</li>
+        <li><b>What goes to the school's server</b> (only when one is set up): the class's shared experiments and its runs, deleted after 120 days without use; experiments a teacher publishes to the library, without their prompt or class; and, for chat and for making experiments with Claude, the text typed and the experiment's settings, which the server passes to Anthropic's Claude API.</li>
+        <li><b>Without a server,</b> everything stays in the browser on that device.</li>
+        <li><b>One experiment uses maps:</b> “Your place through time” sends the place on the map to open map and history services (OpenStreetMap, Wikipedia and Wikidata, Open-Meteo, Macrostrat, GPlates) to look it up.</li>
+        <li><b>Students never see unchecked words.</b> They run what their teacher shares; they can remix values but not words, and every remix is checked again.</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>What you need</h2>
+      <ul class="sc-list">
+        <li>A tablet or laptop with a camera for each group, and a current web browser. Nothing to install; it can be added to the home screen.</li>
+        <li>It keeps working offline once loaded; class runs made offline are sent when the tablet is back online.</li>
+        <li>For classes across tablets, the library, and making experiments with Claude: the school's server (a small Cloudflare Worker).</li>
+      </ul>
+    </section>
+
+    <footer class="sc-foot">Physics Lab · experiments that are checked before students run them.</footer>
+  </main>
+  <script type="module">
+    import { PARTS } from "../core/experiment.js";
+    import { CURRICULUM } from "../core/curriculum.js";
+    var body = document.querySelector("#sc-curriculum tbody");
+    Object.keys(PARTS).forEach(function(k) {
+      var p = PARTS[k], c = CURRICULUM[k];
+      if (!c) return;
+      var tr = document.createElement("tr");
+      var cells = [p.name, p.minGrade + "+", c.ngss.concat(c.ccss || []).join(", "), c.england.join("; ")];
+      cells.forEach(function(t, i) {
+        var td = document.createElement("td");
+        if (i === 2) t.split(", ").forEach(function(code, j) { if (j) td.appendChild(document.createTextNode(" ")); var e = document.createElement("code"); e.textContent = code; td.appendChild(e); });
+        else td.textContent = t;
+        tr.appendChild(td);
+      });
+      body.appendChild(tr);
+    });
+  </script>
+</body>
+</html>

@@ -450,6 +450,14 @@ prompt reader, Claude's tool and the investigation card all work from that.
   Reported by three classes, an entry is hidden until a moderator (the server's
   `LIBRARY_ADMIN` key) keeps or hides it. With the school's server, one library for every
   school using it (`/library`, one Durable Object); without one, a test library in this browser.
+- **For teachers, on paper.** Every part maps to the NGSS standards it supports (CCSS for the
+  solids) and an England curriculum topic (`core/curriculum.js`). Any checked experiment
+  prints a two-page lesson plan (objectives, standards, a 40-minute plan, an answer key worked
+  out from the law, the predictions to watch for, discussion questions) and a one-page
+  worksheet (`app/sheets.js`). A class's teacher opens 📊 Results on a shared experiment:
+  pooled against the law and by group, to print or download as a spreadsheet.
+- **For schools** (`app/schools.html`): what the lab does, a lesson start to finish, the
+  curriculum table, privacy (what leaves the tablet, and what doesn't) and what it needs.
 - **Not yet:** the class and library server hasn't run on Cloudflare (only its logic, in
   the tests); nothing has been tried with a real class.
 
@@ -463,6 +471,8 @@ app/                the app (PWA): open app/
   create.js           Make an experiment (#/create): a teacher's words → checked description → run, save, remix
   classlink.js        this tablet's class: start or join with a code, share, send runs (queued offline), pull every group's
   librarylink.js      the teachers' library: browse and search, publish, take into a class, report
+  sheets.js           paper: lesson plan, worksheet, a class's results report, the runs as CSV
+  schools.html        For schools: what it does, curriculum, privacy, what it needs
   investigate.js      a made experiment running in its lab (Swing, Catch & drop): predict, fair trials, pooled results
   home.js             the home screen's subjects: "By subject" rows (swipe, trackpad, arrows or mouse drag), "All", one subject
   catch.js            Catch & drop (core CatchBall)
