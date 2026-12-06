@@ -177,7 +177,7 @@ export var Create = {
     }
 
     if (part) {
-      var tag = [part.name, "grades " + desc.grade[0] + "–" + desc.grade[1], desc.made && desc.made.by === "student" ? "remixed by a student" : "made by a teacher"];
+      var tag = [part.name, "grades " + desc.grade[0] + "–" + desc.grade[1], desc.made && desc.made.by === "student" ? "remixed by a student" : desc.remixOf ? "remixed by a teacher" : "made by a teacher"];
       if (LibraryLink.isLibraryId(desc.id)) tag.push("from the teachers' library");
       if (c.how) tag.push("made " + c.how);
       card.appendChild(el("small", "make-tag", tag.join(" · ")));
@@ -259,10 +259,12 @@ export var Create = {
     var self = this, part = PARTS[base.part];
     var box = el("section", "make-remix");
     box.appendChild(el("h3", null, "🔁 Remix it"));
-    box.appendChild(el("p", "make-fine", "Students: change the numbers, and the lab checks your version again. (Words stay the teacher's.)"));
+    box.appendChild(el("p", "make-fine", ClassLink.isTeacher()
+      ? "Change the numbers, and the lab checks the new version again. (Students can do this too; the words stay yours.)"
+      : "Students: change the numbers, and the lab checks your version again. (Words stay the teacher's.)"));
     var redo = function(changes) {
       try {
-        var r = remix(base, changes);
+        var r = remix(base, changes, ClassLink.isTeacher() ? { by: "teacher" } : { by: "student" });
         self.show(r, base, "");
       } catch (e) { self.msg(e.message, "err"); }
     };
@@ -356,7 +358,7 @@ export var Create = {
     if (box.hidden) return;
     if (!box.firstChild) {
       box.appendChild(el("h2", null, "📚 Teachers' library"));
-      box.appendChild(el("p", "make-fine", "Experiments other teachers made, every one checked again when it went in. The ones the most classes used come first."));
+      box.appendChild(el("p", "make-fine", "Experiments teachers have published, each one checked again when it went in. The ones the most classes have used come first."));
       var q = el("input");
       q.id = "mk-shelf-q"; q.type = "search"; q.placeholder = "Search: pendulum, Mars, light…"; q.autocomplete = "off";
       q.setAttribute("aria-label", "Search the teachers' library");

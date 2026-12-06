@@ -1421,6 +1421,8 @@ export function remix(desc, changes, by = { by: "student" }) {
   }
   for (const k of Object.keys(changes)) if (k !== "keep" && k !== "change") throw new Error("A remix can change values, not “" + k + "”.");
   next.remixOf = { id: desc.id, title: desc.title };
+  // A remix is a new experiment: the class shared the original, not this one.
+  delete next.classCode;
   next.made = Object.assign({ by: "student" }, by);
   next.id = desc.id + "-r" + Math.abs(hash(JSON.stringify([next.keep, next.change]))).toString(36).slice(0, 5);
   if (changes.keep && changes.keep.gravity && changes.keep.gravity !== (desc.keep.gravity || "earth")) {

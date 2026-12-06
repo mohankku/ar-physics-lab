@@ -1,7 +1,7 @@
 import { test, assert } from "./harness.js";
 import { openClassroom, newCode, normCode, judgeTrial, GROUPS, LIMITS } from "../core/classroom.js";
 import { fromPrompt } from "../core/prompt.js";
-import { expected, trialValues, poolTrials, conclude } from "../core/experiment.js";
+import { expected, trialValues, poolTrials, conclude, remix } from "../core/experiment.js";
 
 /* A class's storage, as a Durable Object or localStorage gives it. */
 const memory = () => { const m = new Map(); return { get: async (k) => m.get(k), put: async (k, v) => { m.set(k, JSON.parse(JSON.stringify(v))); } }; };
@@ -102,4 +102,12 @@ test("class: a tablet pulls only what's new; limits keep one tablet from floodin
   }
   assert(n === LIMITS.perDevice, "one tablet sends at most " + LIMITS.perDevice + ": " + n);
   assert(GROUPS.length === 6);
+});
+
+test("class: a student's remix of a class experiment leaves the class (the class didn't share it)", async () => {
+  const room = openClassroom(memory(), clock);
+  await room.create("K7Q2MX", KEY, "");
+  const shared = (await room.share(KEY, swingDesc())).desc;
+  const mars = remix(shared, { keep: { gravity: "mars" } });
+  assert(shared.classCode === "K7Q2MX" && mars.classCode === undefined, "the remix has no class code");
 });

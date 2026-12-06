@@ -68,6 +68,7 @@ f.onload = async function() {
     // Remix onto Mars, publish the remix.
     btn(".make-remix button", /^Mars$/).click(); await wait(300);
     check(/Mars/.test(text("#mk-card h2")) && $("#mk-card").classList.contains("ok"), "remixed onto Mars: " + text("#mk-card h2"));
+    check(/remixed by a teacher/.test(text(".make-tag")), "a teacher's remix says so: " + text(".make-tag"));
     btn(".make-actions button", /Publish/).click(); await wait(400);
     check(items().length === 2 && /1 remix/.test(item(/^(?!.*Mars).*string/i).textContent) && /a remix/.test(item(/Mars/).textContent),
       "the remix is in the library and the original counts it");
