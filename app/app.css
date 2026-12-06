@@ -994,3 +994,7 @@ a { color: var(--accent); }
   @page { margin: 14mm; }
   #print-sheet .sheet-table th, #print-sheet .sheet-table td { border-color: #999; }
 }
+
+/* A made experiment being run: no hints at the answer until the class has tested it (app/investigate.js). */
+.inv-testing .spoiler { visibility: hidden; }
+.inv-testing [data-laws], .inv-testing [data-law-line] { display: none; }

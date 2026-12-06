@@ -94,6 +94,9 @@ f.onload = async function() {
     Array.prototype.filter.call(d.querySelectorAll("#s-inv-body .inv-groups button"), function(b) { return b.textContent === "A"; })[0].click(); await wait(50);
     Array.prototype.filter.call(d.querySelectorAll("#s-inv-body button"), function(b) { return /Start trial/.test(b.textContent); })[0].click(); await wait(100);
     check(Math.abs(swing.params().L - 0.3) < 1e-9 && /Trial 1 of 4: 30 cm/.test(text(".inv-now")), "trial 1 sets the string to 30 cm: " + text(".inv-now"));
+    check(d.getElementById("screen-swing").classList.contains("inv-testing") && w.getComputedStyle(d.getElementById("s-theory").parentNode).visibility === "hidden",
+      "while the class tests, the hint at the answer (one swing should take…) is hidden");
+    check(w.getComputedStyle(d.querySelector("#screen-swing [data-laws]")).display === "none", "and so are the laws behind it, until the class has found out");
     if (stop("running")) return done(true, "stopped at running");
 
     check(!swing.inv.run(fakeRun(swing, 30)), "pulled 30° instead of about 10°: doesn't count (the pull is kept the same)");
@@ -120,6 +123,7 @@ f.onload = async function() {
     check(/disagreed/.test(text(".inv-verdict")), "group B predicted wrong and is told so kindly: " + text(".inv-verdict"));
     check(/2 groups \(8 runs\)/.test(text("#s-inv-body .inv-fine")) && d.querySelectorAll(".inv-table tbody tr").length === 4, "both groups pooled: " + text("#s-inv-body .inv-fine"));
     check(/A B/.test(text(".inv-table tbody tr td:last-child")), "each row lists the groups");
+    check(!d.getElementById("screen-swing").classList.contains("inv-testing"), "done: the hints come back");
     if (stop("done")) return done(true, "stopped at done");
 
     // A student remixes it: the same test on the Moon.

@@ -70,8 +70,13 @@ export function makeInvestigation(desc, lab) {
     return "Trial " + (i + 1) + " of " + desc.change.values.length + ": " + bits.join(" · ");
   }
 
+  /* While the class predicts and tests, the screen's own hints at the answer (marked .spoiler) are hidden. */
+  var screen = box.closest ? box.closest(".screen") : null;
+  function testing(on) { if (screen) screen.classList.toggle("inv-testing", !!on); }
+
   function render() {
     box.hidden = false;
+    testing(S.phase !== "done");
     $(lab.prefix + "-inv-q").textContent = desc.question;
     body.textContent = "";
     if (S.phase === "predict") {
@@ -203,7 +208,7 @@ export function makeInvestigation(desc, lab) {
   }
   if (ClassLink.inClass(desc)) { pull(); timer = setInterval(pull, PULL_MS); }
 
-  function close() { box.hidden = true; body.textContent = ""; if (timer) clearInterval(timer); timer = null; }
+  function close() { testing(false); box.hidden = true; body.textContent = ""; if (timer) clearInterval(timer); timer = null; }
 
   render();
   /* What the lab should show now: this trial's values (to draw a target), or null. */
