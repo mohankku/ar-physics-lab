@@ -9,7 +9,10 @@
  * safety, the age. Only an experiment that passes can be run or saved.
  *
  * Students remix by changing values (the planet, what changes, which values),
- * never words, and the remix is checked again. #/create/remix/<id> opens one. */
+ * never words, and the remix is checked again. #/create/remix/<id> opens one.
+ *
+ * Teachers publish checked experiments to the teachers' library and find
+ * other teachers' there (app/librarylink.js): the most used rise to the top. */
 import { PARTS, WORLDS, checkExperiment, remix, defaultValues, badValue } from "../core/experiment.js";
 import { fromPrompt } from "../core/prompt.js";
 import { ChatConfig } from "./chat.js";
@@ -29,6 +32,7 @@ import { Arch } from "./archimedes.js";
 import { Mol } from "./molecule.js";
 import { classTrials } from "./investigate.js";
 import { ClassLink } from "./classlink.js";
+import { LibraryLink } from "./librarylink.js";
 import { store, $ } from "./util.js";
 
 /* Values a student can tap to try in a remix, for parts without their own choices. */
@@ -174,6 +178,7 @@ export var Create = {
 
     if (part) {
       var tag = [part.name, "grades " + desc.grade[0] + "–" + desc.grade[1], desc.made && desc.made.by === "student" ? "remixed by a student" : "made by a teacher"];
+      if (LibraryLink.isLibraryId(desc.id)) tag.push("from the teachers' library");
       if (c.how) tag.push("made " + c.how);
       card.appendChild(el("small", "make-tag", tag.join(" · ")));
     }
@@ -234,12 +239,17 @@ export var Create = {
             if (r.error) { b.disabled = false; b.textContent = "📤 Share with class " + ClassLink.showCode(cls.code); self.msg(r.error, "err"); return; }
             // The class's copy carries its code: running it from here pools with the class.
             self.save(r.desc);
+            // Taken from the library into a class: it counts toward the library's best.
+            if (LibraryLink.isLibraryId(desc.id)) LibraryLink.use(desc.id).then(function() { self.renderShelf(); });
             b.replaceWith(el("span", "make-shared", "Shared with class " + ClassLink.showCode(cls.code) + " ✓"));
             self.renderClass();
           });
         }));
       }
+      if (LibraryLink.canPublish() && !LibraryLink.isLibraryId(desc.id)) row.appendChild(self.publishButton(desc));
       card.appendChild(row);
+      if (LibraryLink.canPublish() && !LibraryLink.isLibraryId(desc.id) && !self.published(desc))
+        card.appendChild(el("p", "make-fine", "Publishing puts it in the teachers' library for other teachers to use: the experiment only, not your prompt or your class. Please keep names out of it."));
     }
     if (part && (result.ok || c.base)) card.appendChild(self.remixBox(c.base || desc, desc));
   },
@@ -321,6 +331,88 @@ export var Create = {
     return box;
   },
 
+  /* The teachers' library: what this device published (by library id: made again, it's the same one). */
+  published: function(desc) { return !!store.get("published", {})[LibraryLink.idFor(desc)]; },
+  publishButton: function(desc) {
+    var self = this;
+    if (self.published(desc)) return el("span", "make-shared", "In the teachers' library ✓");
+    return button("📚 Publish to the teachers' library", "pill-btn", function(e) {
+      var b = e.target; b.disabled = true; b.textContent = "Publishing…";
+      LibraryLink.publish(desc).then(function(r) {
+        if (!r || r.error) { b.disabled = false; b.textContent = "📚 Publish to the teachers' library"; self.msg(r ? r.error : "Couldn't publish it.", "err"); return; }
+        var p = store.get("published", {}); p[r.entry.id] = 1; store.set("published", p);
+        b.replaceWith(el("span", "make-shared", r.again ? "Already in the teachers' library ✓" : "In the teachers' library ✓"));
+        self.renderShelf();
+      });
+    });
+  },
+
+  /* Every teacher's checked experiments, the most used first. Teachers (and anyone not in a
+   * class) see it; a student in a class sees only what their teacher shares. */
+  renderShelf: function() {
+    var self = this, box = $("mk-shelf"), c = ClassLink.mine();
+    if (!box) return;
+    box.hidden = !!(c && !c.key);
+    if (box.hidden) return;
+    if (!box.firstChild) {
+      box.appendChild(el("h2", null, "📚 Teachers' library"));
+      box.appendChild(el("p", "make-fine", "Experiments other teachers made, every one checked again when it went in. The ones the most classes used come first."));
+      var q = el("input");
+      q.id = "mk-shelf-q"; q.type = "search"; q.placeholder = "Search: pendulum, Mars, light…"; q.autocomplete = "off";
+      q.setAttribute("aria-label", "Search the teachers' library");
+      var t = 0;
+      q.addEventListener("input", function() { clearTimeout(t); t = setTimeout(function() { self.renderShelf(); }, 250); });
+      box.appendChild(q);
+      box.appendChild(el("p", "make-fine shelf-where"));
+      box.appendChild(el("ul", "shelf-list"));
+    }
+    var list = box.querySelector(".shelf-list"), where = box.querySelector(".shelf-where");
+    where.textContent = LibraryLink.useLocal() ? "No school server is set, so this is a test library in this browser." : "";
+    where.hidden = !where.textContent;
+    self._shelfAsk = (self._shelfAsk || 0) + 1;
+    var ask = self._shelfAsk;
+    LibraryLink.list($("mk-shelf-q").value.trim(), "").then(function(r) {
+      if (ask !== self._shelfAsk) return;   // a newer search is on its way
+      list.textContent = "";
+      if (!r || r.error) { list.appendChild(el("li", "make-fine", r ? r.error : "")); return; }
+      if (!r.entries.length) {
+        list.appendChild(el("li", "make-fine", $("mk-shelf-q").value.trim() ? "Nothing matches that yet." :
+          "Nothing here yet. " + (LibraryLink.canPublish() ? "Make one above and publish it: you'll be the first." : "Start a class to publish the first one.")));
+        return;
+      }
+      r.entries.forEach(function(s) { list.appendChild(self.shelfItem(s)); });
+      if (r.total > r.entries.length) list.appendChild(el("li", "make-fine", r.total - r.entries.length + " more: search to find them."));
+    });
+  },
+  shelfItem: function(s) {
+    var self = this, li = el("li", "make-item"), about = el("div"), part = PARTS[s.part];
+    about.appendChild(el("b", null, s.title));
+    var bits = [part ? part.name : s.part, "grades " + s.grade[0] + "–" + s.grade[1],
+      s.uses ? "used by " + s.uses + " class" + (s.uses > 1 ? "es" : "") : "new"];
+    if (s.remixes) bits.push(s.remixes + " remix" + (s.remixes > 1 ? "es" : ""));
+    if (s.parent) bits.push("a remix");
+    about.appendChild(el("small", null, s.question + " · " + bits.join(" · ")));
+    li.appendChild(about);
+    var take = function(then) {
+      return function() {
+        LibraryLink.get(s.id).then(function(r) { if (!r || r.error) { self.msg(r ? r.error : "Couldn't open it.", "err"); return; } then(r.desc); });
+      };
+    };
+    li.appendChild(button("Open", "pill-btn", take(function(d) { self.show(d, null, ""); window.scrollTo(0, 0); })));
+    li.appendChild(button("▶ Run", "pill-btn accent", take(function(d) { self.run(d); })));
+    if (LibraryLink.canPublish()) li.appendChild(button("Report", "pill-btn", function(e) {
+      var why = window.prompt("What's wrong with “" + s.title + "”? (Unkind words, a name, something wrong.) A moderator looks once three classes report it.", "");
+      if (why === null) return;
+      e.target.disabled = true;
+      LibraryLink.report(s.id, why).then(function(r) {
+        if (!r || r.error) { e.target.disabled = false; self.msg(r ? r.error : "Couldn't report it.", "err"); return; }
+        e.target.textContent = "Reported ✓";
+        if (r.hidden) self.renderShelf();
+      });
+    }));
+    return li;
+  },
+
   run: function(desc) {
     var lab = PARTS[desc.part].lab;
     this.save(desc);
@@ -332,6 +424,7 @@ export var Create = {
   renderClass: function() {
     var self = this, box = $("mk-class"), c = ClassLink.mine();
     box.textContent = "";
+    self.renderShelf();
     if (!c) {
       box.appendChild(el("h2", null, "🏫 Your class"));
       box.appendChild(el("p", "make-fine", "Teachers: start a class and share checked experiments with it. Students: join with your teacher's code. " +

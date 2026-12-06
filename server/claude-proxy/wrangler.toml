@@ -19,3 +19,13 @@ class_name = "ClassRoom"
 [[migrations]]
 tag = "classes-v1"
 new_sqlite_classes = ["ClassRoom"]
+
+# The teachers' library: one Durable Object for all of it (src/library.js).
+# The moderator's key is a secret:  npx wrangler secret put LIBRARY_ADMIN
+[[durable_objects.bindings]]
+name = "LIBRARY"
+class_name = "Library"
+
+[[migrations]]
+tag = "library-v1"
+new_sqlite_classes = ["Library"]

@@ -56,6 +56,28 @@ uses for 120 days is deleted (a Durable Object alarm). Limits: 30 experiments a 
 1,500 runs an experiment, 300 from one tablet. Anyone allowed by `ALLOWED_ORIGINS` can
 start a class, so add a Cloudflare rate-limiting rule on `POST /class` too.
 
+## The teachers' library
+
+`/library` holds experiments teachers publish for each other: one Durable Object for the
+whole library (`src/library.js`, binding `LIBRARY`); the work is `core/library.js`, the
+same code the app runs for a test library. A teacher proves they are one with their
+class's code and key (the server asks that class's own Durable Object).
+
+| Request | Body | Answer |
+|---|---|---|
+| `GET /library?q=&part=` | | `{entries, total}`: the most used first, 60 at most |
+| `GET /library/<id>` | | `{entry, desc}` |
+| `POST /library` | `{code, key, desc}` | `{ok, entry, desc, again?}`: checked again here first |
+| `POST /library/<id>/use` | `{code, key}` | `{ok, uses}`: once per class |
+| `POST /library/<id>/report` | `{code, key, why?}` | `{ok, hidden}`: hidden at 3 classes |
+| `POST /library/review` | `{admin}` | `{reported}`: for the moderator |
+| `POST /library/<id>/moderate` | `{admin, action}` | `{ok}`: `keep` or `hide` |
+
+The published copy drops the teacher's prompt and class code; the publishing class is kept
+(for its limit of 25) but never sent to anyone. Set the moderator's key with
+`npx wrangler secret put LIBRARY_ADMIN`; without it nothing can be moderated, and reported
+entries simply stay hidden.
+
 ## Settings
 
 - Model: `claude-opus-5-5`, effort `low` (short chat answers), up to 4,000 tokens per reply.

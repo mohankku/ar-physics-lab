@@ -13,13 +13,15 @@
  *
  * POST /experiment makes a checked experiment from a teacher's words
  * (see experiment.js). /class… keeps a class's shared experiments and
- * pooled trials (see classes.js); it doesn't need the API key.
+ * pooled trials (see classes.js), and /library… the teachers' library
+ * (see library.js); neither needs the API key.
  */
 import Anthropic from "@anthropic-ai/sdk";
 import { sanitizeExperiment, makeExperiment } from "./experiment.js";
 import { classRoute, ClassRoom } from "./classes.js";
+import { libraryRoute, Library } from "./library.js";
 
-export { ClassRoom };
+export { ClassRoom, Library };
 
 const MODEL = "claude-opus-5-5";
 const MAX_MESSAGES = 12;
@@ -38,9 +40,9 @@ export default {
     };
     if (request.method === "OPTIONS") return new Response(null, { status: ok ? 204 : 403, headers: cors });
     const url = new URL(request.url);
-    if (/\/class(\/|$)/.test(url.pathname)) {
+    if (/\/(class|library)(\/|$)/.test(url.pathname)) {
       if (!ok) return json({ error: "This site isn't allowed to use this server." }, 403, cors);
-      const r = await classRoute(request, env, url);
+      const r = /\/library(\/|$)/.test(url.pathname) ? await libraryRoute(request, env, url) : await classRoute(request, env, url);
       if (r) {
         const headers = new Headers(r.headers);
         for (const [k, v] of Object.entries(cors)) headers.set(k, v);

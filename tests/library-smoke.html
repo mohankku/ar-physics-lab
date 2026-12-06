@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Library smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto;z-index:9}#result.hide{display:none}</style></head>
+<body>
+<!-- The teachers' library (app/librarylink.js, core/library.js), as a test
+     library in this browser (no server set): teacher 1 publishes; teacher 2,
+     in another class, finds it, shares it with their class (it counts),
+     remixes it onto Mars and publishes that (the original counts the remix),
+     reports one; a student in a class never sees the library.
+     ?quiet hides this box; ?show=shelf|remixed stops there for a screenshot. -->
+<iframe id="app" style="width:1180px;height:860px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var d, w;
+var $ = function(s) { return d.querySelector(s); };
+var text = function(s) { var e = $(s); return e ? e.textContent : ""; };
+var btn = function(sel, re) { return Array.prototype.filter.call(d.querySelectorAll(sel), function(b) { return re.test(b.textContent); })[0]; };
+var items = function() { return Array.prototype.map.call(d.querySelectorAll("#mk-shelf .shelf-list .make-item"), function(li) { return li; }); };
+var item = function(re) { return items().filter(function(li) { return re.test(li.textContent); })[0]; };
+var stop = function(name) { return q.get("show") === name; };
+var make = async function(prompt) { $("#mk-prompt").value = prompt; $("#mk-go").click(); await wait(300); };
+var newClass = async function() {
+  w.confirm = function() { return true; };
+  var leave = btn("#mk-class button", /Leave/); if (leave) { leave.click(); await wait(100); }
+  btn("#mk-class button", /Start a class/).click(); await wait(300);
+  return JSON.parse(localStorage.getItem("physapp_class"));
+};
+
+Object.keys(localStorage).forEach(function(k) { if (/^physapp_(class|classInfo|classQueue|classTrials|room_|experiments|chat|invGroup|library|published)/.test(k)) localStorage.removeItem(k); });
+
+f.onload = async function() {
+  try {
+    d = f.contentDocument; w = f.contentWindow;
+    w.location.hash = "#/create"; await wait(400);
+    check(!$("#mk-shelf").hidden && /Teachers' library/.test(text("#mk-shelf")) && /Nothing here yet/.test(text("#mk-shelf")) && /test library in this browser/.test(text("#mk-shelf")),
+      "the Make page shows the teachers' library: empty, a test library with no server");
+    await make("Does a longer string swing slower?");
+    check(!btn(".make-actions button", /Publish/), "not a class's teacher: no publishing");
+
+    var t1 = await newClass();
+    await make("Does a longer string swing slower?");
+    var pub = btn(".make-actions button", /Publish to the teachers' library/);
+    check(pub && /not your prompt or your class/.test(text("#mk-card")), "a teacher can publish a checked experiment, and is told what others see");
+    pub.click(); await wait(300);
+    check(/In the teachers' library ✓/.test(text(".make-actions")), "published");
+    var orig = item(/Long string|string/i);
+    check(orig && /new/.test(orig.textContent) && items().length === 1, "it's in the library: " + (orig && orig.textContent));
+    await make("Does a longer string swing slower?");
+    check(/In the teachers' library ✓/.test(text(".make-actions")) && !btn(".make-actions button", /Publish/), "made again: it remembers it's published");
+    await make("Swing a rock from the ceiling fan");
+    check(!btn(".make-actions button", /Publish/), "turned down: nothing to publish");
+
+    // Teacher 2, another class.
+    var t2 = await newClass();
+    check(t2.code !== t1.code && items().length === 1, "another teacher, another class: sees the library");
+    btn("#mk-shelf .make-item button", /Open/).click(); await wait(300);
+    check(/from the teachers' library/.test(text(".make-tag")) && !btn(".make-actions button", /Publish/), "opened from the library: tagged, nothing to publish again");
+    btn(".make-actions button", /Share with class/).click(); await wait(400);
+    check(/used by 1 class/.test(item(/string/i).textContent), "shared with a class: the library counts it: " + item(/string/i).textContent);
+    if (stop("shelf")) { $("#mk-card").scrollIntoView(); return done(true, "stopped at shelf"); }
+
+    // Remix onto Mars, publish the remix.
+    btn(".make-remix button", /^Mars$/).click(); await wait(300);
+    check(/Mars/.test(text("#mk-card h2")) && $("#mk-card").classList.contains("ok"), "remixed onto Mars: " + text("#mk-card h2"));
+    btn(".make-actions button", /Publish/).click(); await wait(400);
+    check(items().length === 2 && /1 remix/.test(item(/^(?!.*Mars).*string/i).textContent) && /a remix/.test(item(/Mars/).textContent),
+      "the remix is in the library and the original counts it");
+    check(items()[0] === item(/^(?!.*Mars).*string/i), "the most used is first");
+    $("#mk-shelf-q").value = "mars"; $("#mk-shelf-q").dispatchEvent(new w.Event("input")); await wait(500);
+    check(items().length === 1 && /Mars/.test(items()[0].textContent), "search finds the Mars one");
+    $("#mk-shelf-q").value = "zebra"; $("#mk-shelf-q").dispatchEvent(new w.Event("input")); await wait(500);
+    check(/Nothing matches/.test(text("#mk-shelf")), "a search with nothing says so");
+    $("#mk-shelf-q").value = ""; $("#mk-shelf-q").dispatchEvent(new w.Event("input")); await wait(500);
+    if (stop("remixed")) { $("#mk-shelf").scrollIntoView(); return done(true, "stopped at remixed"); }
+
+    w.prompt = function() { return "test report"; };
+    btn("#mk-shelf .make-item:last-child button", /Report/).click(); await wait(300);
+    check(/Reported ✓/.test(text("#mk-shelf .make-item:last-child")), "a teacher can report one");
+
+    // Run straight from the library.
+    btn("#mk-shelf .make-item button", /Run/).click(); await wait(600);
+    check(!$("#screen-swing").hidden && w.__swing.inv, "▶ Run from the library opens Swing with it");
+    w.__swing.stopInvestigation();
+
+    // A student, in a class: the library isn't for them.
+    localStorage.removeItem("physapp_class"); localStorage.removeItem("physapp_classInfo");
+    w.location.hash = "#/create/join/" + t2.code; await wait(500);
+    check(/You've joined/.test(text("#mk-class")) && $("#mk-shelf").hidden, "a student in a class doesn't see the library, only their teacher's experiments");
+    done(true, log.length + " checks");
+  } catch (e) { done(false, e.message + " @ " + (e.stack || "").split("\n").slice(0, 3).join(" / ")); }
+};
+f.src = "../app/index.html?test#/";
+</script>
+</body></html>

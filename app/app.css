@@ -905,6 +905,13 @@ a { color: var(--accent); }
 }
 .class-code { font-size: 34px; font-weight: 800; letter-spacing: 0.14em; font-variant-numeric: tabular-nums; }
 .class-list { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.make-shelf { display: grid; gap: 10px; }
+.make-shelf h2 { margin: 0; }
+.make-shelf input {
+  font: inherit; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--surface); color: inherit;
+}
+.make-shelf ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 10px; }
 .make-shared { color: var(--good); font-weight: 600; font-size: 14px; align-self: center; }
 
 /* ============ A made experiment, running in the lab (investigate.js) ============ */

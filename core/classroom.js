@@ -153,6 +153,13 @@ export function openClassroom(storage, now = () => Date.now()) {
       return { added, odd, again, rejected };
     },
 
+    /* Is this the class's teacher? (The library asks, before a teacher publishes or reports.) */
+    async teacher(key) {
+      const m = await meta();
+      if (!m) return { error: "No class has that code." };
+      return sameKey(key, m.key) ? { ok: true } : { error: "Only the class's teacher can do that." };
+    },
+
     /* Everything the class has had since `since` (ms, the class's own clock), and that clock now. */
     async trials(id, since) {
       const m = await meta();
@@ -165,4 +172,4 @@ export function openClassroom(storage, now = () => Date.now()) {
 }
 
 /* The operations a device may ask for, and how many arguments each takes. */
-export const OPS = { create: 3, info: 0, share: 2, unshare: 2, addTrials: 2, trials: 2 };
+export const OPS = { create: 3, info: 0, share: 2, unshare: 2, addTrials: 2, trials: 2, teacher: 1 };

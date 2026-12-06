@@ -440,8 +440,18 @@ prompt reader, Claude's tool and the investigation card all work from that.
   server set, the class lives there (`/class` on the chat proxy: a Durable Object per class,
   deleted after 120 days unused); without one it's a test class in this browser, where
   other tabs stand in for tablets.
-- **Not yet:** the class server hasn't run on Cloudflare (only its logic, in the tests);
-  nothing has been tried with a real class.
+- **The teachers' library.** A class's teacher publishes a checked experiment; every other
+  teacher finds it on *Make* (search by words or part), opens, runs, shares it with their
+  class and remixes it (`app/librarylink.js`, `core/library.js`). It's checked again before
+  it goes in; other teachers get the experiment only, never the prompt, the class or who
+  published it; the same experiment published twice is one entry. Each entry counts the
+  classes that used it and the remixes made from it (a remix credits its original), and the
+  most used come first. Students never browse it: they see what their own teacher shares.
+  Reported by three classes, an entry is hidden until a moderator (the server's
+  `LIBRARY_ADMIN` key) keeps or hides it. With the school's server, one library for every
+  school using it (`/library`, one Durable Object); without one, a test library in this browser.
+- **Not yet:** the class and library server hasn't run on Cloudflare (only its logic, in
+  the tests); nothing has been tried with a real class.
 
 ## Layout
 
@@ -452,6 +462,7 @@ app/                the app (PWA): open app/
   reels.js            scroll between experiments like reels: one swipe = one experiment, through the home list
   create.js           Make an experiment (#/create): a teacher's words → checked description → run, save, remix
   classlink.js        this tablet's class: start or join with a code, share, send runs (queued offline), pull every group's
+  librarylink.js      the teachers' library: browse and search, publish, take into a class, report
   investigate.js      a made experiment running in its lab (Swing, Catch & drop): predict, fair trials, pooled results
   home.js             the home screen's subjects: "By subject" rows (swipe, trackpad, arrows or mouse drag), "All", one subject
   catch.js            Catch & drop (core CatchBall)
