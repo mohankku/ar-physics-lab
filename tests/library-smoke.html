@@ -38,7 +38,7 @@ f.onload = async function() {
   try {
     d = f.contentDocument; w = f.contentWindow;
     w.location.hash = "#/create"; await wait(400);
-    check(!$("#mk-shelf").hidden && /Teachers' library/.test(text("#mk-shelf")) && /Nothing here yet/.test(text("#mk-shelf")) && /test library in this browser/.test(text("#mk-shelf")),
+    check(!$("#mk-shelf").hidden && /start from one teachers made/.test(text("#mk-shelf")) && /Nothing here yet/.test(text("#mk-shelf")) && /test library in this browser/.test(text("#mk-shelf")),
       "the Make page shows the teachers' library: empty, a test library with no server");
     await make("Does a longer string swing slower?");
     check(!btn(".make-actions button", /Publish/), "not a class's teacher: no publishing");
@@ -78,6 +78,14 @@ f.onload = async function() {
     $("#mk-shelf-q").value = "zebra"; $("#mk-shelf-q").dispatchEvent(new w.Event("input")); await wait(500);
     check(/Nothing matches/.test(text("#mk-shelf")), "a search with nothing says so");
     $("#mk-shelf-q").value = ""; $("#mk-shelf-q").dispatchEvent(new w.Event("input")); await wait(500);
+    check($("#mk-shelf").compareDocumentPosition($("#mk-card")) & 4 && $("#mk-form").compareDocumentPosition($("#mk-shelf")) & 4,
+      "the library is right under the prompt, above the card");
+    for (var p of ["Does a heavier ball fall faster?", "Does a steeper ramp make the ball faster?"]) {
+      await make(p); var pb = btn(".make-actions button", /Publish/); if (pb) { pb.click(); await wait(300); }
+    }
+    check(items().length === 3 && btn("#mk-shelf button", /Show all 4/), "four in the library: the top 3 show, and Show all 4");
+    btn("#mk-shelf button", /Show all/).click(); await wait(300);
+    check(items().length === 4, "Show all: all 4");
     if (stop("remixed")) { $("#mk-shelf").scrollIntoView(); return done(true, "stopped at remixed"); }
 
     w.prompt = function() { return "test report"; };

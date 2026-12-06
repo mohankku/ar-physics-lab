@@ -47,6 +47,7 @@ var REMIX_VALUES = {
 };
 
 var MAX_SAVED = 40;
+var SHELF_FEW = 3;   // library entries shown before "Show all"
 var AREAS = [
   { id: "physics", name: "The physics is right", icon: "⚛️" },
   { id: "fair", name: "It's a fair test", icon: "⚖️" },
@@ -111,7 +112,7 @@ export var Create = {
       if (r.notYet) { self.msg(r.notYet, "err"); return; }
       r.desc.grade = grade;
       self.msg("", "");
-      try { self.show(r.desc, null, how); } catch (e) { $("mk-card").hidden = true; self.msg(sorry, "err"); }
+      try { self.show(r.desc, null, how); self.reveal(); } catch (e) { $("mk-card").hidden = true; self.msg(sorry, "err"); }
     };
     if (!endpoint) { done(readHere(), "on this device"); return; }
     self.busy = true; $("mk-go").disabled = true;
@@ -133,6 +134,14 @@ export var Create = {
     var result = checkExperiment(desc);
     this.current = { desc: desc, result: result, base: base || null, how: how || "" };
     this.renderCard();
+  },
+
+  /* Bring the card into view (it's below the library). Not on a remix tap: that's inside the card. */
+  reveal: function() {
+    var card = $("mk-card");
+    if (card.hidden || !card.scrollIntoView) return;
+    var top = card.getBoundingClientRect().top;
+    if (top < 0 || top > window.innerHeight * 0.6) card.scrollIntoView({ block: "start", behavior: "smooth" });
   },
 
   renderCard: function() {
@@ -357,8 +366,8 @@ export var Create = {
     box.hidden = !!(c && !c.key);
     if (box.hidden) return;
     if (!box.firstChild) {
-      box.appendChild(el("h2", null, "📚 Teachers' library"));
-      box.appendChild(el("p", "make-fine", "Experiments teachers have published, each one checked again when it went in. The ones the most classes have used come first."));
+      box.appendChild(el("h2", null, "📚 Or start from one teachers made"));
+      box.appendChild(el("p", "make-fine", "The teachers' library: every one checked again when it went in, the ones the most classes have used first."));
       var q = el("input");
       q.id = "mk-shelf-q"; q.type = "search"; q.placeholder = "Search: pendulum, Mars, light…"; q.autocomplete = "off";
       q.setAttribute("aria-label", "Search the teachers' library");
@@ -382,8 +391,14 @@ export var Create = {
           "Nothing here yet. " + (LibraryLink.canPublish() ? "Make one above and publish it: you'll be the first." : "Start a class to publish the first one.")));
         return;
       }
-      r.entries.forEach(function(s) { list.appendChild(self.shelfItem(s)); });
-      if (r.total > r.entries.length) list.appendChild(el("li", "make-fine", r.total - r.entries.length + " more: search to find them."));
+      // The top few, so the page stays short; all of them on a tap, or when searching.
+      var searching = !!$("mk-shelf-q").value.trim(), few = searching || self._shelfAll ? r.entries : r.entries.slice(0, SHELF_FEW);
+      few.forEach(function(s) { list.appendChild(self.shelfItem(s)); });
+      if (few.length < r.entries.length) {
+        var more = el("li", "shelf-more");
+        more.appendChild(button("Show all " + r.total, "pill-btn", function() { self._shelfAll = true; self.renderShelf(); }));
+        list.appendChild(more);
+      } else if (r.total > r.entries.length) list.appendChild(el("li", "make-fine", r.total - r.entries.length + " more: search to find them."));
     });
   },
   shelfItem: function(s) {
@@ -400,7 +415,7 @@ export var Create = {
         LibraryLink.get(s.id).then(function(r) { if (!r || r.error) { self.msg(r ? r.error : "Couldn't open it.", "err"); return; } then(r.desc); });
       };
     };
-    li.appendChild(button("Open", "pill-btn", take(function(d) { self.show(d, null, ""); window.scrollTo(0, 0); })));
+    li.appendChild(button("Open", "pill-btn", take(function(d) { self.show(d, null, ""); self.reveal(); })));
     li.appendChild(button("▶ Run", "pill-btn accent", take(function(d) { self.run(d); })));
     if (LibraryLink.canPublish()) li.appendChild(button("Report", "pill-btn", function(e) {
       var why = window.prompt("What's wrong with “" + s.title + "”? (Unkind words, a name, something wrong.) A moderator looks once three classes report it.", "");
@@ -498,7 +513,7 @@ export var Create = {
       info.appendChild(el("small", null, (d.remixOf ? "Remix of “" + d.remixOf.title + "” · " : "") + d.question +
         (n ? " · " + n + " group" + (n > 1 ? "s" : "") + " ran it" : "")));
       li.appendChild(info);
-      li.appendChild(button("Open", "pill-btn", function() { self.show(d, null, ""); window.scrollTo(0, 0); }));
+      li.appendChild(button("Open", "pill-btn", function() { self.show(d, null, ""); self.reveal(); }));
       li.appendChild(button("▶ Run", "pill-btn accent", function() { self.run(d); }));
       list.appendChild(li);
     });
