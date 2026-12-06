@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Schools page smoke test</title></head>
+<body>
+<!-- The For schools page (app/schools.html): the curriculum table, the plans,
+     and the pilot form, with no server (not open yet) and with one (the request
+     it sends). ?show=plans stops at the plans for a screenshot. -->
+<iframe id="app" style="width:1100px;height:900px;border:0"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+var q = new URLSearchParams(location.search), log = [], f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) {
+  if (saved === null) localStorage.removeItem("physapp_chat"); else localStorage.setItem("physapp_chat", saved); document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); }
+var saved = localStorage.getItem("physapp_chat");
+localStorage.removeItem("physapp_chat");
+var step = 0;
+f.onload = async function() {
+  try {
+    var d = f.contentDocument, w = f.contentWindow; await wait(600);
+    var form = d.getElementById("sc-pilot"), msg = function() { return d.getElementById("sc-pilot-msg").textContent; };
+    if (step === 0) {
+      check(d.querySelectorAll("#sc-curriculum tbody tr").length >= 14, "the curriculum table lists every part");
+      check(/Teacher · free/.test(d.getElementById("plans").textContent) && /School · yearly/.test(d.getElementById("plans").textContent), "the plans");
+      check(form.price.options.length === 6 && /open soon/.test(msg()), "the pilot form; with no server it says requests open soon");
+      if (q.get("show") === "plans") { d.getElementById("plans").scrollIntoView(); return done(true, "stopped at plans"); }
+      form.querySelector("button").click(); await wait(100);
+      check(/School|Which school/i.test(msg()) || d.querySelector(":invalid"), "an empty form isn't sent");
+      step = 1;
+      localStorage.setItem("physapp_chat", JSON.stringify({ endpoint: "https://lab.example/" }));
+      f.src = "../app/schools.html?again"; return;
+    }
+    var sent = null;
+    w.fetch = function(url, init) { sent = { url: String(url), body: JSON.parse(init.body) }; return Promise.resolve({ json: function() { return Promise.resolve({ ok: true }); } }); };
+    form.school.value = "Hill School"; form.email.value = "t@hill.example"; form.students.value = "120";
+    form.querySelector("input[value=maybe]").checked = true; form.price.value = "$100–$500";
+    form.requestSubmit(); await wait(200);
+    check(sent && sent.url === "https://lab.example/pilot" && sent.body.wouldPay === "maybe" && sent.body.price === "$100–$500" && sent.body.students === 120, "the request goes to the server's /pilot: " + JSON.stringify(sent) + " msg=" + msg());
+    check(/Thank you/.test(msg()) && form.school.value === "", "thanked, and the form is cleared");
+    done(true, log.length + " checks");
+  } catch (e) { done(false, e.message); }
+};
+f.src = "../app/schools.html";
+</script>
+</body></html>

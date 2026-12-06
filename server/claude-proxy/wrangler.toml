@@ -29,3 +29,13 @@ class_name = "Library"
 [[migrations]]
 tag = "library-v1"
 new_sqlite_classes = ["Library"]
+
+# Pilot requests from the For schools page (src/pilots.js). Read them with
+# POST /pilot/summary {admin: LIBRARY_ADMIN}.
+[[durable_objects.bindings]]
+name = "PILOTS"
+class_name = "Pilots"
+
+[[migrations]]
+tag = "pilots-v1"
+new_sqlite_classes = ["Pilots"]

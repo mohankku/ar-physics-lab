@@ -457,7 +457,10 @@ prompt reader, Claude's tool and the investigation card all work from that.
   worksheet (`app/sheets.js`). A class's teacher opens 📊 Results on a shared experiment:
   pooled against the law and by group, to print or download as a spreadsheet.
 - **For schools** (`app/schools.html`): what the lab does, a lesson start to finish, the
-  curriculum table, privacy (what leaves the tablet, and what doesn't) and what it needs.
+  curriculum table, privacy (what leaves the tablet, and what doesn't), what it needs, the
+  plans (Teacher free, School yearly, Pilot free for a term) and a pilot request form that asks
+  whether the school would pay and what's fair (`core/pilots.js`, `/pilot` on the server;
+  set the server's address in `app/site.js`).
 - **Not yet:** the class and library server hasn't run on Cloudflare (only its logic, in
   the tests); nothing has been tried with a real class.
 

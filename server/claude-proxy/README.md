@@ -78,6 +78,15 @@ The published copy drops the teacher's prompt and class code; the publishing cla
 `npx wrangler secret put LIBRARY_ADMIN`; without it nothing can be moderated, and reported
 entries simply stay hidden.
 
+## Pilot requests
+
+The For schools page (`app/schools.html`) has a form for schools asking to pilot the lab,
+including whether they would pay and what would be fair. Requests go to `POST /pilot`
+(one Durable Object, `src/pilots.js`, binding `PILOTS`; the work is `core/pilots.js`).
+Read them, with a count of yes / maybe / no and the price bands, with
+`POST /pilot/summary {"admin": "<LIBRARY_ADMIN>"}`. After deploying, put the Worker's
+address in `app/site.js` so the public page knows where to send them.
+
 ## Settings
 
 - Model: `claude-opus-5-5`, effort `low` (short chat answers), up to 4,000 tokens per reply.
