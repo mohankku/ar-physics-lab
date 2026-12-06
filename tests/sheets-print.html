@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Sheets, as printed</title>
+<link rel="stylesheet" href="../app/app.css"></head>
+<body class="printing">
+<!-- The lesson plan and worksheet as they print (Chrome: print to PDF), for
+     looking at the paper. ?p=<prompt> picks the experiment. -->
+<script type="module">
+import { fromPrompt } from "../core/prompt.js";
+import { lessonPlan, worksheet } from "../app/sheets.js";
+var p = new URLSearchParams(location.search).get("p") || "Does a longer string swing slower?";
+var box = document.createElement("div"); box.id = "print-sheet"; document.body.appendChild(box);
+var desc = fromPrompt(p).desc; desc.grade = [6, 9];
+box.appendChild(lessonPlan(desc)); box.appendChild(worksheet(desc));
+document.title = "ready";
+</script>
+</body></html>

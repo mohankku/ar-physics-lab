@@ -30,9 +30,11 @@ import { Reflex } from "./react.js";
 import { Pulse } from "./pulse.js";
 import { Arch } from "./archimedes.js";
 import { Mol } from "./molecule.js";
-import { classTrials } from "./investigate.js";
+import { classTrials, pooledTrials } from "./investigate.js";
 import { ClassLink } from "./classlink.js";
 import { LibraryLink } from "./librarylink.js";
+import { standardsLine } from "../core/curriculum.js";
+import { lessonPlan, worksheet, classReport, trialsCsv, printSheets, download, fileName } from "./sheets.js";
 import { store, $ } from "./util.js";
 
 /* Values a student can tap to try in a remix, for parts without their own choices. */
@@ -189,6 +191,8 @@ export var Create = {
       var tag = [part.name, "grades " + desc.grade[0] + "–" + desc.grade[1], desc.made && desc.made.by === "student" ? "remixed by a student" : desc.remixOf ? "remixed by a teacher" : "made by a teacher"];
       if (LibraryLink.isLibraryId(desc.id)) tag.push("from the teachers' library");
       if (c.how) tag.push("made " + c.how);
+      var std = standardsLine(desc);
+      if (std) tag.push(std);
       card.appendChild(el("small", "make-tag", tag.join(" · ")));
     }
     card.appendChild(el("h2", null, desc.title));
@@ -237,6 +241,7 @@ export var Create = {
     if (result.ok) {
       var row = el("div", "make-actions");
       row.appendChild(button("▶ Run it in the lab", "pill-btn accent", function() { self.run(desc); }));
+      row.appendChild(button("🖨 Lesson plan & worksheet", "pill-btn", function() { printSheets([lessonPlan(desc), worksheet(desc)]); }));
       row.appendChild(button(self.find(desc.id) ? "Saved on this device ✓" : "Save on this device", "pill-btn", function(e) { self.save(desc); e.target.textContent = "Saved on this device ✓"; }));
       var cls = ClassLink.mine();
       if (cls && cls.key) {
@@ -488,6 +493,15 @@ export var Create = {
         about.appendChild(el("small", null, d.question + (n && n.runs ? " · " + n.groups + " group" + (n.groups > 1 ? "s" : "") + ", " + n.runs + " runs" : " · nobody's run it yet")));
         li.appendChild(about);
         li.appendChild(button("▶ Run", "pill-btn accent", function() { self.run(d); }));
+        if (c.key) li.appendChild(button("📊 Results", "pill-btn", function(e) {
+          var open = li.nextSibling && li.nextSibling.classList && li.nextSibling.classList.contains("class-report");
+          if (open) { li.nextSibling.remove(); return; }
+          e.target.disabled = true;
+          ClassLink.pull(d.id).then(function() {
+            e.target.disabled = false;
+            li.after(self.resultsBox(d, c));
+          });
+        }));
         if (c.key) li.appendChild(button("Remove", "pill-btn", function() {
           ClassLink.unshare(d.id).then(function(r) { if (r.error) self.msg(r.error, "err"); else ClassLink.info().then(fill); });
         }));
@@ -497,6 +511,18 @@ export var Create = {
     };
     fill(ClassLink.cachedInfo());
     ClassLink.info().then(function(info) { if (ClassLink.mine() && ClassLink.mine().code === c.code) fill(info); });
+  },
+
+  /* A class experiment's results, for the teacher: on screen, to print, or as a spreadsheet. */
+  resultsBox: function(d, c) {
+    var trials = pooledTrials(d), box = el("li", "class-report");
+    var report = classReport(d, trials, { code: ClassLink.showCode(c.code) });
+    box.appendChild(report);
+    var row = el("div", "make-actions");
+    row.appendChild(button("🖨 Print", "pill-btn", function() { printSheets([classReport(d, trials, { code: ClassLink.showCode(c.code) })]); }));
+    row.appendChild(button("⬇ Spreadsheet (CSV)", "pill-btn", function() { download(fileName(d, "results", "csv"), trialsCsv(d, trials)); }));
+    box.appendChild(row);
+    return box;
   },
 
   renderLibrary: function() {

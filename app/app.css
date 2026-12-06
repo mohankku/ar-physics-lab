@@ -949,3 +949,42 @@ a { color: var(--accent); }
 /* The start card comes first; the experiment's card once the camera or finger is on. */
 .stage-wrap:has(> .start-card:not([hidden])) > .inv { display: none; }
 .start-inv { margin: -4px 0 14px; padding: 8px 12px; border-radius: 12px; background: rgba(111, 227, 165, 0.14); color: #6fe3a5; font-weight: 700; }
+
+/* ---------- paper: lesson plans, worksheets, class results (app/sheets.js) ---------- */
+#print-sheet { display: none; }
+.sheet { display: grid; gap: 12px; }
+.sheet-head { display: grid; gap: 2px; }
+.sheet-head h2 { margin: 0; font-size: 22px; }
+.sheet-head small { color: var(--muted); }
+.sheet-q { margin: 0; font-size: 17px; font-weight: 600; }
+.sheet-sec h3 { margin: 0 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.sheet-sec p, .sheet-sec ul, .sheet-sec ol { margin: 4px 0; }
+.sheet-dl { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; margin: 0; }
+.sheet-dl dt { font-weight: 700; }
+.sheet-dl dd { margin: 0; }
+.sheet-fine { font-size: 12px; color: var(--muted); }
+.sheet-table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+.sheet-table th, .sheet-table td { border: 1px solid var(--line); padding: 5px 8px; text-align: left; }
+.sheet-blank td { height: 26px; }
+.sheet-boxes { list-style: none; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.sheet-lines { line-height: 2; }
+.sheet-graph { display: grid; grid-template-columns: auto 1fr; grid-template-rows: 1fr auto; gap: 4px; height: 220px; }
+.sheet-y { writing-mode: vertical-rl; transform: rotate(180deg); text-align: center; font-size: 13px; }
+.sheet-grid { border-left: 2px solid currentColor; border-bottom: 2px solid currentColor;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 20px 20px; }
+.sheet-x { grid-column: 2; text-align: center; font-size: 13px; }
+.class-report { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--line); border-radius: 12px; }
+@media print {
+  body.printing > *:not(#print-sheet) { display: none !important; }
+  body.printing #print-sheet { display: block; color: #000; background: #fff; }
+  body.printing { background: #fff; }
+  #print-sheet .sheet { break-after: page; font: 12pt/1.4 system-ui, sans-serif; --line: #999; --muted: #444; }
+  #print-sheet .sheet:last-child { break-after: auto; }
+  #print-sheet .sheet { gap: 8px; }
+  #print-sheet .sheet-graph { height: 170px; }
+  #print-sheet .sheet-blank td { height: 22px; }
+  #print-sheet .sheet-lines { line-height: 1.8; margin: 2px 0; }
+  @page { margin: 14mm; }
+  #print-sheet .sheet-table th, #print-sheet .sheet-table td { border-color: #999; }
+}

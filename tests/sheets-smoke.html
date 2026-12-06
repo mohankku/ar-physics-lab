@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Sheets smoke test</title>
+<style>body{margin:0;font:14px system-ui}iframe{border:0;display:block}#result{position:fixed;right:8px;bottom:8px;margin:0;padding:6px 10px;background:#fff;border-radius:6px;white-space:pre-wrap;max-width:70%;max-height:90vh;overflow:auto;z-index:9}#result.hide{display:none}</style></head>
+<body>
+<!-- Paper for the teacher (app/sheets.js): the lesson plan and worksheet for a
+     made experiment, and a class's results report with its spreadsheet.
+     ?quiet hides this box; ?show=report stops on the report for a screenshot. -->
+<iframe id="app" style="width:1180px;height:860px"></iframe>
+<pre id="result">running…</pre>
+<script type="module">
+import { openClassroom } from "../core/classroom.js";
+var q = new URLSearchParams(location.search), log = [];
+if (q.has("quiet")) document.getElementById("result").className = "hide";
+var f = document.getElementById("app");
+var wait = function(ms) { return new Promise(function(r) { setTimeout(r, ms); }); };
+function done(ok, msg) { document.title = (ok ? "PASS " : "FAIL ") + msg; document.getElementById("result").textContent = document.title + "\n" + log.join("\n"); }
+function check(c, what) { if (!c) throw new Error(what); log.push("ok  " + what); document.getElementById("result").textContent = "running…\n" + log.join("\n"); }
+var d, w;
+var $ = function(s) { return d.querySelector(s); };
+var text = function(s) { var e = $(s); return e ? e.textContent : ""; };
+var btn = function(sel, re) { return Array.prototype.filter.call(d.querySelectorAll(sel), function(b) { return re.test(b.textContent); })[0]; };
+Object.keys(localStorage).forEach(function(k) { if (/^physapp_(class|classInfo|classQueue|classTrials|room_|experiments|chat|invGroup|library|published)/.test(k)) localStorage.removeItem(k); });
+
+f.onload = async function() {
+  try {
+    d = f.contentDocument; w = f.contentWindow;
+    var printed = 0; w.print = function() { printed++; };
+    w.location.hash = "#/create"; await wait(400);
+    $("#mk-prompt").value = "Does a longer string swing slower?"; $("#mk-go").click(); await wait(300);
+    check(/NGSS MS-PS2-2/.test(text(".make-tag")), "the card names its standards: " + text(".make-tag"));
+    btn(".make-actions button", /Lesson plan/).click(); await wait(100);
+    var sheets = d.querySelectorAll("#print-sheet .sheet");
+    check(printed === 1 && sheets.length === 2 && d.body.classList.contains("printing"), "Lesson plan & worksheet: two pages sent to print");
+    var plan = sheets[0].textContent, ws = sheets[1].textContent;
+    check(/Lesson plan/.test(plan) && /Students will/.test(plan) && /MS-PS2-2/.test(plan) && /KS3 Physics/.test(plan) && /about 40 minutes/.test(plan), "the plan: objectives, NGSS, England, timing");
+    check(sheets[0].querySelectorAll(".sheet-table tr").length === 5 && /Galileo/.test(plan) && /got longer/.test(plan), "the answer key: the law for each of 4 lengths, and what the class should find");
+    check(/Watch for/.test(plan) && /less time/.test(plan), "the predictions to watch for");
+    check(/Name ___/.test(ws) && /Because/.test(ws) && sheets[1].querySelectorAll(".sheet-blank tr").length === 5 && sheets[1].querySelector(".sheet-grid"), "the worksheet: predict, a blank table for 4 values, a graph grid");
+    w.dispatchEvent(new w.Event("afterprint"));
+    check(!d.body.classList.contains("printing"), "after printing, the page is back");
+
+    // A class with runs from three groups.
+    btn("#mk-class button", /Start a class/).click(); await wait(300);
+    $("#mk-go").click(); await wait(300);
+    btn(".make-actions button", /Share with class/).click(); await wait(400);
+    var mine = JSON.parse(localStorage.getItem("physapp_class")), pre = "physapp_room_" + mine.code + ":";
+    var room = openClassroom({ get: function(k) { var v = localStorage.getItem(pre + k); return Promise.resolve(v === null ? undefined : JSON.parse(v)); },
+      put: function(k, v) { localStorage.setItem(pre + k, JSON.stringify(v)); return Promise.resolve(); } });
+    var desc = (await room.info()).experiments[0];
+    for (var g of ["A", "B", "C"]) await room.addTrials(desc.id, desc.change.values.map(function(v, i) {
+      return { tid: g + i, device: "tab" + g, group: g, value: v, measured: 2 * Math.PI * Math.sqrt(v / 9.81) * (g === "B" ? 1.03 : 0.99), at: Date.now() };
+    }));
+    await room.addTrials(desc.id, [{ tid: "slip", device: "tabC", group: "C", value: desc.change.values[0], measured: 9, at: Date.now() }]);
+    btn(".class-list button", /Results/).click(); await wait(500);
+    var rep = text(".class-report");
+    check(/3 groups, 12 runs/.test(rep) && /1 set aside/.test(rep), "📊 Results: groups, runs, set aside: " + rep.slice(0, 120));
+    check(d.querySelectorAll(".class-report .sheet-table")[0].querySelectorAll("tr").length === 5 && /within \d+\.\d% of the law/.test(rep) && /got longer/.test(rep), "pooled table, how close to the law, what the class found");
+    check(/Group A/.test(rep) && /Group C/.test(rep), "by group");
+    if (q.get("show") === "report") { $(".class-report").scrollIntoView(); return done(true, "stopped at report"); }
+    var blob = null; w.URL.createObjectURL = function(b) { blob = b; return "blob:test"; };
+    btn(".class-report button", /Spreadsheet/).click(); await wait(100);
+    var csv = blob ? await blob.text() : "";
+    check(csv.split("\n").filter(Boolean).length === 14 && /^group,string length/.test(csv) && /,yes,/.test(csv), "the spreadsheet: a header and 13 runs, the slip marked");
+    btn(".class-report button", /Print/).click(); await wait(100);
+    check(printed === 2 && d.querySelectorAll("#print-sheet .sheet").length === 1, "the report prints on its own");
+    done(true, log.length + " checks");
+  } catch (e) { done(false, e.message + " @ " + (e.stack || "").split("\n").slice(0, 3).join(" / ")); }
+};
+f.src = "../app/index.html?test#/";
+</script>
+</body></html>
