@@ -2,3 +2,5 @@
 bench/hidden/
 # Attempts the benchmark graded (model outputs and logs).
 bench/runs/
+# Python environment for the benchmark generator.
+bench/.venv/

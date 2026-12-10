@@ -2,19 +2,40 @@
  * Use bench/run.sh:
  *   bench/run.sh self                 grade every task's reference answer (each should score 1)
  *   bench/run.sh grade attempts.json  grade a model's attempts: [{task, model, part}, ...]
+ *   bench/run.sh brief out.json       what a model may see: each task's prompt and interface, and
+ *                                     the dev tasks' answers as worked examples (no hidden checks)
+ *   bench/run.sh check TASK part.json public feedback on one attempt (its own checks and the
+ *                                     interface; never a hidden check), as JSON
  * Graded results go to bench/runs/ (never committed), one JSON line per attempt. */
 globalThis.window = globalThis.window || {};
-const [root, mode, file] = arguments;
+const [root, mode, file, arg2] = arguments;
 (async () => {
-  const { gradeAttempt, summarize } = await import(root + "/bench/grade.js");
+  const { gradeAttempt, summarize, feedback } = await import(root + "/bench/grade.js");
   const tasks = (await import(root + "/bench/tasks.js")).default.slice();
   try { tasks.push(...(await import(root + "/bench/hidden/tasks.js")).default); }
   catch (e) { print("(no hidden tasks: bench/hidden/ is missing; grading the public dev tasks only)"); }
 
+  if (mode === "brief") {
+    const brief = { tasks: tasks.map((t) => ({ id: t.id, split: t.split, topic: t.topic, prompt: t.prompt, interface: t.interface })),
+      examples: tasks.filter((t) => t.split === "dev").map((t) => ({ id: t.id, prompt: t.prompt, interface: t.interface, part: t.reference })) };
+    writeFile(file, JSON.stringify(brief, null, 1));
+    print("wrote " + file);
+    return;
+  }
+  if (mode === "check") {
+    const task = tasks.find((t) => t.id === file);
+    let part, g;
+    try { part = JSON.parse(read(arg2)); } catch (e) { print(JSON.stringify({ ok: false, feedback: ["fail: the part isn't valid JSON"] })); return; }
+    try { g = gradeAttempt(task, part); }
+    catch (e) { print(JSON.stringify({ ok: false, feedback: ["fail: it couldn't be checked: " + (e && e.message || e)] })); return; }
+    // Only what the model may see: its own checks and the interface.
+    print(JSON.stringify({ ok: !g.shape.length && g.own.ok && !g.iface.length, feedback: feedback(g) }));
+    return;
+  }
   let attempts;
   if (mode === "self") attempts = tasks.map((t) => ({ task: t.id, model: "reference", part: t.reference }));
   else if (mode === "grade" && file) attempts = JSON.parse(read(file));
-  else { print("usage: bench/run.sh self | grade attempts.json"); return; }
+  else { print("usage: bench/run.sh self | grade attempts.json | brief out.json | check TASK part.json"); return; }
 
   const grades = [], lines = [];
   for (const a of attempts) {
