@@ -9,6 +9,8 @@
  * done. Only the "dev" tasks are public (bench/tasks.js). The train and
  * held-out tasks live in bench/hidden/, which is never committed: this repo is
  * public, and checks that leak stop being hidden.
+ * They are kept in a separate private repo; with access, fetch them with
+ *   git clone git@github.com:mohankku/ar-physics-bench-hidden.git bench/hidden
  *
  *   { id, split: "dev" | "train" | "heldout", topic, prompt,
  *     interface: { inputs: {mass: {dim, min, max}}, outputs: {period: {dim}} },
