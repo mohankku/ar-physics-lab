@@ -58,6 +58,8 @@ function dimPow(a, p) {
   for (const u of Object.keys(a)) out[u] = a[u] * p;
   return out;
 }
+/* A dimension by name ("length") or as exponents ({kg: 1, s: -2}): parts an agent writes use exponents. */
+export function dimOf(d) { return typeof d === "string" ? DIM[d] : d; }
 export function dimEqual(a, b) {
   for (const u of ["m", "kg", "s", "A", "K"]) if (Math.abs((a[u] || 0) - (b[u] || 0)) > 1e-12) return false;
   return true;
@@ -77,7 +79,7 @@ export function evalLaw(expr, values, inputs) {
   if (typeof expr === "string") {
     // "gravity.GM": a number a choice carries (a planet's GM and radius).
     const [base, sub] = expr.split(".");
-    return { v: values[expr], d: DIM[sub ? inputs[base].sub[sub].dim : inputs[base].dim], bad: false };
+    return { v: values[expr], d: dimOf(sub ? inputs[base].sub[sub].dim : inputs[base].dim), bad: false };
   }
   const [op, a, b] = expr;
   if (op === "num") return { v: a, d: {}, bad: false };
@@ -93,6 +95,11 @@ export function evalLaw(expr, values, inputs) {
   const x = evalLaw(a, values, inputs);
   if (op === "sqrt") return { v: Math.sqrt(x.v), d: dimPow(x.d, 0.5), bad: x.bad };
   if (op === "abs") return { v: Math.abs(x.v), d: x.d, bad: x.bad };
+  if (op === "neg") return { v: -x.v, d: x.d, bad: x.bad };
+  // A power is a plain number: ["pow", a, 2].
+  if (op === "pow") return { v: Math.pow(x.v, b), d: dimPow(x.d, b), bad: x.bad || typeof b !== "number" };
+  // Sine and cosine of an angle in radians, which has no unit.
+  if (op === "sin" || op === "cos") return { v: Math[op](x.v), d: {}, bad: x.bad || Object.keys(x.d).length > 0 };
   const y = evalLaw(b, values, inputs);
   if (op === "mul") return { v: x.v * y.v, d: dimMul(x.d, y.d), bad: x.bad || y.bad };
   if (op === "div") return { v: x.v / y.v, d: dimMul(x.d, y.d, -1), bad: x.bad || y.bad };
@@ -1169,9 +1176,9 @@ function checkPhysics(desc, out) {
   // Units: the law's dimensions must be the output's.
   const anyValues = lawValues(part, trialValues(desc));
   const u = evalLaw(o.law, anyValues, part.inputs);
-  if (!u.bad && dimEqual(u.d, DIM[o.dim])) check(out, "physics", "units", "pass", "Units balance: " + o.lawText + " comes out in " +
-    (o.unit === "°" ? "degrees" : o.unit === "%" ? "a share (%)" : o.unit === "h" ? "a time (shown in hours)" : dimText(DIM[o.dim])) + ".");
-  else check(out, "physics", "units", "fail", "Units don't balance: " + o.lawText + (u.bad ? " takes a function of something that has a unit." : " gives " + dimText(u.d) + ", not " + dimText(DIM[o.dim]) + "."));
+  if (!u.bad && dimEqual(u.d, dimOf(o.dim))) check(out, "physics", "units", "pass", "Units balance: " + o.lawText + " comes out in " +
+    (o.unit === "°" ? "degrees" : o.unit === "%" ? "a share (%)" : o.unit === "h" ? "a time (shown in hours)" : dimText(dimOf(o.dim))) + ".");
+  else check(out, "physics", "units", "fail", "Units don't balance: " + o.lawText + (u.bad ? " takes a function of something that has a unit." : " gives " + dimText(u.d) + ", not " + dimText(dimOf(o.dim)) + "."));
 
   // Every trial: simulated (no air) against the law.
   let worst = 0, worstAt = null;
@@ -1232,7 +1239,7 @@ function checkPhysics(desc, out) {
 /* 1b. A human part: no law predicts a body, so the instrument is checked instead. */
 function checkInstrument(desc, out) {
   const part = PARTS[desc.part], o = part.outputs[desc.measure];
-  check(out, "physics", "units", "pass", "Units: " + o.label + " in " + (o.unit === "a minute" ? "times a minute" : dimText(DIM[o.dim])) + ".");
+  check(out, "physics", "units", "pass", "Units: " + o.label + " in " + (o.unit === "a minute" ? "times a minute" : dimText(dimOf(o.dim))) + ".");
   part.instrument().forEach((c) => check(out, "physics", c.id, c.level, c.say));
   check(out, "physics", "body", "pass", "Your body is the answer: no law predicts it, so the class's own trials decide.");
 }
