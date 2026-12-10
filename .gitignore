@@ -1,0 +1,4 @@
+# The benchmark's hidden checks and reference answers: never in this public repo.
+bench/hidden/
+# Attempts the benchmark graded (model outputs and logs).
+bench/runs/

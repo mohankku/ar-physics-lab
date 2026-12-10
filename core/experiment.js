@@ -100,7 +100,7 @@ export function evalLaw(expr, values, inputs) {
   if (op === "pow") return { v: Math.pow(x.v, b), d: dimPow(x.d, b), bad: x.bad || typeof b !== "number" };
   // Sine and cosine of an angle in radians, which has no unit.
   if (op === "sin" || op === "cos") return { v: Math[op](x.v), d: {}, bad: x.bad || Object.keys(x.d).length > 0 };
-  if (op === "ln") return { v: Math.log(x.v), d: {}, bad: x.bad || Object.keys(x.d).length > 0 };
+  if (op === "ln" || op === "exp") return { v: Math[op === "ln" ? "log" : "exp"](x.v), d: {}, bad: x.bad || Object.keys(x.d).length > 0 };
   const y = evalLaw(b, values, inputs);
   if (op === "mul") return { v: x.v * y.v, d: dimMul(x.d, y.d), bad: x.bad || y.bad };
   if (op === "div") return { v: x.v / y.v, d: dimMul(x.d, y.d, -1), bad: x.bad || y.bad };
