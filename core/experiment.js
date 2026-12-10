@@ -100,6 +100,7 @@ export function evalLaw(expr, values, inputs) {
   if (op === "pow") return { v: Math.pow(x.v, b), d: dimPow(x.d, b), bad: x.bad || typeof b !== "number" };
   // Sine and cosine of an angle in radians, which has no unit.
   if (op === "sin" || op === "cos") return { v: Math[op](x.v), d: {}, bad: x.bad || Object.keys(x.d).length > 0 };
+  if (op === "ln") return { v: Math.log(x.v), d: {}, bad: x.bad || Object.keys(x.d).length > 0 };
   const y = evalLaw(b, values, inputs);
   if (op === "mul") return { v: x.v * y.v, d: dimMul(x.d, y.d), bad: x.bad || y.bad };
   if (op === "div") return { v: x.v / y.v, d: dimMul(x.d, y.d, -1), bad: x.bad || y.bad };
@@ -781,6 +782,8 @@ export function claimOf(desc, choice) {
 export function expected(desc, values) {
   const part = PARTS[desc.part];
   const out = part.outputs[desc.measure];
+  // A written part with no exact formula: its checked model is the prediction.
+  if (!out.law && part.written) return part.simulate(lawValues(part, values))[desc.measure];
   if (!out.law) return NaN;   // a body: no law predicts it
   return evalLaw(out.law, lawValues(part, values), part.inputs).v;
 }
@@ -1236,6 +1239,30 @@ function checkPhysics(desc, out) {
   else check(out, "physics", "edges", "fail", "Breaks at an extreme: " + Object.keys(edgeBad).map((k) => part.inputs[k].show(edgeBad[k])).join(", ") + ".");
 }
 
+/* 1a. A written part was checked whole when it was added (partspec.js): its
+ * units, stability, law or tests, references and sources. Here each trial is
+ * run once more: a real answer, settled at half the time step, on its law. */
+function checkWritten(desc, out) {
+  const part = PARTS[desc.part], o = part.outputs[desc.measure];
+  check(out, "physics", "units", "pass", "Units were checked in every equation when the " + part.noun + " was added.");
+  let unsettled = 0, worst = 0, broke = null;
+  for (const val of desc.change.values) {
+    const v = trialValues(desc, val), y = simulateTrial(desc, v)[desc.measure];
+    if (!isFinite(y)) { broke = val; break; }
+    unsettled = Math.max(unsettled, part.converge(lawValues(part, v))[desc.measure]);
+    if (o.law) worst = Math.max(worst, Math.abs(y - expected(desc, v)) / Math.max(Math.abs(expected(desc, v)), 1e-9));
+  }
+  const inp = part.inputs[desc.change.key];
+  if (broke !== null) { check(out, "physics", "runs", "fail", "The " + part.noun + " gives no answer at " + inp.show(broke) + "."); return; }
+  if (unsettled < 5e-4) check(out, "physics", "settled", "pass", "Every trial's answer is settled: halving the time step changes it by under " + Math.max(0.001, unsettled * 100).toFixed(3) + "%.");
+  else check(out, "physics", "settled", "fail", "A trial's answer moves by " + (unsettled * 100).toFixed(2) + "% when the time step is halved.");
+  if (o.law) {
+    if (worst < 0.002) check(out, "physics", "law", "pass", "The simulation matches " + o.lawText + " for every trial, within " + Math.max(0.01, worst * 100).toFixed(2) + "%.");
+    else check(out, "physics", "law", "fail", "The simulation is " + (worst * 100).toFixed(1) + "% off " + o.lawText + ".");
+  } else check(out, "physics", "law", "pass", "No exact formula for the " + o.label + ". When the " + part.noun + " was added it was checked instead: " +
+    o.tested.map((t) => t.replace(/\.$/, "")).join("; ") + ".");
+}
+
 /* 1b. A human part: no law predicts a body, so the instrument is checked instead. */
 function checkInstrument(desc, out) {
   const part = PARTS[desc.part], o = part.outputs[desc.measure];
@@ -1388,7 +1415,8 @@ export function checkExperiment(desc) {
   // Descriptions come from servers and storage, not just this file: one that
   // can't be checked is turned down, never trusted and never a crash.
   try {
-    if (checkFair(desc, checks)) (PARTS[desc.part].human ? checkInstrument : checkPhysics)(desc, checks);
+    const part = PARTS[desc.part];
+    if (checkFair(desc, checks)) (part.human ? checkInstrument : part.written ? checkWritten : checkPhysics)(desc, checks);
   } catch (e) {
     check(checks, "physics", "checkable", "fail", "It couldn't be checked: some of its values don't fit the " + PARTS[desc.part].noun + ".");
   }

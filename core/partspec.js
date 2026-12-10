@@ -18,9 +18,11 @@
  *     state:   {x: {dim: "length", start: "pull"}, v: {dim: "speed", start: ["num", 0]}},
  *     rates:   {x: "v", v: ["neg", ["mul", ["div", "stiffness", "mass"], "x"]]},     // d/dt of each
  *     energy:  expression that should stay the same (optional, but checked when given),
+ *     energyKind: "kept" (the default) | "lost": with friction or air it may only go down,
  *     run:     {step: 2e-4, limit: 60, stop: {crossings: "x", count: 5} | {when: expr}},
  *     outputs: {period: {label, dim, unit, measure: {kind: "period", of: "x"} | {kind: "max", of: expr}
- *                 | {kind: "time"} | {kind: "at", of: expr}, law, lawText, lawBy, minGrade, more, less}},
+ *                 | {kind: "time"} | {kind: "at", of: expr}, law, lawText, lawBy, minGrade, more, less,
+ *                 tests: [..]}},   // with no exact law: limits, special cases, bounds, trends (see testShape)
  *     references: [{values: {...}, output, value, tol, kind: "published"|"measured"|"worked", cite}],
  *     sources: [{for: outputKey, cite, url}],
  *     materials: [..]
@@ -28,7 +30,10 @@
  *
  * Expressions are the same small trees as a hand-built part's law: names,
  * ["num", n], ["const", n, dims], mul, div, add, sub, neg, ["pow", a, n],
- * sqrt, abs, sin, cos (of radians).
+ * sqrt, abs, sin, cos (of radians), ln (of a plain number).
+ *
+ * Every part is also checked by scaling: measured in other units, every
+ * answer must change just as its units say.
  *
  * checkPart(spec) → {ok, checks: [{area, id, level, say}]}, areas shape | units
  * | stability | law | reference | sources | safety. registerPart(spec) adds a
@@ -37,7 +42,7 @@
 import { PARTS, dimOf, dimEqual, dimText, dangersIn, readingGrade } from "./experiment.js";
 
 export const PART_FORMAT = "physics-lab/part@1";
-const ARITY = { num: 1, const: 2, mul: 2, div: 2, add: 2, sub: 2, neg: 1, pow: 2, sqrt: 1, abs: 1, sin: 1, cos: 1 };
+const ARITY = { num: 1, const: 2, mul: 2, div: 2, add: 2, sub: 2, neg: 1, pow: 2, sqrt: 1, abs: 1, sin: 1, cos: 1, ln: 1 };
 const DIM_NAMES = ["length", "mass", "time", "accel", "speed", "gm", "area", "volume", "freq", "none"];
 const UNITS = ["m", "kg", "s", "A", "K"];
 const MAX_STEPS = 400000;
@@ -80,7 +85,7 @@ function dimsOf(expr, table) {
   if (op === "neg" || op === "abs") return x;
   if (op === "sqrt") return { d: powD(x.d, 0.5), bad: x.bad };
   if (op === "pow") return { d: powD(x.d, b), bad: x.bad };
-  if (op === "sin" || op === "cos") return { d: {}, bad: x.bad || Object.keys(x.d).length > 0 };
+  if (op === "sin" || op === "cos" || op === "ln") return { d: {}, bad: x.bad || Object.keys(x.d).length > 0 };
   const y = dimsOf(b, table);
   if (op === "mul") return { d: mulD(x.d, y.d), bad: x.bad || y.bad };
   if (op === "div") return { d: mulD(x.d, y.d, -1), bad: x.bad || y.bad };
@@ -97,6 +102,7 @@ function compile(expr) {
   if (op === "sqrt") return (e) => Math.sqrt(f(e));
   if (op === "sin") return (e) => Math.sin(f(e));
   if (op === "cos") return (e) => Math.cos(f(e));
+  if (op === "ln") return (e) => Math.log(f(e));
   if (op === "pow") return (e) => Math.pow(f(e), b);
   const g = compile(b);
   if (op === "mul") return (e) => f(e) * g(e);
@@ -107,9 +113,18 @@ function compile(expr) {
 
 /* ---------- running a part ---------- */
 /* RK4 at the part's step until its stop, reading each output off the motion.
- * Returns {outs, drift, finished, blew, steps, still}: still lists outputs whose
+ * Returns {outs, drift, rose, finished, blew, steps, still}: still lists outputs whose
  * measured quantity never changed (set at the start, not found by moving). */
-export function runPart(spec, values, step = spec.run.step) {
+let memo = null;   // while checkPart runs: the same run is asked for many times
+export function runPart(spec, values, step = spec.run.step, limit = spec.run.limit || 60) {
+  if (memo) {
+    const key = JSON.stringify([values, step, limit]);
+    if (!memo.has(key)) memo.set(key, runOnce(spec, values, step, limit));
+    return memo.get(key);
+  }
+  return runOnce(spec, values, step, limit);
+}
+function runOnce(spec, values, step, limit) {
   const keys = Object.keys(spec.state), n = keys.length;
   const rate = keys.map((k) => compile(spec.rates[k]));
   const env = Object.assign({}, values);
@@ -117,7 +132,7 @@ export function runPart(spec, values, step = spec.run.step) {
   const put = (s) => { for (let i = 0; i < n; i++) env[keys[i]] = s[i]; };
   const deriv = (s) => { put(s); return rate.map((f) => f(env)); };
   const energy = spec.energy ? compile(spec.energy) : null;
-  const stop = spec.run.stop, limit = spec.run.limit || 60;
+  const stop = spec.run.stop, lossy = spec.energyKind === "lost";
   const when = stop.when ? compile(stop.when) : null;
   const outKeys = Object.keys(spec.outputs);
   const ms = outKeys.map((k) => spec.outputs[k].measure);
@@ -131,7 +146,7 @@ export function runPart(spec, values, step = spec.run.step) {
   put(y);
   const E0 = energy ? energy(env) : 0;
   const lo = of.map((f) => f ? f(env) : NaN), hi = lo.slice(), max = of.map((f) => f ? Math.abs(f(env)) : 0);
-  let t = 0, steps = 0, drift = 0, finished = false, blew = false, at = null, tEnd = NaN;
+  let t = 0, steps = 0, drift = 0, rose = 0, finished = false, blew = false, at = null, tEnd = NaN, Eprev = E0;
   let gPrev = when ? when(env) : 0;
   while (t < limit && steps < MAX_STEPS) {
     const h = step;
@@ -162,7 +177,12 @@ export function runPart(spec, values, step = spec.run.step) {
     }
     y = y2; t += h;
     of.forEach((fn, j) => { if (fn) { const v = fn(env); if (v < lo[j]) lo[j] = v; if (v > hi[j]) hi[j] = v; const m = Math.abs(v); if (m > max[j]) max[j] = m; } });
-    if (energy) drift = Math.max(drift, Math.abs(energy(env) - E0) / Math.max(Math.abs(E0), 1e-300));
+    if (energy) {
+      const E = energy(env);
+      drift = Math.max(drift, Math.abs(E - E0) / Math.max(Math.abs(E0), 1e-300));
+      if (E > Eprev + 1e-12 * Math.abs(E0)) rose++;
+      Eprev = E;
+    }
     if (stop.crossings && crossings[stop.crossings].length >= 2 * stop.count + 1) { finished = true; tEnd = t; at = of.map((fn) => fn ? fn(env) : NaN); break; }
   }
   const outs = {}, still = [];
@@ -177,7 +197,7 @@ export function runPart(spec, values, step = spec.run.step) {
     else outs[k] = at[j];
     if (of[j] && !(hi[j] - lo[j] > 1e-12 * Math.max(1, Math.abs(hi[j])))) still.push(k);
   });
-  return { outs, drift, finished, blew, steps, still };
+  return { outs, drift, rose, lossy, finished, blew, steps, still };
 }
 
 /* ---------- the shape ---------- */
@@ -230,6 +250,7 @@ export function partShape(spec) {
     if (bad) out.push("How “" + k + "” changes: " + bad + ".");
   }
   if (spec.energy !== undefined) { const bad = badExpr(spec.energy, known); if (bad) out.push("Its energy: " + bad + "."); }
+  if (spec.energyKind !== undefined && !["kept", "lost"].includes(spec.energyKind)) out.push("Its energy is either kept or lost.");
   const stop = spec.run.stop;
   if (stop.crossings !== undefined) { if (!state.includes(stop.crossings) || !(Number.isInteger(stop.count) && stop.count >= 1 && stop.count <= 50)) out.push("To stop after crossings it needs something that moves and a count (1–50)."); }
   else if (stop.when !== undefined) { const bad = badExpr(stop.when, known); if (bad) out.push("When it stops: " + bad + "."); }
@@ -245,14 +266,45 @@ export function partShape(spec) {
       // Read off the motion, never worked out from the inputs alone: that would be the law again.
       else if (![...names(m.of)].some((x) => state.includes(x))) out.push("Output “" + k + "” must be measured from the motion, not worked out from the inputs.");
     } else out.push("Output “" + k + "” needs a measure: period, time, max or at.");
-    const bad = o.law === undefined ? "it has no law" : badExpr(o.law, new Set(inputs));
-    if (bad) out.push("Output “" + k + "”'s law: " + bad + ".");
+    // An output needs an exact law, or tests that pin it down without one.
+    const ins = new Set(inputs);
+    if (o.law !== undefined) { const bad = badExpr(o.law, ins); if (bad) out.push("Output “" + k + "”'s law: " + bad + "."); }
+    if (o.tests !== undefined) out.push(...testShape(k, o.tests, spec.inputs));
+    if (o.law === undefined && !(Array.isArray(o.tests) && o.tests.some((t) => t && (t.kind === "limit" || t.kind === "case"))))
+      out.push("Output “" + k + "” has no law, so it needs a limit or an exact special case to check it against.");
     for (const w of ["lawText", "lawBy", "more", "less"]) if (typeof o[w] !== "string" || !o[w].trim()) out.push("Output “" + k + "” needs “" + w + "” in words.");
     if (!(Number.isInteger(o.minGrade) && o.minGrade >= 1 && o.minGrade <= 12)) out.push("Output “" + k + "” needs the grade its maths suits.");
   }
   if (!Array.isArray(spec.references)) out.push("It needs references: numbers from somewhere else to check against.");
   if (!Array.isArray(spec.sources)) out.push("It needs sources for its laws.");
   if (spec.materials !== undefined && !(Array.isArray(spec.materials) && spec.materials.every((m) => typeof m === "string"))) out.push("Its materials must be words.");
+  return out;
+}
+
+/* The tests an output without a law is checked by:
+ *   {kind: "limit", set: {terminal: 1e5}, law, tol, says}   near a limit it obeys a known law
+ *   {kind: "case",  set: {angle: 90},     law, tol, says, cite}  at a special setting, an exact law
+ *   {kind: "below" | "above", law, says}  never more (less) than a law, anywhere
+ *   {kind: "trend", input, way: "up" | "down", says}  rises (falls) as one input goes up
+ * A set value may lie outside the input's range: a limit is checked where students can't go. */
+function testShape(k, tests, inputs) {
+  if (!Array.isArray(tests)) return ["Output “" + k + "”'s tests must be a list."];
+  const out = [], ins = new Set(Object.keys(inputs));
+  tests.forEach((t, i) => {
+    const at = "Output “" + k + "”, test " + (i + 1) + ": ";
+    if (!t || typeof t !== "object" || typeof t.says !== "string" || !t.says.trim()) { out.push(at + "it needs “says”, in words."); return; }
+    if (t.kind === "limit" || t.kind === "case" || t.kind === "below" || t.kind === "above") {
+      const bad = badExpr(t.law, ins);
+      if (bad) out.push(at + bad + ".");
+    }
+    if (t.kind === "limit" || t.kind === "case") {
+      if (!t.set || typeof t.set !== "object" || !Object.keys(t.set).length || Object.keys(t.set).some((x) => !ins.has(x) || typeof t.set[x] !== "number"))
+        out.push(at + "it needs “set”: inputs and the numbers they're set to.");
+      if (!(t.tol > 0 && t.tol < 0.1)) out.push(at + "it needs a tolerance (tol) under 10%.");
+    } else if (t.kind === "trend") {
+      if (!ins.has(t.input) || !["up", "down"].includes(t.way)) out.push(at + "a trend needs an input and a way (up or down).");
+    } else if (t.kind !== "below" && t.kind !== "above") out.push(at + "kind must be limit, case, below, above or trend.");
+  });
   return out;
 }
 
@@ -299,8 +351,13 @@ function checkUnits(spec, out) {
   }
   if (spec.energy && dimsOf(spec.energy, table).bad) problems.push("its energy adds things with different units");
   for (const k of Object.keys(spec.outputs)) {
-    const o = spec.outputs[k], want = dimOf(o.dim), law = dimsOf(o.law, table);
-    if (law.bad || !dimEqual(law.d, want)) problems.push(o.lawText + " comes out in " + (law.bad ? "a mix of units" : dimText(law.d)) + ", not " + dimText(want));
+    const o = spec.outputs[k], want = dimOf(o.dim);
+    // The law, and every law a test compares it with, must come out in the output's units.
+    const laws = (o.law !== undefined ? [[o.lawText, o.law]] : []).concat((o.tests || []).filter((t) => t.law !== undefined).map((t) => [t.says, t.law]));
+    for (const [name, expr] of laws) {
+      const law = dimsOf(expr, table);
+      if (law.bad || !dimEqual(law.d, want)) problems.push((name.length > 40 ? "a law for the " + o.label : name) + " comes out in " + (law.bad ? "a mix of units" : dimText(law.d)) + ", not " + dimText(want));
+    }
     const m = o.measure;
     if ((m.kind === "period" || m.kind === "time") && !dimEqual(want, { s: 1 })) problems.push("the " + o.label + " is timed, so it must be a time");
     if (m.kind === "max" || m.kind === "at") {
@@ -316,12 +373,13 @@ function checkUnits(spec, out) {
 /* Stable: the answers don't change when the time step is halved, never blow
  * up, and energy (when the part says what it is) stays put. */
 function checkStability(spec, pts, out) {
-  let worst = 0, worstAt = null, broke = null, drift = 0, still = null;
+  let worst = 0, worstAt = null, broke = null, drift = 0, rose = 0, still = null;
   for (const p of pts.slice(0, 1 + (1 << Math.min(Object.keys(spec.inputs).length, 6)))) {
     const a = runPart(spec, p), b = runPart(spec, p, spec.run.step / 2);
     if (!a.finished || Object.values(a.outs).some((v) => !isFinite(v))) { broke = { p, a }; break; }
     if (a.still.length && !still) still = a.still[0];
     drift = Math.max(drift, a.drift);
+    rose += a.rose;
     for (const k of Object.keys(a.outs)) {
       const e = rel(a.outs[k], b.outs[k]);
       if (!(e <= worst)) { worst = e; worstAt = p; }
@@ -335,19 +393,25 @@ function checkStability(spec, pts, out) {
   say(out, "stability", "runs", "pass", "It runs to its stop everywhere it was tried, with no numbers blowing up.");
   if (worst < STABLE_TOL) say(out, "stability", "step", "pass", "Halving the time step changes the answers by under " + Math.max(0.001, worst * 100).toFixed(3) + "%: the step is fine enough.");
   else say(out, "stability", "step", "fail", "Halving the time step changes an answer by " + (worst * 100).toFixed(2) + "% (at " + showPoint(spec, worstAt) + "): the step is too coarse.");
-  if (spec.energy) {
+  if (spec.energy && spec.energyKind === "lost") {
+    if (!rose) say(out, "stability", "energy", "pass", "Energy only ever goes down as it moves: " + (spec.energyText || "nothing gives it energy for free") + ".");
+    else say(out, "stability", "energy", "fail", "Energy went up " + rose + " time" + (rose > 1 ? "s" : "") + " as it moved, with nothing to give it any.");
+  } else if (spec.energy) {
     if (drift < DRIFT_TOL) say(out, "stability", "energy", "pass", "Energy stays the same as it moves (drift " + drift.toExponential(0) + ").");
     else say(out, "stability", "energy", "fail", "Energy drifts by " + drift.toExponential(1) + " as it moves.");
   } else say(out, "stability", "energy", "warn", "It doesn't say what energy it keeps, so that couldn't be checked.");
   if (still) say(out, "stability", "moves", "fail", "The " + spec.outputs[still].label + " never changes as it moves: it must be found from the motion, not set at the start.");
-  return worst < STABLE_TOL && !still;
+  return worst < STABLE_TOL && !still && !(spec.energy && (spec.energyKind === "lost" ? rose : drift >= DRIFT_TOL));
 }
 
 /* The law: the motion agrees with each output's law everywhere. */
 function checkLaw(spec, pts, out) {
   let ok = true;
   for (const k of Object.keys(spec.outputs)) {
-    const o = spec.outputs[k], law = compile(o.law);
+    const o = spec.outputs[k];
+    if (o.tests) ok = checkTests(spec, k, pts, out) && ok;
+    if (o.law === undefined) continue;
+    const law = compile(o.law);
     let worst = 0, worstAt = null;
     for (const p of pts) {
       const e = rel(runPart(spec, p).outs[k], law(p));
@@ -359,21 +423,84 @@ function checkLaw(spec, pts, out) {
   return ok;
 }
 
+/* An output's tests, one check each. */
+function checkTests(spec, k, pts, out) {
+  const o = spec.outputs[k], base = {};
+  Object.keys(spec.inputs).forEach((i) => { base[i] = spec.inputs[i].def; });
+  let ok = true;
+  o.tests.forEach((t, n) => {
+    const id = k + "-" + t.kind + (n + 1);
+    let pass = false, why = "";
+    if (t.kind === "limit" || t.kind === "case") {
+      const p = Object.assign({}, base, t.set), sim = runPart(spec, p).outs[k], law = compile(t.law)(p);
+      pass = isFinite(sim) && rel(sim, law) <= t.tol;
+      why = "it gives " + fmt(sim) + " " + o.unit + ", the law " + fmt(law) + " at " + showPoint(spec, t.set);
+    } else if (t.kind === "below" || t.kind === "above") {
+      const f = compile(t.law), sign = t.kind === "below" ? 1 : -1;
+      const bad = pts.find((p) => !(sign * (runPart(spec, p).outs[k] - f(p)) <= 1e-9 * Math.abs(f(p))));
+      pass = !bad;
+      why = bad ? "it isn't, at " + showPoint(spec, bad) : "";
+    } else {
+      const i = spec.inputs[t.input], ys = [];
+      for (let j = 0; j < 6; j++) ys.push(runPart(spec, Object.assign({}, base, { [t.input]: i.min + j / 5 * (i.max - i.min) })).outs[k]);
+      const sign = t.way === "up" ? 1 : -1, at = ys.findIndex((y, j) => j > 0 && !(sign * (y - ys[j - 1]) > 1e-9 * Math.abs(y)));
+      pass = at < 0;
+      why = "it doesn't, between " + fmt(i.min + (at - 1) / 5 * (i.max - i.min)) + " and " + fmt(i.min + at / 5 * (i.max - i.min)) + " " + i.unit;
+    }
+    if (pass) say(out, "law", id, "pass", t.says + (t.kind === "below" || t.kind === "above" ? " (at all " + pts.length + " points)" : "") + ".");
+    else { ok = false; say(out, "law", id, "fail", t.says + ", but " + why + "."); }
+  });
+  return ok;
+}
+
+/* Scaling: measure in other units (every length doubled, or every time, or
+ * every mass) and every answer must change just as its units say. It needs no
+ * law, so it checks outputs that have none, and catches a hidden constant. */
+function checkScaling(spec, out) {
+  const consts = JSON.stringify([spec.state, spec.rates, spec.energy || null]).match(/"const"/);
+  if (consts) { say(out, "units", "scaling", "warn", "It has constants with units, so the scaling check was skipped."); return true; }
+  const base = {};
+  Object.keys(spec.inputs).forEach((i) => { base[i] = spec.inputs[i].def; });
+  const ref = runPart(spec, base).outs;
+  // A part that doesn't run can't be scaled: the stability check says why.
+  if (Object.values(ref).some((v) => !isFinite(v))) return true;
+  const factor = (dim, u, lam) => Math.pow(lam, dimOf(dim)[u] || 0);
+  for (const u of ["m", "kg", "s"]) {
+    const p = {};
+    Object.keys(base).forEach((i) => { p[i] = base[i] * factor(spec.inputs[i].dim, u, 2); });
+    const time = u === "s" ? 2 : 1, r = runPart(spec, p, spec.run.step * time, (spec.run.limit || 60) * time).outs;
+    for (const k of Object.keys(ref)) {
+      const want = ref[k] * factor(spec.outputs[k].dim, u, 2);
+      if (!(rel(r[k], want) < 1e-6)) {
+        say(out, "units", "scaling", "fail", "Measured with every " + { m: "length", kg: "mass", s: "time" }[u] + " doubled, the " + spec.outputs[k].label +
+          " should be " + fmt(want) + " " + spec.outputs[k].unit + " but is " + fmt(r[k]) + ": something in it has a hidden unit.");
+        return false;
+      }
+    }
+  }
+  say(out, "units", "scaling", "pass", "Measured in other units (every length, mass or time doubled), every answer changes just as its units say.");
+  return true;
+}
+
 /* References: numbers from elsewhere that the law and the motion must both hit. */
 function checkReferences(spec, out) {
   const outs = Object.keys(spec.outputs);
   for (const k of outs) {
     const refs = spec.references.filter((r) => r && r.output === k);
+    const tests = spec.outputs[k].tests || [], cases = tests.filter((t) => t.kind === "case" && t.cite);
+    if (!refs.length && cases.length) { say(out, "reference", k, "warn", "The " + spec.outputs[k].label + " has no reference number; its exact case (" + cases.map((t) => t.cite).join("; ") + ") stands in."); continue; }
+    if (!refs.length && spec.outputs[k].law === undefined && tests.some((t) => t.kind === "limit")) { say(out, "reference", k, "warn", "The " + spec.outputs[k].label + " has no reference number; only its limit pins it to a known law. A published or measured number would check more."); continue; }
     if (!refs.length) { say(out, "reference", k, "fail", "Nothing to check the " + spec.outputs[k].label + " against: it needs a reference number."); continue; }
     let bad = null;
     for (const r of refs) {
       const p = {};
       Object.keys(spec.inputs).forEach((i) => { p[i] = r.values && i in r.values ? r.values[i] : spec.inputs[i].def; });
-      const tol = r.tol > 0 ? r.tol : 0.01, law = compile(spec.outputs[k].law)(p), sim = runPart(spec, p).outs[k];
+      const tol = r.tol > 0 ? r.tol : 0.01, sim = runPart(spec, p).outs[k];
+      const law = spec.outputs[k].law !== undefined ? compile(spec.outputs[k].law)(p) : sim;
       if (!(typeof r.value === "number" && rel(law, r.value) <= tol && rel(sim, r.value) <= tol)) { bad = { r, law, sim }; break; }
     }
     const kinds = new Set(refs.map((r) => r.kind));
-    if (bad) say(out, "reference", k, "fail", "The " + spec.outputs[k].label + " should be " + bad.r.value + " " + spec.outputs[k].unit + " (" + (bad.r.cite || "no source") + "), but the law gives " + fmt(bad.law) + " and the motion " + fmt(bad.sim) + ".");
+    if (bad) say(out, "reference", k, "fail", "The " + spec.outputs[k].label + " should be " + bad.r.value + " " + spec.outputs[k].unit + " (" + (bad.r.cite || "no source") + "), but " + (spec.outputs[k].law !== undefined ? "the law gives " + fmt(bad.law) + " and " : "") + "the motion " + fmt(bad.sim) + ".");
     else if (kinds.has("published") || kinds.has("measured"))
       say(out, "reference", k, "pass", "The " + spec.outputs[k].label + " hits " + refs.length + " reference number" + (refs.length > 1 ? "s" : "") + " from " + refs.map((r) => r.cite).join("; ") + ".");
     else say(out, "reference", k, "warn", "The " + spec.outputs[k].label + " hits its reference, but it was worked out by hand from the same law: a published or measured number would check more.");
@@ -386,9 +513,10 @@ function checkSources(spec, out) {
   for (const k of Object.keys(spec.outputs)) {
     const src = spec.sources.filter((s) => s && s.for === k && typeof s.cite === "string" && s.cite.trim());
     const badUrl = src.find((s) => s.url !== undefined && !/^https:\/\/[^\s]+$/.test(s.url));
-    if (!src.length) say(out, "sources", k, "fail", spec.outputs[k].lawText + " needs a source.");
-    else if (badUrl) say(out, "sources", k, "fail", "A source for " + spec.outputs[k].lawText + " has a link that isn't a plain https address.");
-    else say(out, "sources", k, "warn", spec.outputs[k].lawText + " (" + spec.outputs[k].lawBy + ") cites " + src.map((s) => s.cite).join("; ") + ". Not yet read against the source.");
+    const what = spec.outputs[k].law !== undefined ? spec.outputs[k].lawText : "The " + spec.outputs[k].label;
+    if (!src.length) say(out, "sources", k, "fail", what + " needs a source.");
+    else if (badUrl) say(out, "sources", k, "fail", "A source for " + what.replace(/^The/, "the") + " has a link that isn't a plain https address.");
+    else say(out, "sources", k, "warn", what + " (" + spec.outputs[k].lawBy + ") cites " + src.map((s) => s.cite).join("; ") + ". Not yet read against the source.");
   }
 }
 
@@ -409,15 +537,16 @@ export function checkPart(spec) {
   const shape = partShape(spec);
   if (shape.length) { shape.forEach((s, i) => say(checks, "shape", "shape" + i, "fail", s)); return { ok: false, checks }; }
   say(checks, "shape", "data", "pass", "It is plain data: the lab runs it, nothing it carries is code.");
+  memo = new Map();
   try {
-    if (checkUnits(spec, checks)) {
+    if (checkUnits(spec, checks) && checkScaling(spec, checks)) {
       const pts = testPoints(spec);
       if (checkStability(spec, pts, checks)) checkLaw(spec, pts, checks);
       checkReferences(spec, checks);
     }
   } catch (e) {
     say(checks, "stability", "checkable", "fail", "It couldn't be run: " + (e && e.message || e) + ".");
-  }
+  } finally { memo = null; }
   checkSources(spec, checks);
   checkPartSafety(spec, checks);
   return { ok: !checks.some((c) => c.level === "fail"), checks };
@@ -434,14 +563,19 @@ export function compilePart(spec) {
   }
   for (const k of Object.keys(spec.outputs)) {
     const o = spec.outputs[k];
-    outputs[k] = { label: o.label, dim: o.dim, unit: o.unit, law: o.law, lawText: o.lawText, lawBy: o.lawBy, more: o.more, less: o.less, minGrade: o.minGrade };
+    outputs[k] = { label: o.label, dim: o.dim, unit: o.unit, law: o.law, lawText: o.lawText, lawBy: o.lawBy, more: o.more, less: o.less, minGrade: o.minGrade,
+      tested: (o.tests || []).map((t) => t.says) };
   }
   return {
     name: spec.name, noun: spec.noun, about: spec.about, area: spec.area || "mechanics", minGrade: spec.minGrade,
     action: spec.action, lab: null, written: { id: spec.id, sources: spec.sources }, hand: null, handTol: 0,
     inputs, outputs, materials: spec.materials || [],
     energyText: spec.energyText,
-    simulate: (v) => { const r = runPart(spec, v); return Object.assign({}, r.outs, { drift: r.drift, energyRose: 0 }); }
+    simulate: (v) => { const r = runPart(spec, v); return Object.assign({}, r.outs, { drift: r.drift, energyRose: r.rose }); },
+    // The same trial at half the time step: how settled its answers are.
+    converge: (v) => { const a = runPart(spec, v).outs, b = runPart(spec, v, spec.run.step / 2).outs, d = {};
+      for (const k of Object.keys(a)) d[k] = rel(a[k], b[k]);
+      return d; }
   };
 }
 

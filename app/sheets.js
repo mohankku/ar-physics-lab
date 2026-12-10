@@ -42,7 +42,8 @@ export function answerKey(desc) {
     var y = expected(desc, trialValues(desc, v));
     return { value: v, label: changeLabel(desc, v), law: y };
   });
-  var hasLaw = !!o.law && rows.every(function(r) { return isFinite(r.law); });
+  // A written part with no exact formula: its checked model gives the key.
+  var hasLaw = (!!o.law || !!part.written) && rows.every(function(r) { return isFinite(r.law); });
   var found = hasLaw ? conclude(desc, { rows: rows.map(function(r) { return { value: r.value, label: r.label, n: 3, mean: r.law, sd: 0 }; }) }) : null;
   // The prediction choices that don't match what happens: what students often expect instead.
   var p = desc.predict || {}, wrong = [], right = [];

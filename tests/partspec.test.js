@@ -136,3 +136,87 @@ test("partspec: a checked spring becomes a part experiments are built from", () 
   try { registerPart(Object.assign(copy(), { id: "pendulum" })); } catch (e) { threw = true; }
   assert(threw, "can't replace a hand-built part");
 });
+
+/* ---------- a part with no exact formula: a throw through air ---------- */
+import airThrow from "../core/parts/air-throw.js";
+const air = () => JSON.parse(JSON.stringify(airThrow));
+const SPEED = ["sqrt", ["add", ["pow", "vx", 2], ["pow", "vy", 2]]];
+const G_OVER_VT2 = ["div", "gravity", ["pow", "terminal", 2]];
+
+test("partspec: the throw through air passes, checked without a formula", () => {
+  const r = checkPart(airThrow);
+  assert(r.ok, fails(r).map((c) => c.say).join(" | "));
+  assert(find(r, "units", "scaling").level === "pass", find(r, "units", "scaling").say);
+  assert(find(r, "stability", "energy").level === "pass", "energy only goes down");
+  for (const id of ["range-limit1", "range-below2", "range-trend3", "height-case1", "height-limit2", "height-below3"])
+    assert(find(r, "law", id) && find(r, "law", id).level === "pass", id);
+});
+
+test("partspec: drag ∝ speed instead of speed² passes the limit, bound and trends, but not the exact case", () => {
+  const s = air();
+  // Linear drag, units made to balance: g/vt · v.
+  s.rates.vx = ["neg", ["mul", ["div", "gravity", "terminal"], "vx"]];
+  s.rates.vy = ["neg", ["add", "gravity", ["mul", ["div", "gravity", "terminal"], "vy"]]];
+  const r = checkPart(s);
+  assert(find(r, "law", "range-limit1").level === "pass" && find(r, "law", "range-below2").level === "pass");
+  assert(find(r, "law", "height-case1").level === "fail", "only the exact case catches it");
+  assert(!r.ok);
+});
+
+test("partspec: air that pushes forward runs away, and fails", () => {
+  const s = air();
+  s.rates.vx = ["mul", G_OVER_VT2, ["mul", SPEED, "vx"]];
+  const r = checkPart(s);
+  assert(!r.ok && find(r, "stability", "runs").level === "fail", fails(r).map((c) => c.say).join(" | "));
+  assert(/blew up/.test(find(r, "stability", "runs").say));
+});
+
+test("partspec: gravity typed in as a number fails on units", () => {
+  const s = air();
+  s.rates.vy = ["neg", ["add", ["num", 9.81], ["mul", G_OVER_VT2, ["mul", SPEED, "vy"]]]];
+  assert(find(checkPart(s), "units", "units").level === "fail");
+});
+
+test("partspec: gravity hidden as a constant is caught where the planet changes", () => {
+  const s = air();
+  s.rates.vy = ["neg", ["add", ["const", 9.81, "accel"], ["mul", G_OVER_VT2, ["mul", SPEED, "vy"]]]];
+  const r = checkPart(s);
+  // Units balance, so scaling is skipped; but on other planets the energy and the bounds give it away.
+  assert(find(r, "units", "units").level === "pass" && find(r, "units", "scaling").level === "warn");
+  assert(!r.ok && find(r, "stability", "energy").level === "fail", fails(r).map((c) => c.say).join(" | "));
+});
+
+test("partspec: a wrong trend fails", () => {
+  const s = air();
+  s.outputs.range.tests[2].way = "down";
+  assert(find(checkPart(s), "law", "range-trend3").level === "fail");
+});
+
+test("partspec: a stop that never comes fails", () => {
+  const s = air();
+  s.run.stop = { when: "x" };   // x never comes back to 0
+  s.outputs.height.tests = s.outputs.height.tests.filter((t) => t.kind !== "case");
+  assert(find(checkPart(s), "stability", "runs").level === "fail");
+});
+
+test("partspec: no law and nothing exact to pin it to is refused", () => {
+  const s = air();
+  s.outputs.range.tests = s.outputs.range.tests.filter((t) => t.kind !== "limit");
+  const r = checkPart(s);
+  assert(!r.ok && /limit or an exact special case/.test(r.checks[0].say), r.checks[0].say);
+});
+
+test("partspec: an experiment on the throw through air uses the checked model as its prediction", () => {
+  registerPart(airThrow);
+  const desc = {
+    format: FORMAT, id: "a1", title: "Air holds it back", question: "Does a ball with more drag land shorter?",
+    prompt: "does air drag make a ball land shorter?", part: "air-throw", grade: [9, 10], made: { by: "teacher" }, remixOf: null,
+    change: { key: "terminal", values: [8, 15, 30, 60] }, keep: { speed: 15, angle: 40 }, measure: "range",
+    predict: { ask: "With less drag, the ball lands…", choices: ["farther", "in the same place", "shorter"] },
+    steps: ["Predict first.", "Set the drag.", "Throw.", "Do every drag."], materials: []
+  };
+  const r = checkExperiment(desc);
+  assert(r.ok, r.checks.filter((c) => c.level === "fail").map((c) => c.say).join(" | "));
+  assert(/No exact formula/.test(r.checks.find((c) => c.id === "law").say));
+  assert(r.checks.find((c) => c.id === "visible").level === "pass", r.checks.find((c) => c.id === "visible").say);
+});
